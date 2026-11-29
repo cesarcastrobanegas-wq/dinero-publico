@@ -33,13 +33,13 @@ try:
 except ImportError:
     import fondos_ue_espana as FUE
 try:
-    from . import alertas as ALR
-except ImportError:
-    import alertas as ALR
-try:
     from . import filtro_spam as FSPAM
 except ImportError:
     import filtro_spam as FSPAM
+try:
+    from . import alertas as ALR
+except ImportError:
+    import alertas as ALR
 try:
     from . import filtro_formulario as FFORM
     from . import filtro_licitaciones as FLIC
@@ -17204,12 +17204,12 @@ def _revision_wsgi(method, path, qs, environ):
             if FILTRO_FORMULARIO and p("p").isdigit() and p("accion") == "baja":
                 hecho = "baja" if _socios_almacen().baja(int(p("p")), motivo="panel") else ""
             return 303, {"Location": f"/admin/revision/socios?hecho={hecho}", "Content-Length": "0"}, b""
-        if path == "/admin/revision/salir":
-            return 303, {"Location": "/admin/revision", "Content-Length": "0",
-                         "Set-Cookie": "dp_rev=; Path=/admin/revision; Max-Age=0; HttpOnly; SameSite=Strict"}, b""
         if path == "/admin/revision/comentarios/filtrar":
             return 303, {"Location": f"/admin/revision/comentarios?hecho=filtrados-{_comentarios_filtrar_pendientes()}",
                          "Content-Length": "0"}, b""
+        if path == "/admin/revision/salir":
+            return 303, {"Location": "/admin/revision", "Content-Length": "0",
+                         "Set-Cookie": "dp_rev=; Path=/admin/revision; Max-Age=0; HttpOnly; SameSite=Strict"}, b""
         if path == "/admin/revision/redes/accion":
             hecho = _redes_accion(p("accion"), p("id"))
             return 303, {"Location": f"/admin/revision/redes?hecho={hecho}", "Content-Length": "0"}, b""
