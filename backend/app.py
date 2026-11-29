@@ -86,7 +86,7 @@ _I18N_RUTA = contextvars.ContextVar("i18n_ruta", default=("/", ""))   # (ruta si
 # que esas versiones NO son una traducción: canonical a la página en castellano, noindex y sin hreflang, para que
 # Google no las trate como duplicados. Tampoco van al sitemap por idioma.
 # "Quién soy" y "Aviso legal" salieron de esta lista el 2026-10-07: ya se traducen (ver render_quienes_somos_html).
-_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia")
+_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial")
 
 
 # Guía «Cómo presentarse a una licitación» (12-11-2026): las traducciones (backend/guia_licitaciones/gl|ca|eu.html)
@@ -20486,6 +20486,15 @@ def _footer_html(provincia="todas"):
 def _page_shell(title, body_html, description="", extra_head="", provincia="todas", show_ad_banner=True,
                  og_path="/"):
     full_title = title if "|" in title else f"{title} | Dinero Público"
+    # Google Noticias (29-11-2026): toda pieza PUBLICADA de /casos con fechas en _CASOS_FECHAS lleva, debajo del título,
+    # cuándo se publicó y se actualizó y quién firma, y en la cabecera su NewsArticle. Va aquí y no en _caso_pagina
+    # porque cinco piezas montan su página directamente con _page_shell.
+    if og_path.startswith("/casos/") and _I18N_IDIOMA.get() == "es":
+        _slug_caso = og_path[len("/casos/"):].strip("/")
+        if _slug_caso in _CASOS_FECHAS and _caso_publicado(_slug_caso) and "caso-fechas" not in body_html:
+            body_html = body_html.replace("</h1>", "</h1>\n  " + _caso_fechas_html(_slug_caso), 1)
+            titular = title[len("Caso: "):] if title.startswith("Caso: ") else title
+            extra_head = (extra_head or "") + _caso_jsonld(og_path, titular, description, _slug_caso)
     desc = esc(description or "Consulta los contratos públicos adjudicados en España "
                                "con los directivos de las empresas adjudicatarias. "
                                "Datos oficiales PLACE + BORM + PSCP + Registro Mercantil.")
@@ -27262,6 +27271,144 @@ def _enlace_ficha(nombre_lista, provincia, texto=None):
             f'{esc(texto or nombre_lista)}</a>')
 
 
+# ── Google Noticias (29-11-2026) ───────────────────────────────────────────────────────────────────────────────────
+# Fecha de publicación y de última actualización (AAAA-MM-DD, hora peninsular) de cada pieza de /casos. Salen en la
+# página («Publicado el … · Actualizado el …»), en sus datos estructurados (NewsArticle) y en /sitemap-noticias.xml.
+# Las de antes del 30-11 salen del historial de git (cuándo entró cada pieza ya publicada). CUANDO SE CAMBIE UNA PIEZA
+# (respuesta de un ayuntamiento, corrección), cambiar aquí su segunda fecha. Pieza nueva = línea nueva.
+_CASOS_FECHAS = {
+    "contratos-menores-culmina": ("2026-09-16", "2026-09-16"),
+    "sueldo-cero-barcelona": ("2026-09-16", "2026-09-16"),
+    "quiebras-servicios-deportivos-vitoria": ("2026-09-17", "2026-09-17"),
+    "archena-ranking-transparencia-dyntra": ("2026-09-20", "2026-09-20"),
+    "contratos-menores-coladero": ("2026-09-29", "2026-09-29"),
+    "cartagena-historico-contratos-menores": ("2026-09-30", "2026-09-30"),
+    "contrato-menor-71-millones-viso-del-alcor": ("2026-09-30", "2026-09-30"),
+    "contratos-sin-ayuntamiento-place": ("2026-09-30", "2026-09-30"),
+    "governalia-fechas-duplicados": ("2026-09-30", "2026-09-30"),
+    "sarrion-viviendas-municipales-contratos-menores": ("2026-10-15", "2026-10-15"),
+    "ourense-obras-accesibilidad-mismo-dia": ("2026-10-15", "2026-10-15"),
+    "la-laguna-campamentos-verano-14990": ("2026-10-15", "2026-10-15"),
+    "utrera-piscinas-pedanias-contratos-menores": ("2026-10-15", "2026-10-15"),
+    "villaseca-de-la-sagra-suministro-electrico-diez-contratos": ("2026-11-30", "2026-11-30"),
+    "cortes-de-pallas-peones-ett-mismo-dia": ("2026-11-30", "2026-11-30"),
+    "cehegin-limpieza-edificios-14999": ("2026-11-30", "2026-11-30"),
+    "fortuna-obra-fondos-europeos-cinco-contratos-menores": ("2026-11-30", "2026-11-30"),
+    "brena-baja-centro-de-dia-cuatro-contratos-14999": ("2026-11-30", "2026-11-30"),
+    "arroyomolinos-programa-infancia-cuatro-contratos": ("2026-11-30", "2026-11-30"),
+}
+# Nombre de quien firma las piezas: variable de entorno de Render (nada de datos personales en el repositorio). Sin
+# ella, firma «Dinero Público» como organización.
+NOTICIAS_PUBLICACION = "Dinero Público"
+
+
+def _caso_autor():
+    nombre = os.environ.get("CASOS_AUTOR", "").strip()[:80]
+    if nombre:
+        return {"@type": "Person", "name": nombre, "url": SITE_URL.rstrip("/") + "/quien-soy"}
+    return {"@type": "Organization", "name": NOTICIAS_PUBLICACION, "url": SITE_URL.rstrip("/") + "/quien-soy"}
+
+
+def _fecha_larga_es(iso):
+    a, m, d = (int(x) for x in iso.split("-"))
+    return f"{d} de {_MESES_ES_LARGO[m - 1]} de {a}"
+
+
+def _caso_fechas_html(slug):
+    """Línea visible bajo el título: publicada, actualizada (si cambia) y quién firma. Vacía si no hay fechas."""
+    fechas = _CASOS_FECHAS.get(slug)
+    if not fechas:
+        return ""
+    publicado, actualizado = fechas
+    autor = _caso_autor()["name"]
+    partes = [f'{_t("Publicado el")} <time datetime="{publicado}">{_fecha_larga_es(publicado)}</time>']
+    if actualizado != publicado:
+        partes.append(f'{_t("actualizado el")} <time datetime="{actualizado}">{_fecha_larga_es(actualizado)}</time>')
+    partes.append(f'{_t("por")} <a href="/quien-soy">{esc(autor)}</a>')
+    return (f'<p class="caso-fechas" style="font-size:13px;color:var(--dim);margin-top:-4px">{" · ".join(partes)}'
+            f' · <a href="/politica-editorial">{_t("Política editorial")}</a></p>')
+
+
+def _caso_jsonld(og_path, titulo, description, slug):
+    """<script type="application/ld+json"> NewsArticle de una pieza (Google Noticias y resultados enriquecidos)."""
+    fechas = _CASOS_FECHAS.get(slug)
+    if not fechas:
+        return ""
+    base = SITE_URL.rstrip("/")
+    img = _caso_tarjeta_ruta(og_path) or _pwa_asset("/static/og-image.png")
+    datos = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": titulo[:110],
+             "description": description, "inLanguage": "es", "isAccessibleForFree": True,
+             "datePublished": fechas[0], "dateModified": fechas[1], "author": [_caso_autor()],
+             "publisher": {"@type": "Organization", "name": NOTICIAS_PUBLICACION, "url": base + "/",
+                           "logo": {"@type": "ImageObject", "url": base + "/static/icon-512.png"}},
+             "mainEntityOfPage": {"@type": "WebPage", "@id": base + og_path},
+             "image": [base + img]}
+    texto = json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<script type="application/ld+json">{texto}</script>'
+
+
+def _sitemap_noticias_xml(hoy=None):
+    """Sitemap de Google Noticias: solo las piezas publicadas en los dos últimos días (es lo que Google lee de él).
+    Si no hay ninguna, el sitemap va vacío, que es válido."""
+    hoy = hoy or _ahora_madrid().date().isoformat()
+    desde = (datetime.strptime(hoy, "%Y-%m-%d") - timedelta(days=2)).date().isoformat()
+    publicados = {c["slug"]: c for c in _CASOS if c.get("slug") not in _CASOS_BORRADOR_POR_SLUG}
+    urls = []
+    for slug, (publicado, _act) in sorted(_CASOS_FECHAS.items(), key=lambda x: x[1][0], reverse=True):
+        if slug in publicados and desde <= publicado <= hoy:
+            urls.append(f"  <url><loc>{esc(SITE_URL)}/casos/{esc(slug)}</loc><news:news><news:publication>"
+                        f"<news:name>{esc(NOTICIAS_PUBLICACION)}</news:name><news:language>es</news:language>"
+                        f"</news:publication><news:publication_date>{publicado}</news:publication_date>"
+                        f"<news:title>{esc(publicados[slug]['titulo'])}</news:title></news:news></url>")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n' + "\n".join(urls[:1000])
+            + ("\n" if urls else "") + "</urlset>\n")
+
+
+def render_politica_editorial_html():
+    """Política editorial (29-11-2026, para Google Noticias): cómo se eligen, comprueban y corrigen las piezas. Solo
+    describe lo que ya se hace (ver /quien-soy, /metodologia y las piezas de /casos). REVISAR: César."""
+    body = """<div class="static-page">
+  <h1>Política editorial</h1>
+  <p>Dinero Público es un proyecto independiente: quién lo hace y cómo se financia está en
+  <a href="/quien-soy">Quién soy</a>. Esta página explica cómo se preparan las piezas de <a href="/casos">Casos</a>.</p>
+
+  <h2>Fuentes</h2>
+  <p>Solo usamos datos públicos y oficiales: la Plataforma de Contratación del Sector Público, los registros y portales
+  de las comunidades autónomas y de los ayuntamientos, el Boletín Oficial del Registro Mercantil y otras fuentes
+  oficiales que se citan en cada caso. Cada contrato de una pieza enlaza a su ficha en la fuente oficial. Cómo se
+  calcula cada cifra de la web está en la <a href="/metodologia">metodología</a>.</p>
+
+  <h2>Cómo se comprueba una pieza</h2>
+  <p>Antes de publicar, cada contrato se comprueba uno a uno en la fuente oficial: fecha, expediente, importe,
+  adjudicatario y estado. Las sumas y los porcentajes se recalculan. Al pie de cada pieza figura la fecha en que se
+  comprobaron los datos.</p>
+
+  <h2>Indicios, no acusaciones</h2>
+  <p>Contamos hechos verificables y lo que dice la ley. Un indicio no es una prueba: desde fuera solo vemos lo que se
+  publica, no los informes internos que pueden explicar cada contrato. Por eso cada pieza dice qué sabemos y qué no, y
+  no cuestiona el trabajo de quien presta el servicio. No publicamos el nombre ni el NIF de personas físicas que sean
+  adjudicatarias.</p>
+
+  <h2>Derecho de réplica</h2>
+  <p>Antes de publicar una pieza sobre un ayuntamiento u otro organismo, le pedimos su versión por correo electrónico y
+  le damos un plazo para contestar. Si responde, su versión se publica íntegra en la pieza, en el apartado «La versión
+  del Ayuntamiento». Si responde más tarde, se añade en cuanto llega.</p>
+
+  <h2>Correcciones</h2>
+  <p>Cuando nos equivocamos, lo corregimos y lo contamos. Cada pieza indica la fecha de publicación y, si ha cambiado,
+  la de su última actualización. Algunos de nuestros errores y los de las fuentes están explicados en Casos.</p>
+
+  <h2>Contacto</h2>
+  <p>Para aportar contexto, pedir una corrección o ejercer un derecho sobre datos personales:
+  <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>. Más información en el
+  <a href="/aviso-legal">aviso legal</a>.</p>
+</div>"""
+    return _page_shell("Política editorial", body,
+                       description="Cómo elige, comprueba y corrige Dinero Público sus piezas: fuentes oficiales, "
+                                   "derecho de réplica y correcciones.", og_path="/politica-editorial")
+
+
 def _caso_pagina(og_path, titulo, cuerpo_html, description):
     body = f"""<div class="static-page">
   <h1>{esc(titulo)}</h1>
@@ -28496,7 +28643,9 @@ def _caso_es_fragmento(slug):
     s_html = body.decode("utf-8")
     m = re.search(r'(?s)<div class="static-page">\s*(<h1>.*?)\s*<div class="share', s_html)
     d = re.search(r'<meta name="description" content="([^"]*)"', s_html)
-    return (html.unescape(d.group(1)) if d else "", m.group(1)) if m else None
+    # La línea «Publicado el … · por …» (Google Noticias, 29-11-2026) no es texto de la pieza: fuera de la comparación.
+    cuerpo = re.sub(r'(?s)\s*<p class="caso-fechas".*?</p>', "", m.group(1)) if m else ""
+    return (html.unescape(d.group(1)) if d else "", cuerpo) if m else None
 
 
 def _comparar_cifras_caso(slug, lang):
@@ -32250,6 +32399,12 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/metodologia":
         return _resp(render_metodologia_html(), gzip_ok=gzip_ok)
 
+    if path == "/politica-editorial":
+        return _resp(render_politica_editorial_html(), gzip_ok=gzip_ok)
+
+    if path == "/sitemap-noticias.xml":
+        return _resp(_sitemap_noticias_xml(), content_type="application/xml; charset=utf-8", gzip_ok=gzip_ok)
+
     if path.startswith("/casos/") and path.endswith(".png") and "/tarjeta" in path:   # tarjetas de cada caso
         return _caso_tarjeta_resp(path)
     if path.startswith("/casos/"):
@@ -32307,7 +32462,8 @@ def _route_get(path, qs, gzip_ok=False):
         # búsqueda. Bytespider y Amazonbot ya reciben un 403 (_RE_UA_BLOQUEADO); aquí quedan dichos también.
         ia = "".join(f"User-agent: {b}\n" for b in _ROBOTS_IA_ENTRENAMIENTO + _ROBOTS_SIN_VISITAS)
         body = (f"{ia}Disallow: /\n\nUser-agent: *\nDisallow: /admin/\n{bloqueos}Allow: /\n\n"
-                f"Sitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/sitemap-empresas.xml\n")
+                f"Sitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/sitemap-empresas.xml\n"
+                f"Sitemap: {SITE_URL}/sitemap-noticias.xml\n")
         return _resp(body, content_type="text/plain; charset=utf-8", gzip_ok=gzip_ok)
 
     if path == "/sitemap.xml":
@@ -32328,9 +32484,12 @@ def _route_get(path, qs, gzip_ok=False):
                 f"  <url><loc>{esc(SITE_URL)}{_LIC_GUIA.GUIA_RUTA}</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/sueldos-concejales</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/metodologia</loc><changefreq>monthly</changefreq></url>",
+                f"  <url><loc>{esc(SITE_URL)}/politica-editorial</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/aviso-legal</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/casos</loc><changefreq>weekly</changefreq></url>"] + [
-                f"  <url><loc>{esc(SITE_URL)}/casos/{esc(c['slug'])}</loc><changefreq>monthly</changefreq></url>"
+                f"  <url><loc>{esc(SITE_URL)}/casos/{esc(c['slug'])}</loc>"
+                + (f"<lastmod>{_CASOS_FECHAS[c['slug']][1]}</lastmod>" if c["slug"] in _CASOS_FECHAS else "")
+                + "<changefreq>monthly</changefreq></url>"
                 for c in _CASOS]
         for prov in MUNICIPIOS_POR_PROVINCIA:
             if prov == "murcia":
