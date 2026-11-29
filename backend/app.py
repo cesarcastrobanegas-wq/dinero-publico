@@ -27860,7 +27860,7 @@ def render_caso_villaseca_de_la_sagra_suministro_electrico_diez_contratos_html()
     ])
     return _caso_fraccionamiento_pagina('/casos/villaseca-de-la-sagra-suministro-electrico-diez-contratos', 'Villaseca de la Sagra: diez contratos menores de electricidad, una empresa y un mismo día', cuerpo,
                                         'El Ayuntamiento de Villaseca de la Sagra (Toledo) adjudicó el mismo día a la misma comercializadora diez contratos menores de suministro eléctrico por 132.867,71 € sin IVA. Un posible fraccionamiento.',
-                                        comprobado='15 de noviembre de 2026')
+                                        comprobado='29 de noviembre de 2026')
 
 
 def render_caso_cortes_de_pallas_peones_ett_mismo_dia_html():
@@ -27881,7 +27881,7 @@ def render_caso_cortes_de_pallas_peones_ett_mismo_dia_html():
     ])
     return _caso_fraccionamiento_pagina('/casos/cortes-de-pallas-peones-ett-mismo-dia', 'Cortes de Pallás: siete contratos menores con una ETT el mismo día, seis por el mismo importe', cuerpo,
                                         'El Ayuntamiento de Cortes de Pallás (Valencia) adjudicó el mismo día a la misma empresa de trabajo temporal siete contratos menores de servicios por 96.213,60 € sin IVA. Un posible fraccionamiento.',
-                                        comprobado='15 de noviembre de 2026')
+                                        comprobado='29 de noviembre de 2026')
 
 
 def render_caso_cehegin_limpieza_edificios_14999_html():
@@ -27900,7 +27900,7 @@ def render_caso_cehegin_limpieza_edificios_14999_html():
     ])
     return _caso_fraccionamiento_pagina('/casos/cehegin-limpieza-edificios-14999', 'Cehegín: cinco limpiezas de edificios municipales a 14.999 €, el mismo día y a la misma empresa', cuerpo,
                                         'El Ayuntamiento de Cehegín adjudicó el mismo día a la misma empresa cinco contratos menores de limpieza de edificios municipales, de 14.999 € cada uno, 1 € por debajo del límite. Un posible fraccionamiento.',
-                                        comprobado='15 de noviembre de 2026')
+                                        comprobado='29 de noviembre de 2026')
 
 
 def render_caso_fortuna_obra_fondos_europeos_cinco_contratos_menores_html():
@@ -27925,7 +27925,7 @@ def render_caso_fortuna_obra_fondos_europeos_cinco_contratos_menores_html():
     ])
     return _caso_fraccionamiento_pagina('/casos/fortuna-obra-fondos-europeos-cinco-contratos-menores', 'Fortuna: una obra con fondos europeos partida en cinco contratos menores', cuerpo,
                                         'El Ayuntamiento de Fortuna adjudicó cinco contratos menores de obras con el mismo objeto, financiados con fondos europeos, por 158.831 € sin IVA; tres a menos de 2.000 € del límite. Un posible fraccionamiento.',
-                                        comprobado='15 de noviembre de 2026')
+                                        comprobado='29 de noviembre de 2026')
 
 
 def render_caso_brena_baja_centro_de_dia_cuatro_contratos_14999_html():
@@ -27937,14 +27937,14 @@ def render_caso_brena_baja_centro_de_dia_cuatro_contratos_14999_html():
         '\n\n  <h2>Por qué es un indicio y no más</h2>',
         '\n  <p>Limpiar un edificio, llevar a los usuarios o dirigir el centro son trabajos distintos, y puede haber razones para contratarlos por separado. Lo que hace que el caso merezca atención es todo lo demás: los cuatro sirven al mismo centro, se adjudicaron el mismo día a la misma entidad y por el mismo importe exacto, a 1 € del umbral. Juntos son, en la práctica, el funcionamiento del Centro de Día. Como un solo contrato de 59.996 €, por lotes si se quería, habría necesitado un procedimiento con publicidad, y otras empresas o entidades habrían podido presentar oferta.</p>',
         '\n\n  <h2>En contexto</h2>',
-        '\n  <p>En nuestros datos, estos cuatro son los únicos contratos de la Fundación Canaria Your Team con el Ayuntamiento de Breña Baja. Suman el 1,5 % del importe de los 404 contratos menores del municipio que recogemos desde marzo de 2022 (3.965.689,30 € sin IGIC).</p>',
+        '\n  <p>En nuestros datos, estos cuatro son los únicos contratos de la Fundación Canaria Your Team con el Ayuntamiento de Breña Baja. En la ficha del municipio aparece también YOUR TEAM, S.L., una empresa distinta de la Fundación Canaria Your Team. Suman el 1,5 % del importe de los 404 contratos menores del municipio que recogemos desde marzo de 2022 (3.965.689,30 € sin IGIC).</p>',
         '\n  <p>Esta pieza trata de cómo contrata el Ayuntamiento; no cuestiona el trabajo de quien presta el servicio.</p>',
         _caso_version_ayuntamiento('', '<p>Pedimos su versión al Ayuntamiento por correo electrónico el 16 de noviembre de 2026. A la fecha de publicación de esta pieza (30 de noviembre de 2026) no hemos recibido respuesta. Si la envía, la añadiremos aquí íntegra.</p>'),
         _CASO_AVISO_INDICIO,
     ])
     return _caso_fraccionamiento_pagina('/casos/brena-baja-centro-de-dia-cuatro-contratos-14999', 'Breña Baja: el Centro de Día, en cuatro contratos menores de 14.999 € el mismo día', cuerpo,
                                         'El Ayuntamiento de Breña Baja (La Palma) adjudicó el mismo día a la misma entidad cuatro contratos menores de 14.999 € para el funcionamiento de su Centro de Día, 1 € por debajo del límite. Un posible fraccionamiento.',
-                                        comprobado='15 de noviembre de 2026')
+                                        comprobado='29 de noviembre de 2026')
 
 
 def render_caso_arroyomolinos_programa_infancia_cuatro_contratos_html():
@@ -27963,7 +27963,7 @@ def render_caso_arroyomolinos_programa_infancia_cuatro_contratos_html():
     ])
     return _caso_fraccionamiento_pagina('/casos/arroyomolinos-programa-infancia-cuatro-contratos', 'Arroyomolinos: un programa de protección a la infancia, cuatro contratos menores y un mismo día', cuerpo,
                                         'El Ayuntamiento de Arroyomolinos (Madrid) adjudicó el mismo día a la misma asociación cuatro contratos menores de servicios sociales por 47.218 €, tres de ellos por 14.777 €, justo por debajo del límite. Un posible fraccionamiento.',
-                                        comprobado='15 de noviembre de 2026')
+                                        comprobado='29 de noviembre de 2026')
 
 
 _CASOS_PUBLICAR_20261130 = [
