@@ -33,7 +33,7 @@ concurrency:
 jobs:
   comprobar:
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 120      # espera al reinicio (60) + reintentos si la web está caída
     steps:
       - uses: actions/checkout@v5
 
@@ -41,6 +41,7 @@ jobs:
         env:
           EVENTO: ${{ github.event_name }}
           MENSAJE: ${{ github.event.head_commit.message }}
+          HORA_COMMIT: ${{ github.event.head_commit.timestamp }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           AVISO_DESPLIEGUE_EMAIL: ${{ secrets.AVISO_DESPLIEGUE_EMAIL }}
         run: |
@@ -49,13 +50,15 @@ jobs:
               echo "El commit lleva [skip render]: Render no despliega, no hay nada que comprobar."
               exit 0
             fi
-            antes=$(curl -sS --max-time 30 https://dinero-publico.com/api/diagnostico-arranque \
-                    | python3 -c "import sys, json; print(json.load(sys.stdin).get('arrancado_utc', ''))" || true)
+            # Revisión del 30-11: la referencia es la HORA DEL COMMIT, no el arrancado_utc del momento en que empieza el
+            # trabajo. Con dos subidas seguidas, la segunda ejecución espera a la primera y la web ya se ha reiniciado:
+            # con el arranque de ese momento esperaría un reinicio que no llega (falsa alarma).
+            antes=$(python3 -c "import os; from datetime import datetime, timezone; t = os.environ['HORA_COMMIT']; print(datetime.fromisoformat(t.replace('Z', '+00:00')).astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))" || true)
             if [ -z "$antes" ]; then
-              echo "No se ha podido leer arrancado_utc antes del despliegue: se comprueba si arranca en 45 min."
+              echo "No se ha podido leer la hora del commit: se comprueba si la web arranca en 45 min."
               python3 backend/vigilar_despliegue.py --reciente 45 --motivo "una subida a main"
             else
-              echo "arrancado_utc antes del despliegue: $antes"
+              echo "Hora del commit (UTC): $antes. Se espera un arranque posterior."
               python3 backend/vigilar_despliegue.py --esperar-desde "$antes" --espera-max 60 --motivo "una subida a main"
             fi
           elif [ "$EVENTO" = "workflow_dispatch" ]; then
