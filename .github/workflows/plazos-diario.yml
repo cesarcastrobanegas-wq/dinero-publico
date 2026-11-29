@@ -1,0 +1,45 @@
+name: Plazos privados (aviso diario)
+
+# 29-11-2026. Cada día pide a la web que mire los plazos privados de plazos.db (peticiones de versión a los
+# ayuntamientos y demás) y que escriba a César si alguno vence o está a punto de vencer: POST /admin/plazos/revisar.
+# La web solo avisa una vez por cada fecha de aviso. Si no toca avisar nada, no escribe a nadie.
+#
+# PRIVACIDAD: el repositorio y sus registros son públicos. La respuesta de la web solo trae cuántos avisos hay, nunca
+# de qué casos o personas. La clave va en la cabecera.
+
+on:
+  schedule:
+    - cron: "10 16 * * *"     # 16:10 UTC: fuera del refresco nocturno y después de la revisión de privacidad
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plazos-diario
+  cancel-in-progress: false
+
+jobs:
+  plazos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Revisar los plazos
+        env:
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+        run: |
+          codigo=$(curl -sS -o respuesta.json -w '%{http_code}' --max-time 120 -X POST \
+            -H "X-Admin-Token: ${ADMIN_TOKEN}" "https://dinero-publico.com/admin/plazos/revisar" || echo 000)
+          echo "HTTP ${codigo}: $(cat respuesta.json 2>/dev/null)"
+          if [ "$codigo" != "200" ]; then
+            echo "::error::La web respondió ${codigo} (¿aún no está desplegada la ruta de plazos?)."
+            exit 1
+          fi
+          python3 - <<'EOF'
+          import json, sys
+          r = json.load(open("respuesta.json"))
+          if r.get("avisos", 0) and r.get("aviso_correo") != "enviado":
+              print(f"::error::Hay {r['avisos']} plazos que avisar y el correo NO ha salido: mira /admin/revision/plazos.")
+              sys.exit(1)
+          print("Avisos enviados:" if r.get("avisos") else "Nada que avisar hoy.", r.get("avisos", 0))
+          EOF
