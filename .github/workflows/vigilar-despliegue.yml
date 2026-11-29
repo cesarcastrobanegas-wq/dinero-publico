@@ -1,0 +1,65 @@
+name: Comprobación después de cada despliegue
+
+# 29-11-2026. Mira, como un visitante, que la web ha vuelto bien después de reiniciarse (backend/vigilar_despliegue.py):
+# 200, «arrancado_utc» nuevo, la misma fecha de datos en /, /ca/, /gl/ y /eu/, /casos, /sitemap.xml y «portadas» en el
+# diagnóstico público. Si todo va bien, silencio. Si algo falla, un correo por Resend y el flujo en rojo.
+#
+# Cuándo:
+#  - al subir a main un commit SIN «[skip render]» (Render despliega): apunta el arrancado_utc de antes, espera hasta
+#    60 min a que cambie y entonces comprueba; si no cambia, avisa.
+#  - cada 30 min: si la web arrancó hace menos de 45 min, comprueba. Hace falta porque los auto-commits nocturnos los
+#    sube GitHub Actions con su propio token, y esos commits NO lanzan flujos con «push» (pero Render sí despliega).
+#    Si no ha habido reinicio, solo pide el diagnóstico público (unos cientos de bytes) y termina.
+#
+# Secretos (los crea César; sin ellos no sale correo, pero el flujo sale en rojo igual y GitHub avisa):
+#   RESEND_API_KEY            la misma clave de Resend que tiene Render
+#   AVISO_DESPLIEGUE_EMAIL    a quién se escribe
+# PRIVACIDAD: el repositorio y sus registros son públicos. No se imprime la clave ni la dirección.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "5,35 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigilar-despliegue
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Comprobar la web
+        env:
+          EVENTO: ${{ github.event_name }}
+          MENSAJE: ${{ github.event.head_commit.message }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          AVISO_DESPLIEGUE_EMAIL: ${{ secrets.AVISO_DESPLIEGUE_EMAIL }}
+        run: |
+          if [ "$EVENTO" = "push" ]; then
+            if printf '%s' "$MENSAJE" | grep -qF '[skip render]'; then
+              echo "El commit lleva [skip render]: Render no despliega, no hay nada que comprobar."
+              exit 0
+            fi
+            antes=$(curl -sS --max-time 30 https://dinero-publico.com/api/diagnostico-arranque \
+                    | python3 -c "import sys, json; print(json.load(sys.stdin).get('arrancado_utc', ''))" || true)
+            if [ -z "$antes" ]; then
+              echo "No se ha podido leer arrancado_utc antes del despliegue: se comprueba si arranca en 45 min."
+              python3 backend/vigilar_despliegue.py --reciente 45 --motivo "una subida a main"
+            else
+              echo "arrancado_utc antes del despliegue: $antes"
+              python3 backend/vigilar_despliegue.py --esperar-desde "$antes" --espera-max 60 --motivo "una subida a main"
+            fi
+          elif [ "$EVENTO" = "workflow_dispatch" ]; then
+            python3 backend/vigilar_despliegue.py --siempre --motivo "una comprobación a mano"
+          else
+            python3 backend/vigilar_despliegue.py --reciente 45 --motivo "un reinicio de la web"
+          fi
