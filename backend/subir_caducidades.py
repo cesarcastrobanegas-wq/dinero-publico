@@ -62,9 +62,11 @@ def obtener_token(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--fichero", default=FICHERO)
-    ap.add_argument("--token", help="token de administración (si no, se pide sin que se vea)")
+    ap.add_argument("--token", help="token de administración (OJO: queda en el historial de la consola; mejor "
+                                    "--portapapeles o sin nada, y se pide sin que se vea)")
     ap.add_argument("--portapapeles", action="store_true", help="coger el token del portapapeles")
     ap.add_argument("--comprobar", action="store_true", help="solo leer el fichero, sin subir nada")
+    ap.add_argument("--vaciar", action="store_true", help="si el fichero no trae ninguna línea, quitar todas de la web")
     a = ap.parse_args(argv)
     if not os.path.exists(a.fichero):
         os.makedirs(os.path.dirname(a.fichero), exist_ok=True)
@@ -72,7 +74,7 @@ def main(argv=None):
             f.write(PLANTILLA)
         print(f"No existía {a.fichero}: lo he creado con la plantilla. Ábrelo, revisa las fechas y vuelve a lanzarme.")
         return 2
-    with open(a.fichero, encoding="utf-8") as f:
+    with open(a.fichero, encoding="utf-8-sig") as f:            # vale también «UTF-8 con BOM» (Bloc de notas)
         texto = f.read()
     items, errores = PLZ.leer_caducidades(texto)
     if errores:
@@ -80,8 +82,9 @@ def main(argv=None):
         for e in errores:
             print(" -", e)
         return 1
-    if not items:
-        print("El fichero no trae ninguna línea con fecha: no hay nada que subir.")
+    if not items and not a.vaciar:
+        print("El fichero no trae ninguna línea con fecha: no hay nada que subir. Si quieres quitar todas las "
+              "caducidades de la web, vuelve a lanzarme con --vaciar.")
         return 1
     hoy = date.today()
     print(f"{len(items)} caducidades en {a.fichero}:")
@@ -98,7 +101,8 @@ def main(argv=None):
         return 1
     import requests
     try:
-        r = requests.post(URL, data={"texto": texto}, headers={"X-Admin-Token": token}, timeout=60)
+        r = requests.post(URL, data={"texto": texto, "vaciar": "si" if a.vaciar else ""},
+                          headers={"X-Admin-Token": token}, timeout=60)
     except requests.RequestException as e:
         print(f"Sin respuesta de la web ({type(e).__name__}). No ha cambiado nada.")
         return 1
@@ -114,7 +118,7 @@ def main(argv=None):
         return 1
     print(f"Subido: {cuerpo.get('nuevos', 0)} nuevas, {cuerpo.get('cambiados', 0)} cambiadas, "
           f"{cuerpo.get('borrados', 0)} quitadas, {cuerpo.get('iguales', 0)} sin cambios. "
-          "El aviso llegará 30 y 7 días antes de cada fecha.")
+          "El aviso llegará 30 y 7 días antes de cada fecha y el mismo día.")
     return 0
 
 

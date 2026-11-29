@@ -10,7 +10,8 @@ Tipos (cada uno con sus días de aviso antes del límite; 0 = el mismo día del 
   peticion   petición de versión a un ayuntamiento antes de publicar un caso (bloque 2): aviso al vencer sin respuesta.
   rgpd       solicitud de un derecho del RGPD (supresión, acceso...) (bloque 4): plazo de 1 mes (art. 12.3 RGPD),
              aviso 7 días antes y el día que vence. El acuse y la respuesta los manda César.
-  caducidad  fecha en que caduca un token, una clave o el dominio (bloque 5): aviso 30 y 7 días antes. Llega desde el
+  caducidad  fecha en que caduca un token, una clave o el dominio (bloque 5): aviso 30 y 7 días antes y el mismo día
+             (si se pasan los dos primeros, no caduca en silencio). Llega desde el
              fichero privado del PC (~/dinero_publico_privado/caducidades.txt, subir_caducidades.py): solo nombre y
              fecha, nunca el valor del secreto.
 
@@ -30,7 +31,7 @@ TIPOS = {
                  "respondido": "Ha respondido", "abierto": "Esperando respuesta"},
     "rgpd": {"nombre": "Solicitud RGPD", "avisos_dias": (7, 0), "plazo_meses": 1, "respondido": "Contestada",
              "abierto": "Por contestar"},
-    "caducidad": {"nombre": "Caducidad", "avisos_dias": (30, 7), "plazo_meses": 12, "respondido": "Renovada",
+    "caducidad": {"nombre": "Caducidad", "avisos_dias": (30, 7, 0), "plazo_meses": 12, "respondido": "Renovada",
                   "abierto": "Vigente"},
 }
 # Lo que parece el VALOR de un secreto (no su nombre): prefijos de tokens conocidos o 24+ caracteres seguidos de letras,
@@ -139,7 +140,7 @@ def leer_caducidades(texto):
     Las líneas que empiezan por # y las vacías no cuentan. Si una línea parece llevar el valor de un secreto, va a
     errores (y no se sube nada). Los errores dicen la línea, nunca su contenido."""
     items, errores, vistas = [], [], set()
-    for n, linea in enumerate((texto or "").splitlines(), 1):
+    for n, linea in enumerate((texto or "").lstrip("\ufeff").splitlines(), 1):    # sin el BOM de «UTF-8 con BOM»
         s = linea.strip()
         if not s or s.startswith("#"):
             continue

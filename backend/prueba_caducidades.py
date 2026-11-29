@@ -68,6 +68,18 @@ def modulo():
               and asunto == "Plazos: 2 avisos", f"texto del aviso: {asunto} {cuerpo[:200]}")
     alm.marcar_avisados(p, "2026-12-13")
     comprobar(alm.pendientes_de_aviso("2026-12-19") == [], "sin más avisos hasta otra fecha")
+    p = alm.pendientes_de_aviso("2026-12-20")
+    comprobar([(x["titulo"][:5], d) for x, d in p] == [("clave", 0)], f"el día que caduca, tercer aviso: {p}")
+    comprobar("vence HOY" in PLZ.texto_aviso(p, "2026-12-20")[1], "texto: vence hoy")
+    alm.marcar_avisados(p, "2026-12-20")
+    # subir el fichero con una fecha ya muy cerca: los avisos que tocan a la vez salen en UNA línea
+    otro = PLZ.Almacen(os.path.join(tempfile.mkdtemp(prefix="cad2_"), "plazos.db"))
+    otro.sincronizar("caducidad", [("cad-x", "Token X", "2026-12-03", "")], "2026-12-01")
+    p = otro.pendientes_de_aviso("2026-12-01")
+    asunto, cuerpo = PLZ.texto_aviso(p, "2026-12-01")
+    comprobar(len(p) == 2 and cuerpo.count("Token X") == 1 and asunto == "Plazos: 1 aviso",
+              f"30 y 7 a la vez: una sola línea ({len(p)} avisos, {cuerpo.count('Token X')} líneas, {asunto})")
+    comprobar(PLZ.leer_caducidades("﻿# comentario\n2027-01-10 | Token | nota")[1] == [], "fichero con BOM")
     # renovar la clave (fecha nueva) y quitar el dominio del fichero
     token, _dominio, clave = items
     renovada = (clave[0], clave[1], "2027-12-20", clave[3])
@@ -127,6 +139,14 @@ def web():
     cookie = app._revision_cookie_nueva()
     pagina = app._revision_wsgi("GET", "/admin/revision/plazos", {}, {"HTTP_COOKIE": f"dp_rev={cookie}",
                                                                        "wsgi.url_scheme": "https"})[2].decode("utf-8")
+    code, _h, body = app._route_post("/admin/caducidades", {"token": [tok], "texto": ["# todo comentado\n"]})
+    comprobar(code == 400 and len(app._plazos_almacen().lista(tipo="caducidad")) == 3,
+              "un fichero sin líneas no borra nada sin --vaciar")
+    code, _h, body = app._route_post("/admin/caducidades", {"token": [tok], "texto": ["# todo comentado\n"],
+                                                            "vaciar": ["si"]})
+    comprobar(code == 200 and json.loads(body)["borrados"] == 3 and app._plazos_almacen().lista(tipo="caducidad") == [],
+              "con --vaciar se quitan todas")
+    app._route_post("/admin/caducidades", {"token": [tok], "texto": [BUENO]})
     comprobar("Token COPIAS_TOKEN" in pagina and "Renovada" in pagina and "caducidades.txt" in pagina,
               "el panel enseña las caducidades")
 

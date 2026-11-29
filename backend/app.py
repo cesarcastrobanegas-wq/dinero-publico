@@ -32962,7 +32962,8 @@ def _route_post(path, params):
             if not _token_admin_peticion(params):
                 return _error_resp("No autorizado.", 403)
             items, errores = PLZ.leer_caducidades(params.get("texto", [""])[0][:100000])
-            if errores or not items:
+            vaciar = params.get("vaciar", [""])[0] == "si"       # quitar todas a propósito (fichero sin líneas)
+            if errores or (not items and not vaciar):
                 return _resp(json.dumps({"cambiado": False, "errores": errores or ["el fichero no trae ninguna línea"]},
                                         ensure_ascii=False), content_type="application/json; charset=utf-8", code=400)
             cuenta = _plazos_almacen().sincronizar("caducidad", [(c, f"{n}", f, nota) for c, n, f, nota in items],
