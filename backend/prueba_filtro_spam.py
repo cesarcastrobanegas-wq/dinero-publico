@@ -31,9 +31,19 @@ SPAM = [
     ("Increase your traffic now! Our marketing team can help: www.promo-inventada.com", "Marketing Team"),
     ("Posicionamiento SEO para ayuntamientos, primera página de Google: agencia-inventada.es", ""),
     ("Great content, visit our website https://tienda-inventada.shop for more", ""),
-    ("Mira esto https://a-inventado.com y https://b-inventado.net y https://c-inventado.org", ""),
+    ("Check this https://a-inventado.com and https://b-inventado.net and https://c-inventado.org for your site", ""),
 ]
 NO_SPAM = [
+    # revisión del 30-11: comentarios normales que el filtro primero daba por spam
+    ("El alcalde socialista adjudicó estos contratos a dedo.", ""),
+    ("Lo firmó un especialista en contratación; hay un servicio de escort de seguridad en el pliego.", ""),
+    ("Solo se presentó una oferta, lo podéis ver en https://www.contratacion.euskadi.eus/expediente/123", ""),
+    ("Es una promoción de viviendas, está en www.madrid.org/contratos-publicos", ""),
+    ("Sale en el ranking de transparencia que publicó https://www.laverdad.es/murcia/noticia.html", ""),
+    ("Lo dijeron en el pleno.Me parece bien que el servicio sea gratis para los vecinos.", ""),
+    ("Ver https://www.bocm.es/a y https://sede.villaprueba.es/b y https://www.xunta.gal/c", ""),
+    ("Mira esto https://a-inventado.com y https://b-inventado.net y https://c-inventado.org", ""),
+    ("Hubo un descuento del 10 % en la oferta ganadora, según contrataciondelestado.es", ""),
     ("El contrato 384/2025 está en https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion", ""),
     ("Según el BOE (https://www.boe.es/buscar/doc.php?id=BOE-A-2017-12902) el límite es de 15.000 euros.", ""),
     ("Lo publicó el ayuntamiento en su sede: https://sede.villaprueba.gob.es/transparencia", ""),
@@ -81,6 +91,8 @@ def web():
     comprobar("Spam (1)" in pagina and "No es spam" in pagina and "Pendientes de aprobar (1)" in pagina,
               "el panel enseña la sección de spam")
     comprobar(pagina.count('<div class="c" style="padding:10px 12px">') == 1, "la tarjeta de spam lleva otra clase")
+    cola = app._revision_wsgi("GET", "/admin/revision", {}, env())[2].decode("utf-8")
+    comprobar("(en spam: 1)" in cola, "la cabecera de la cola dice cuántos hay en spam")
     csrf = app._revision_csrf(cookie)
 
     def post(ruta, datos):
