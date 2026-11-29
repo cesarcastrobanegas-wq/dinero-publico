@@ -26656,7 +26656,20 @@ def _diagnostico_arranque():
         "carga": _estado_carga(),
         "buscar_indice": dict(_buscar_indice_estado, activo=_buscar_indice_activo()),
         "disco": _uso_disco(),
+        "fondos_ue_cargas": _fondos_ue_cargas(),
     }
+
+
+def _fondos_ue_cargas():
+    """Bloque 6 (29-11-2026): de cada fuente de Fondos UE, cuándo se cargó por última vez (hora UTC) y cuántas filas
+    tiene. Lo lee desde_pc.py para subir Kohesio solo si tiene más de 30 días. Solo en el diagnóstico con clave."""
+    try:
+        with _db_lock:
+            filas = _db.execute("SELECT fuente, max(ts), count(*) FROM fondos_ue GROUP BY fuente").fetchall()
+        return {f: {"cargada_utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(ts)), "filas": n}
+                for f, ts, n in filas if ts}
+    except Exception as e:
+        return {"error": type(e).__name__}
 
 
 def _diagnostico_arranque_publico():
