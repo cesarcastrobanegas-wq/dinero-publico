@@ -30,7 +30,13 @@ jobs:
         run: |
           codigo=$(curl -sS -o respuesta.json -w '%{http_code}' --max-time 120 -X POST \
             -H "X-Admin-Token: ${ADMIN_TOKEN}" "https://dinero-publico.com/admin/plazos/revisar" || echo 000)
-          echo "HTTP ${codigo}: $(cat respuesta.json 2>/dev/null)"
+          echo "HTTP ${codigo}"
+          if [ "$codigo" = "404" ]; then
+            # Se fusiona con [skip render]: hasta el siguiente despliegue la web aún no tiene la ruta. No es un fallo.
+            echo "::notice::La web todavía no tiene la ruta de plazos (falta el despliegue). Nada que avisar."
+            exit 0
+          fi
+          echo "$(cat respuesta.json 2>/dev/null)"
           if [ "$codigo" != "200" ]; then
             echo "::error::La web respondió ${codigo} (¿aún no está desplegada la ruta de plazos?)."
             exit 1

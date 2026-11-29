@@ -143,9 +143,13 @@ class Almacen:
 
 
 def texto_aviso(pendientes, hoy):
-    """(asunto, cuerpo) del correo a César con los plazos que vencen o están a punto de vencer."""
-    lineas = []
+    """(asunto, cuerpo) del correo a César con los plazos que vencen o están a punto de vencer. Un plazo sale una
+    sola vez aunque le toquen dos fechas de aviso a la vez (p. ej. si se apunta cuando ya faltan menos de 7 días)."""
+    lineas, vistos = [], set()
     for p, dias in sorted(pendientes, key=lambda x: (x[0]["limite"], x[0]["id"])):
+        if p["id"] in vistos:
+            continue
+        vistos.add(p["id"])
         tipo = TIPOS.get(p["tipo"], {}).get("nombre", p["tipo"])
         if hoy > p["limite"]:
             cuando = f"VENCIDO el {fecha_corta(p['limite'])}"
@@ -154,7 +158,7 @@ def texto_aviso(pendientes, hoy):
         else:
             cuando = f"vence el {fecha_corta(p['limite'])} (dentro de {(date.fromisoformat(p['limite']) - date.fromisoformat(hoy)).days} días)"
         lineas.append(f"- {tipo}: {p['titulo']} · desde el {fecha_corta(p['inicio'])} · {cuando}")
-    asunto = f"Plazos: {len(pendientes)} " + ("aviso" if len(pendientes) == 1 else "avisos")
+    asunto = f"Plazos: {len(vistos)} " + ("aviso" if len(vistos) == 1 else "avisos")
     cuerpo = (f"Plazos de Dinero Público, {fecha_corta(hoy)}.\n\n" + "\n".join(lineas)
               + "\n\nPara marcar uno como respondido o cerrado: https://dinero-publico.com/admin/revision/plazos\n"
                 "Cada plazo se avisa una sola vez por cada fecha de aviso.\n")
