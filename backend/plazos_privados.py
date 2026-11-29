@@ -8,10 +8,15 @@ desde POST /admin/plazos/revisar (con la clave), que lanza cada día el flujo pl
 
 Tipos (cada uno con sus días de aviso antes del límite; 0 = el mismo día del vencimiento):
   peticion   petición de versión a un ayuntamiento antes de publicar un caso (bloque 2): aviso al vencer sin respuesta.
+  rgpd       solicitud de un derecho del RGPD (supresión, acceso...) (bloque 4): plazo de 1 mes (art. 12.3 RGPD),
+             aviso 7 días antes y el día que vence. El acuse y la respuesta los manda César.
 
 Nada de aquí envía correos a terceros: los textos de petición se PREPARAN para que César los copie y los mande él.
 Sin dependencias: sqlite3 y la biblioteca estándar.
 """
+import calendar
+import hashlib
+import re
 import sqlite3
 import threading
 import time
@@ -20,7 +25,21 @@ from datetime import date, timedelta
 TIPOS = {
     "peticion": {"nombre": "Petición de versión a un ayuntamiento", "avisos_dias": (0,), "plazo_defecto": 11,
                  "respondido": "Ha respondido", "abierto": "Esperando respuesta"},
+    "rgpd": {"nombre": "Solicitud RGPD", "avisos_dias": (7, 0), "plazo_meses": 1, "respondido": "Contestada",
+             "abierto": "Por contestar"},
 }
+# Derechos del RGPD que se reconocen en un correo (asunto + texto), de más concreto a más general. Sin tildes.
+DERECHOS_RGPD = (
+    ("Supresión", r"supresion|suprimir|suprima|derecho al olvido|(?:borr|elimin|retir|quit)(?:ar|en|e)\s+(?:mis|sus|los)?\s*datos|"
+                  r"(?:borr|elimin|retir|quit)(?:ar|en|e)\s+mi\s+nombre"),
+    ("Acceso", r"derecho de acceso|acceso a (?:mis|los) datos"),
+    ("Rectificación", r"rectificacion|rectificar"),
+    ("Oposición", r"derecho de oposicion|me opongo"),
+    ("Limitación", r"limitacion del tratamiento"),
+    ("Portabilidad", r"portabilidad"),
+    ("Sin concretar", r"\brgpd\b|\bgdpr\b|\blopd(?:gdd)?\b|proteccion de datos|datos personales|"
+                      r"reglamento general de proteccion"),
+)
 ESTADOS = ("abierto", "respondido", "cerrado")
 _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
           "noviembre", "diciembre")
@@ -40,6 +59,38 @@ def fecha_corta(iso):
 
 def sumar_dias(iso, dias):
     return (date.fromisoformat(iso) + timedelta(days=int(dias))).isoformat()
+
+
+def sumar_meses(iso, meses):
+    """El mismo día `meses` después (si no existe, el último del mes): 31-01 + 1 mes = 28-02 o 29-02."""
+    d = date.fromisoformat(iso)
+    m = d.month - 1 + int(meses)
+    a, m = d.year + m // 12, m % 12 + 1
+    return date(a, m, min(d.day, calendar.monthrange(a, m)[1])).isoformat()
+
+
+def limite_por_defecto(tipo, inicio):
+    """Fecha límite de un plazo de ese tipo que empieza en `inicio`, o None si el tipo no existe."""
+    t = TIPOS.get(tipo)
+    if not t or not fecha_valida(inicio):
+        return None
+    if t.get("plazo_meses"):
+        return sumar_meses(inicio, t["plazo_meses"])
+    return sumar_dias(inicio, t.get("plazo_defecto", 30))
+
+
+def detectar_rgpd(asunto, texto=""):
+    """El derecho del RGPD que pide un correo («Supresión», «Acceso»... o «Sin concretar»), o None si no lo parece."""
+    t = (f"{asunto or ''} {texto or ''}").lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
+    for derecho, patron in DERECHOS_RGPD:
+        if re.search(patron, t):
+            return derecho
+    return None
+
+
+def clave_correo(asunto, fecha, remitente=""):
+    """Clave estable de un correo para no apuntarlo dos veces, sin guardar ni el asunto ni el remitente."""
+    return "correo-" + hashlib.sha256(f"{fecha}|{asunto}|{remitente}".encode("utf-8")).hexdigest()[:20]
 
 
 def fecha_valida(texto):

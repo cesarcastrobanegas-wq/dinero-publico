@@ -17169,6 +17169,9 @@ copias y los mandas tú desde contacto@. Cada día, si vence algo, llega un avis
 <input name="clave" maxlength="100" placeholder="Referencia (opcional)"> desde <input type="date" name="inicio" value="{hoy}">
 hasta <input type="date" name="limite"> o <input type="number" name="dias" min="1" max="3650" placeholder="días" style="width:5em">
 <input name="nota" maxlength="1000" placeholder="Nota (opcional)"> <button type="submit">Apuntar</button></form>
+<p class="sub">Sin «hasta» ni días se usa el plazo del tipo: solicitud RGPD, 1 mes desde que se recibe (art. 12.3 RGPD;
+aviso 7 días antes y el día que vence). En «Qué», el derecho y unas iniciales o el n.º del registro del Escritorio,
+nunca el nombre completo ni el correo.</p>
 <h2 style="font-size:16px;margin-top:22px">Respondidos y cerrados (los {len(cerrados)} últimos)</h2>
 {f'<table>{cabecera}{"".join(_plazos_fila_html(x, csrf, hoy) for x in cerrados)}</table>' if cerrados else '<p class="sub">Ninguno.</p>'}""")
 
@@ -17190,7 +17193,8 @@ def _plazos_accion(p):
         return "apuntado" if alm.nuevo("peticion", titulo, inicio, limite, clave=p("huella")) else "nada"
     if accion == "nuevo":
         inicio = PLZ.fecha_valida(p("inicio")) or hoy
-        limite = PLZ.fecha_valida(p("limite")) or (PLZ.sumar_dias(inicio, dias) if dias else None)
+        limite = (PLZ.fecha_valida(p("limite")) or (PLZ.sumar_dias(inicio, dias) if dias else None)
+                  or PLZ.limite_por_defecto(p("tipo"), inicio))
         ok = limite and alm.nuevo(p("tipo"), p("titulo"), inicio, limite, clave=p("clave"), nota=p("nota"))
         return "apuntado" if ok else "nada"
     if accion in PLZ.ESTADOS and p("id").isdigit():
@@ -17198,6 +17202,40 @@ def _plazos_accion(p):
     if accion == "borrar" and p("id").isdigit():
         return "borrado" if alm.borrar(int(p("id"))) else "nada"
     return "nada"
+
+
+def _rgpd_entrada(asunto, texto, fecha="", remitente="", referencia=""):
+    """Un correo que ha llegado a contacto@ (29-11-2026, bloque 4). Si pide un derecho del RGPD, se apunta como plazo
+    de 1 mes y se avisa a César en el momento. NO se guarda ni el asunto, ni el texto, ni el remitente: solo el derecho,
+    la fecha, el plazo y una referencia (la que se dé, o «correo del dd-mm-aaaa»). El mismo correo no se apunta dos
+    veces. Devuelve un dict sin datos del correo."""
+    derecho = PLZ.detectar_rgpd(asunto, texto)
+    if not derecho:
+        return {"rgpd": False}
+    recibida = PLZ.fecha_valida(fecha) or _plazos_hoy()
+    limite = PLZ.limite_por_defecto("rgpd", recibida)
+    referencia = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "", (referencia or "").strip())[:60].strip()
+    titulo = f"{derecho} · " + (referencia or f"correo del {PLZ.fecha_corta(recibida)}")
+    id_plazo = _plazos_almacen().nuevo("rgpd", titulo, recibida, limite, clave=PLZ.clave_correo(asunto, fecha, remitente),
+                                       nota="Apuntada al llegar el correo. Acuse y respuesta: César.")
+    if not id_plazo:
+        return {"rgpd": True, "derecho": derecho, "apuntada": False, "motivo": "ya estaba apuntada"}
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    destino, _ = _avisos_destino("AVISO_REVISION_EMAIL")
+    aviso = "no enviado: falta configuración"
+    if api_key and destino:
+        cuerpo = (f"Ha llegado a contacto@ un correo que parece una solicitud RGPD ({derecho}), recibida el "
+                  f"{PLZ.fecha_corta(recibida)}.\n\nPlazo para contestar: hasta el {PLZ.fecha_corta(limite)} (1 mes, art. "
+                  f"12.3 RGPD). Te avisaré 7 días antes y el día que vence.\n\nQueda apuntada en "
+                  f"{SITE_URL}/admin/revision/plazos como «{titulo}». Este correo no copia el mensaje: está en el "
+                  f"buzón de contacto@. El acuse de recibo y la respuesta los mandas tú.\n")
+        codigo, _ = _aviso_comentarios_enviar({"from": _avisos_remitente(), "to": [destino],
+                                               "subject": f"RGPD: nueva solicitud ({derecho}), vence el "
+                                                          f"{PLZ.fecha_corta(limite)}", "text": cuerpo}, api_key, "rgpd")
+        aviso = "enviado" if codigo is not None and codigo < 300 else "no enviado"
+    else:
+        _aviso_registrar("rgpd", None, "falta RESEND_API_KEY o la dirección de destino en Render")
+    return {"rgpd": True, "derecho": derecho, "apuntada": True, "limite": limite, "aviso_correo": aviso}
 
 
 def _plazos_revisar():
@@ -32905,6 +32943,15 @@ def _route_post(path, params):
                              daemon=True).start()
             return _resp(json.dumps({"lanzado": True, "meses": meses}, ensure_ascii=False),
                          content_type="application/json; charset=utf-8")
+
+        if path == "/admin/rgpd/entrada":
+            # Bloque 4 (29-11-2026): lo que conecte el buzón de contacto@ manda aquí cada correo nuevo (asunto, texto,
+            # fecha AAAA-MM-DD y remitente). Ver _rgpd_entrada: no se guarda nada del correo.
+            if not _token_admin_peticion(params):
+                return _error_resp("No autorizado.", 403)
+            g = lambda k: (params.get(k, [""])[0] or "")[:20000]
+            return _resp(json.dumps(_rgpd_entrada(g("asunto"), g("texto"), g("fecha"), g("remitente"), g("referencia")),
+                                    ensure_ascii=False), content_type="application/json; charset=utf-8")
 
         if path == "/admin/plazos/revisar":
             # Plazos privados (29-11-2026): lo lanza cada día plazos-diario.yml. Respuesta sin títulos.
