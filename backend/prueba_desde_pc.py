@@ -113,10 +113,17 @@ def run_menores(cmd, **k):
 t = D.paso_menores(run=run_menores, ahora_utc=TARDE, subir=True)
 comprobar(run_menores.fuentes == ["alicante", "santa_cruz", "palma"], f"las tres fuentes: {run_menores.fuentes}")
 comandos = [c[:2] for c in orig.llamadas]
-comprobar(comandos == [["git", "add"], ["git", "commit"], ["git", "push"]] and "alicante, palma" in t,
-          f"guarda y sube los que cambian: {comandos} {t}")
-comprobar(orig.llamadas[0][2:] == ["backend/contratos_menores_alicante.json.gz",
-                                   "backend/contratos_menores_palma.json.gz"], f"ficheros: {orig.llamadas[0]}")
+comprobar(comandos == [["git", "pull"], ["git", "add"], ["git", "commit"], ["git", "push"]] and "alicante, palma" in t,
+          f"trae main, guarda y sube los que cambian: {comandos} {t}")
+comprobar(orig.llamadas[1][2:] == ["backend/contratos_menores_alicante.json.gz",
+                                   "backend/contratos_menores_palma.json.gz"], f"ficheros: {orig.llamadas[1]}")
+# push rechazado (entró un auto-commit): se deshace el commit local para no bloquear el siguiente pull
+run_rechazo = git_falso(resto={"push": R(1, "", "rejected: fetch first")})
+def run_menores_rechazo(cmd, **k):
+    return R(0, SALIDA_CAMBIO) if cmd[0] == sys.executable else run_rechazo(cmd, **k)
+t = D.paso_menores(run=run_menores_rechazo, ahora_utc=TARDE, subir=True)
+comprobar(t.startswith("error en git push") and run_rechazo.llamadas[-1] == ["git", "reset", "--soft", "HEAD~1"],
+          f"push rechazado: deshace el commit ({t})")
 orig.llamadas.clear()
 t = D.paso_menores(run=run_menores, ahora_utc=MANANA, subir=True)
 comprobar("refresco nocturno" in t and not orig.llamadas, f"en el nocturno no sube: {t}")

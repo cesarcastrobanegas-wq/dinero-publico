@@ -6,7 +6,7 @@ En este orden:
   2. comprueba el token de administración contra la web (diagnóstico completo), sin enseñarlo;
   3. contratos menores de Alicante, Santa Cruz de Tenerife y Palma (menores_desde_pc.py: genera, tapa los DNI/NIE y
      lo comprueba). Si han cambiado, pregunta antes de guardarlos en main (git commit + push), porque eso reinicia la
-     web; durante el refresco nocturno (05:00-12:30 UTC) no los sube salvo con --forzar;
+     web; durante el refresco nocturno (05:00-12:30 UTC) no los sube salvo con --forzar-nocturno;
   4. Kohesio (Fondos UE): solo si los datos de la web tienen más de 30 días (subir_fondos_ue_pc.py, ~1 hora). La
      fecha la da la web (diagnóstico completo, «fondos_ue_cargas») o, si aún no la da, la marca que deja este script
      en %USERPROFILE%\\dinero_publico_privado\\kohesio_ultima_subida.txt.
@@ -116,11 +116,27 @@ def en_nocturno(ahora_utc):
     return 5 * 60 <= minutos < 12 * 60 + 30
 
 
-def paso_menores(run=subprocess.run, preguntar=input, ahora_utc=None, forzar=False, subir=None):
-    """Genera los menores y, si han cambiado y César dice que sí, los guarda en main. Devuelve un texto de estado."""
-    p = run([sys.executable, os.path.join(BASE_DIR, "menores_desde_pc.py"), *FUENTES_MENORES], cwd=RAIZ,
-            capture_output=True, text=True, encoding="utf-8", errors="replace")
-    print(p.stdout[-4000:], end="", flush=True)
+def _en_vivo(cmd):
+    """Ejecuta y va enseñando la salida mientras sale (los generadores tardan minutos); devuelve código y salida."""
+    from types import SimpleNamespace
+    p = subprocess.Popen(cmd, cwd=RAIZ, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                         errors="replace")
+    salida = []
+    for linea in p.stdout:
+        print(linea, end="", flush=True)
+        salida.append(linea)
+    return SimpleNamespace(returncode=p.wait(), stdout="".join(salida), stderr="")
+
+
+def paso_menores(run=None, preguntar=input, ahora_utc=None, forzar=False, subir=None):
+    """Genera los menores y, si han cambiado y César dice que sí, los guarda en main. Devuelve un texto de estado.
+    `forzar`: subir aunque sea el horario del refresco nocturno. `run` solo para las pruebas."""
+    cmd = [sys.executable, os.path.join(BASE_DIR, "menores_desde_pc.py"), *FUENTES_MENORES]
+    if run is None:
+        p, run = _en_vivo(cmd), subprocess.run
+    else:
+        p = run(cmd, cwd=RAIZ, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        print(p.stdout[-4000:], end="", flush=True)
     if p.returncode != 0:
         return "error: menores_desde_pc.py ha fallado (no se ha guardado nada)"
     m = re.search(r"Han cambiado: ([a-z_, ]+)\. DNI/NIE tapados y comprobados", p.stdout)
@@ -130,30 +146,38 @@ def paso_menores(run=subprocess.run, preguntar=input, ahora_utc=None, forzar=Fal
     ficheros = [f"backend/contratos_menores_{f}.json.gz" for f in cambio]
     if en_nocturno(ahora_utc or datetime.now(timezone.utc)) and not forzar:
         return ("cambios sin subir: es el horario del refresco nocturno (05:00-12:30 UTC) y guardar en main reinicia "
-                "la web. Vuelve a lanzarme por la tarde o usa --forzar.")
+                "la web. Vuelve a lanzarme por la tarde o usa --forzar-nocturno.")
     if subir is None:
         resp = preguntar(f"Han cambiado {', '.join(cambio)}. ¿Los guardo en main y los subo? Reinicia la web 1-2 min. "
                          "[s/N] ").strip().lower()
         subir = resp in ("s", "si", "sí")
     if not subir:
         return f"cambios sin subir ({', '.join(cambio)}): las órdenes para hacerlo a mano están arriba"
-    for args in (("add", *ficheros), ("commit", "-m", f"Contratos menores desde el PC ({', '.join(cambio)})"),
-                 ("push",)):
+    # Revisión del 30-11: mientras se generaba ha podido entrar un auto-commit en main. Se trae antes de guardar y,
+    # si aun así el push falla, se deshace el commit local (los ficheros siguen cambiados) para no bloquear el pull
+    # de la siguiente vez.
+    for args in (("pull", "--ff-only"), ("add", *ficheros),
+                 ("commit", "-m", f"Contratos menores desde el PC ({', '.join(cambio)})")):
         r = git(*args, run=run)
         if r.returncode != 0:
             return f"error en git {args[0]}: " + (r.stderr or r.stdout).strip()[:300]
+    r = git("push", run=run)
+    if r.returncode != 0:
+        git("reset", "--soft", "HEAD~1", run=run)
+        return ("error en git push (deshecho el commit; los ficheros siguen cambiados, sin guardar): "
+                + (r.stderr or r.stdout).strip()[:300])
     return f"subidos a main: {', '.join(cambio)} (la web se reinicia en 1-2 min)"
 
 
-def paso_kohesio(token, dias, forzar=False, sin=False, ahora_utc=None, subir_fn=None, marca=MARCA_KOHESIO,
-                 preguntar=input):
+def paso_kohesio(token, dias, forzar_edad=False, forzar_nocturno=False, sin=False, ahora_utc=None, subir_fn=None,
+                 marca=MARCA_KOHESIO, preguntar=input):
     if sin:
         return "no se mira (--sin-kohesio)"
-    if dias is not None and dias <= DIAS_KOHESIO and not forzar:
-        return f"no hace falta: tiene {dias} días (se sube a partir de {DIAS_KOHESIO + 1})"
-    if en_nocturno(ahora_utc or datetime.now(timezone.utc)) and not forzar:
+    if dias is not None and dias <= DIAS_KOHESIO and not forzar_edad:
+        return f"no hace falta: tiene {dias} días (se sube a partir de {DIAS_KOHESIO + 1}; --forzar-kohesio)"
+    if en_nocturno(ahora_utc or datetime.now(timezone.utc)) and not forzar_nocturno:
         return "toca subirlo, pero es el horario del refresco nocturno: vuelve a lanzarme por la tarde"
-    if dias is None and not forzar:
+    if dias is None and not forzar_edad:
         resp = preguntar("No sé cuándo se subió Kohesio por última vez. ¿Lo subo ahora? Tarda alrededor de una hora. "
                          "[s/N] ").strip().lower()
         if resp not in ("s", "si", "sí"):
@@ -174,11 +198,13 @@ def paso_kohesio(token, dias, forzar=False, sin=False, ahora_utc=None, subir_fn=
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--token", help="token de administración (si no, se pide sin que se vea)")
+    ap.add_argument("--token", help="token de administración (OJO: queda en el historial de la consola; mejor "
+                                    "--portapapeles o sin nada, y se pide sin que se vea)")
     ap.add_argument("--portapapeles", action="store_true", help="coger el token del portapapeles")
     ap.add_argument("--sin-kohesio", action="store_true", help="no mirar Kohesio")
-    ap.add_argument("--forzar", action="store_true", help="subir aunque sea el horario del refresco nocturno, y Kohesio "
-                                                          "aunque tenga menos de 30 días")
+    ap.add_argument("--forzar-nocturno", action="store_true",
+                    help="subir menores y Kohesio aunque sea el horario del refresco nocturno (05:00-12:30 UTC)")
+    ap.add_argument("--forzar-kohesio", action="store_true", help="subir Kohesio aunque tenga menos de 30 días")
     ap.add_argument("--solo-comprobar", action="store_true", help="pull, token y edad de Kohesio; nada más")
     a = ap.parse_args(argv)
     resumen = {}
@@ -210,11 +236,12 @@ def main(argv=None):
         return 0
 
     titulo("3. Contratos menores de Alicante, Santa Cruz de Tenerife y Palma")
-    resumen["menores"] = paso_menores(forzar=a.forzar)
+    resumen["menores"] = paso_menores(forzar=a.forzar_nocturno)
     print(resumen["menores"])
 
     titulo("4. Kohesio (Fondos UE)")
-    resumen["kohesio"] = paso_kohesio(token, dias, forzar=a.forzar, sin=a.sin_kohesio)
+    resumen["kohesio"] = paso_kohesio(token, dias, forzar_edad=a.forzar_kohesio, forzar_nocturno=a.forzar_nocturno,
+                                      sin=a.sin_kohesio)
     print(resumen["kohesio"])
 
     titulo("Resumen")
