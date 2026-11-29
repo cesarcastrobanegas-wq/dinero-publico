@@ -50,14 +50,22 @@ def parece_secreto(texto):
 DERECHOS_RGPD = (
     ("Supresión", r"supresion|suprimir|suprima|derecho al olvido|(?:borr|elimin|retir|quit)(?:ar|en|e)\s+(?:mis|sus|los)?\s*datos|"
                   r"(?:borr|elimin|retir|quit)(?:ar|en|e)\s+mi\s+nombre"),
-    ("Acceso", r"derecho de acceso|acceso a (?:mis|los) datos"),
-    ("Rectificación", r"rectificacion|rectificar"),
-    ("Oposición", r"derecho de oposicion|me opongo"),
+    ("Acceso", r"derecho de acceso|acceso a mis datos"),
+    ("Rectificación", r"derecho de rectificacion|rectific\w*\s+(?:de\s+)?(?:mis datos|mi nombre)"),
+    ("Oposición", r"derecho de oposicion|me opongo al tratamiento|me opongo a que"),
     ("Limitación", r"limitacion del tratamiento"),
     ("Portabilidad", r"portabilidad"),
     ("Sin concretar", r"\brgpd\b|\bgdpr\b|\blopd(?:gdd)?\b|proteccion de datos|datos personales|"
                       r"reglamento general de proteccion"),
 )
+# En el TEXTO (no en el asunto) solo cuenta si alguien lo pide en primera persona. Revisión del 30-11: el pie legal de
+# casi todos los correos municipales («puede ejercer sus derechos de acceso, rectificación, supresión...») contaba.
+_RE_PIDE = re.compile(r"\b(?:solicito|solicitamos|pido|pedimos|quiero|queremos|exijo|ruego|deseo|me gustaria|ejerzo|"
+                      r"ejercer mi|ejercito|ejercicio del? derecho|retiren|borren|eliminen|quiten|supriman|me opongo)\b")
+# Donde empieza lo que NO es del remitente: una cita, la firma o el pie legal.
+_RE_CORTE = re.compile(r"(?m)^\s*(?:>|--|_{3,}|-{3,}|aviso legal|de conformidad|en cumplimiento|este mensaje|"
+                       r"este correo|confidencial|clausula|informacion basica sobre proteccion|proteccion de datos:|"
+                       r"el .{0,80} escribio:|on .{0,80} wrote:|enviado desde|de:\s|from:\s)")
 ESTADOS = ("abierto", "respondido", "cerrado")
 _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
           "noviembre", "diciembre")
@@ -97,11 +105,25 @@ def limite_por_defecto(tipo, inicio):
     return sumar_dias(inicio, t.get("plazo_defecto", 30))
 
 
+def _normalizar(s):
+    return (s or "").lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
+
+
 def detectar_rgpd(asunto, texto=""):
-    """El derecho del RGPD que pide un correo («Supresión», «Acceso»... o «Sin concretar»), o None si no lo parece."""
-    t = (f"{asunto or ''} {texto or ''}").lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
+    """El derecho del RGPD que pide un correo («Supresión», «Acceso»... o «Sin concretar»), o None si no lo parece.
+    Lo que diga el ASUNTO cuenta siempre. Del TEXTO solo cuenta lo que va antes de citas, firma o pie legal, y solo si
+    ahí se pide algo en primera persona («solicito», «quiero», «retiren»...)."""
+    a = _normalizar(asunto)
     for derecho, patron in DERECHOS_RGPD:
-        if re.search(patron, t):
+        if re.search(patron, a):
+            return derecho
+    propio = _normalizar(texto)
+    corte = _RE_CORTE.search(propio)
+    propio = propio[:corte.start()] if corte else propio
+    if not _RE_PIDE.search(propio):
+        return None
+    for derecho, patron in DERECHOS_RGPD:
+        if re.search(patron, propio):
             return derecho
     return None
 
@@ -274,9 +296,13 @@ class Almacen:
 
 
 def texto_aviso(pendientes, hoy):
-    """(asunto, cuerpo) del correo a César con los plazos que vencen o están a punto de vencer."""
-    lineas = []
+    """(asunto, cuerpo) del correo a César con los plazos que vencen o están a punto de vencer. Un plazo sale una
+    sola vez aunque le toquen dos fechas de aviso a la vez (p. ej. si se apunta cuando ya faltan menos de 7 días)."""
+    lineas, vistos = [], set()
     for p, dias in sorted(pendientes, key=lambda x: (x[0]["limite"], x[0]["id"])):
+        if p["id"] in vistos:
+            continue
+        vistos.add(p["id"])
         tipo = TIPOS.get(p["tipo"], {}).get("nombre", p["tipo"])
         if hoy > p["limite"]:
             cuando = f"VENCIDO el {fecha_corta(p['limite'])}"
@@ -285,7 +311,7 @@ def texto_aviso(pendientes, hoy):
         else:
             cuando = f"vence el {fecha_corta(p['limite'])} (dentro de {(date.fromisoformat(p['limite']) - date.fromisoformat(hoy)).days} días)"
         lineas.append(f"- {tipo}: {p['titulo']} · desde el {fecha_corta(p['inicio'])} · {cuando}")
-    asunto = f"Plazos: {len(pendientes)} " + ("aviso" if len(pendientes) == 1 else "avisos")
+    asunto = f"Plazos: {len(vistos)} " + ("aviso" if len(vistos) == 1 else "avisos")
     cuerpo = (f"Plazos de Dinero Público, {fecha_corta(hoy)}.\n\n" + "\n".join(lineas)
               + "\n\nPara marcar uno como respondido o cerrado: https://dinero-publico.com/admin/revision/plazos\n"
                 "Cada plazo se avisa una sola vez por cada fecha de aviso.\n")

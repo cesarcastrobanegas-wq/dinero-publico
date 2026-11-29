@@ -33,13 +33,28 @@ TEXTO = "Buenos días, les pido que retiren mi nombre de la ficha de Villaprueba
 def modulo():
     casos = {"Solicitud de supresión": "Supresión", "Quiero que borren mis datos": "Supresión",
              "Ejercicio del derecho al olvido": "Supresión", "Derecho de acceso a mis datos": "Acceso",
-             "Rectificación de un dato": "Rectificación", "Me opongo al tratamiento": "Oposición",
+             "Rectificación de mis datos": "Rectificación", "Rectificación de un dato": None,
+             "Me opongo al tratamiento": "Oposición",
              "Consulta sobre el RGPD": "Sin concretar", "LOPDGDD": "Sin concretar",
              "Pregunta sobre un contrato de Fortuna": None, "Les felicito por la web": None,
              "Contratos de suministro de datos": None}
     for asunto, esperado in casos.items():
         comprobar(PLZ.detectar_rgpd(asunto) == esperado, f"{asunto!r}: {PLZ.detectar_rgpd(asunto)} (esperado {esperado})")
     comprobar(PLZ.detectar_rgpd("Hola", "en el cuerpo pido la supresión") == "Supresión", "se mira también el texto")
+    # revisión del 30-11: respuestas normales de un ayuntamiento NO son solicitudes RGPD
+    pie = ("Adjuntamos el informe de necesidad de los contratos.\n\nUn saludo.\n\n"
+           "De conformidad con el RGPD, puede ejercer sus derechos de acceso, rectificación, supresión, oposición, "
+           "limitación del tratamiento y portabilidad ante el Ayuntamiento.")
+    comprobar(PLZ.detectar_rgpd("RE: petición de información sobre contratos menores", pie) is None,
+              "el pie legal de un ayuntamiento no es una solicitud")
+    comprobar(PLZ.detectar_rgpd("RE: contrato", "Hay que rectificar el importe del contrato, quiero que lo miréis.")
+              is None, "«rectificar el importe» no es el derecho de rectificación")
+    citado = "Gracias, lo revisamos.\n\n> El lunes escribió:\n> solicito la supresión de mis datos"
+    comprobar(PLZ.detectar_rgpd("RE: consulta", citado) is None, "lo citado de otro correo no cuenta")
+    comprobar(PLZ.detectar_rgpd("Consulta", "Buenos días, solicito que retiren mi nombre de su web.") == "Supresión",
+              "una petición en el texto, en primera persona, sí")
+    comprobar(PLZ.detectar_rgpd("Consulta", "En su web habla de la supresión de una plaza.") is None,
+              "la palabra sola sin petición, no")
     comprobar(PLZ.sumar_meses("2026-03-10", 1) == "2026-04-10", "10-03 + 1 mes = 10-04")
     comprobar(PLZ.sumar_meses("2026-01-31", 1) == "2026-02-28", "31-01 + 1 mes = 28-02")
     comprobar(PLZ.sumar_meses("2026-12-15", 1) == "2027-01-15", "cambio de año")
