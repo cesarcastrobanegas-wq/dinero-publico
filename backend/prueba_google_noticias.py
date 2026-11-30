@@ -100,7 +100,7 @@ def main():
                                                                                          "https://dinero-publico.com"),
               "robots.txt anuncia el sitemap de noticias")
     code, _h, html = get("/politica-editorial")
-    comprobar(code == 200 and "Derecho de réplica" in html and "Correcciones" in html and 'href="/quien-soy"' in html,
+    comprobar(code == 200 and "Derecho de réplica" in html and "Si la explicación del Ayuntamiento aclara lo ocurrido, la pieza no se publica." in " ".join(html.split()) and "Correcciones" in html and 'href="/quien-soy"' in html,
               "política editorial")
     cuerpo = html[html.find('<div class="static-page">'):]
     cuerpo = cuerpo[:cuerpo.find("</div>") + 6].lower()        # solo el texto de la página, no la plantilla común
