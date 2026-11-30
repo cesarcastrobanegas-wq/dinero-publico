@@ -20495,6 +20495,12 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
             body_html = body_html.replace("</h1>", "</h1>\n  " + _caso_fechas_html(_slug_caso), 1)
             titular = title[len("Caso: "):] if title.startswith("Caso: ") else title
             extra_head = (extra_head or "") + _caso_jsonld(og_path, titular, description, _slug_caso)
+    # 30-11-2026: crédito de la foto de fondo de la imagen de la pieza, al pie (todos los idiomas).
+    if og_path.startswith("/casos/") and "caso-foto-credito" not in body_html:
+        _pie_foto = _caso_foto_pie_html(og_path[len("/casos/"):].strip("/"))
+        if _pie_foto and body_html.rstrip().endswith("</div>"):
+            _antes, _, _resto = body_html.rpartition("</div>")
+            body_html = f"{_antes}  {_pie_foto}\n</div>{_resto}"
     desc = esc(description or "Consulta los contratos públicos adjudicados en España "
                                "con los directivos de las empresas adjudicatarias. "
                                "Datos oficiales PLACE + BORM + PSCP + Registro Mercantil.")
@@ -20510,8 +20516,10 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     # 30-11-2026: y si tiene entrada en _CASOS_IMAGEN, su imagen 1200x675 con el pueblo y la cifra.
     og_img = _caso_imagen_ruta(og_path) or _caso_tarjeta_ruta(og_path)
     og_img_url = f"{esc(SITE_URL)}{og_img}" if og_img else f"{esc(SITE_URL)}{_pwa_asset('/static/og-image.png')}"
-    og_img_w, og_img_h = ("1200", "675") if og_img and og_img.endswith("/imagen.png") else ("1200", "630")
-    if og_img and og_img.endswith("/imagen.png"):
+    _og_propia = bool(og_img) and og_img.rsplit("/", 1)[-1] in ("imagen.png", "imagen.jpg")
+    og_img_w, og_img_h = ("1200", "675") if _og_propia else ("1200", "630")
+    og_img_tipo = "image/jpeg" if og_img and og_img.endswith(".jpg") else "image/png"
+    if _og_propia:
         og_img_alt = esc(_caso_imagen_alt(og_path[len("/casos/"):].strip("/")))
     else:
         og_img_alt = esc(full_title) if og_img else "Dinero Público"
@@ -20552,7 +20560,7 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
 <meta property="og:site_name" content="Dinero Público">
 <meta property="og:locale" content="es_ES">
 <meta property="og:image" content="{og_img_url}">
-<meta property="og:image:type" content="image/png">
+<meta property="og:image:type" content="{og_img_tipo}">
 <meta property="og:image:width" content="{og_img_w}">
 <meta property="og:image:height" content="{og_img_h}">
 <meta property="og:image:alt" content="{og_img_alt}">
@@ -27306,9 +27314,9 @@ _CASOS_FECHAS = {
 }
 
 # ── Imagen de cada pieza y «Casos sobre este municipio» (30-11-2026) ────────────────────────────────────────────────
-# Lo que sale en la imagen 1200x675 de cada pieza (/casos/<slug>/imagen.png: NewsArticle, og:image y twitter:image),
+# Lo que sale en la imagen 1200x675 de cada pieza (/casos/<slug>/imagen.png, o .jpg con foto: NewsArticle, og:image y twitter:image),
 # sacado de la propia pieza: el pueblo, la cifra principal TAL CUAL está escrita en la pieza, qué es esa cifra y el
-# resumen en una o dos líneas. «municipios»: las fichas de municipio (nombre de MUNICIPIOS_POR_PROVINCIA, provincia)
+# resumen en una o dos líneas. «foto»: la foto de fondo (casos_fotos/, ver _caso_foto). «municipios»: las fichas de municipio (nombre de MUNICIPIOS_POR_PROVINCIA, provincia)
 # que enlazan a la pieza en «Casos sobre este municipio». prueba_imagen_casos.py comprueba que cada número de la imagen
 # está en la pieza y que cada municipio enlazado desde la pieza está aquí. Pieza nueva = entrada nueva.
 _CASOS_IMAGEN = {
@@ -27317,54 +27325,66 @@ _CASOS_IMAGEN = {
         "linea": "Auditamos 29 grandes ciudades: solo 3 ofrecen algo parecido a un dataset abierto real.",
         "municipios": []},
     "villaseca-de-la-sagra-suministro-electrico-diez-contratos": {
+        "foto": "villaseca-de-la-sagra",
         "lugar": "Villaseca de la Sagra (Toledo)", "cifra": "132.867,71 €",
         "nota": "sin IVA, en diez contratos menores el mismo día",
         "linea": "Diez contratos de electricidad a la misma empresa, todos por debajo del límite de 15.000 €.",
         "municipios": [("Villaseca de la Sagra", "toledo")]},
     "cortes-de-pallas-peones-ett-mismo-dia": {
+        "foto": "cortes-de-pallas",
         "lugar": "Cortes de Pallás (Valencia)", "cifra": "96.213,60 €",
         "nota": "sin IVA, en siete contratos menores el mismo día",
         "linea": "Siete contratos con la misma ETT; seis por 14.767,20 €, a 232,80 € del límite.",
         "municipios": [("Cortes de Pallás", "valencia")]},
     "cehegin-limpieza-edificios-14999": {
+        "foto": "cehegin",
         "lugar": "Cehegín (Murcia)", "cifra": "74.995 €", "nota": "sin IVA, en cinco contratos de 14.999 €",
         "linea": "Cinco limpiezas de edificios municipales, el mismo día y a la misma empresa, a 1 € del límite.",
         "municipios": [("Cehegín", "murcia")]},
     "fortuna-obra-fondos-europeos-cinco-contratos-menores": {
+        "foto": "fortuna",
         "lugar": "Fortuna (Murcia)", "cifra": "158.831,32 €", "nota": "sin IVA, en cinco contratos menores",
         "linea": "Una obra con fondos europeos partida en cinco contratos menores, uno por calle.",
         "municipios": [("Fortuna", "murcia")]},
     "brena-baja-centro-de-dia-cuatro-contratos-14999": {
+        "foto": "brena-baja",
         "lugar": "Breña Baja (La Palma)", "cifra": "59.996 €", "nota": "sin IGIC, en cuatro contratos de 14.999 €",
         "linea": "El Centro de Día, en cuatro contratos menores el mismo día a la misma entidad, a 1 € del límite.",
         "municipios": [("Breña Baja", "santa_cruz_tenerife")]},
     "arroyomolinos-programa-infancia-cuatro-contratos": {
+        "foto": "arroyomolinos",
         "lugar": "Arroyomolinos (Madrid)", "cifra": "47.218 €", "nota": "en cuatro contratos menores el mismo día",
         "linea": "Un programa de protección a la infancia; tres contratos de 14.777 €, a 223 € del límite.",
         "municipios": [("Arroyomolinos", "madrid")]},
     "sarrion-viviendas-municipales-contratos-menores": {
+        "foto": "sarrion",
         "lugar": "Sarrión (Teruel)", "cifra": "111.214,17 €", "nota": "sin IVA, en tres contratos menores el mismo día",
         "linea": "Tres viviendas municipales, tres obras a la misma empresa, cada una por debajo de 40.000 €.",
         "municipios": [("Sarrión", "teruel")]},
     "ourense-obras-accesibilidad-mismo-dia": {
+        "foto": "ourense",
         "lugar": "Ourense", "cifra": "175.988,81 €", "nota": "sin IVA, en cinco obras menores el mismo día",
         "linea": "Cinco obras de accesibilidad a una empresa; todas por debajo del límite de 40.000 €.",
         "municipios": [("Ourense", "ourense")]},
     "la-laguna-campamentos-verano-14990": {
+        "foto": "la-laguna",
         "lugar": "San Cristóbal de La Laguna", "cifra": "59.960 €", "nota": "en cuatro campamentos de 14.990 €",
         "linea": "Cuatro campamentos de verano a la misma asociación, el mismo día, a 10 € del límite.",
         "municipios": [("San Cristóbal de La Laguna", "santa_cruz_tenerife")]},
     "utrera-piscinas-pedanias-contratos-menores": {
+        "foto": "utrera",
         "lugar": "Utrera (Sevilla)", "cifra": "44.753,89 €", "nota": "sin IVA en 2024, piscinas de las pedanías",
         "linea": "Cada verano, contratos menores separados, todos justo por debajo del límite de 15.000 €.",
         "municipios": [("Utrera", "sevilla")]},
     "contrato-menor-71-millones-viso-del-alcor": {
+        "foto": "el-viso-del-alcor",
         "lugar": "El Viso del Alcor (Sevilla)", "cifra": "71,5 millones", "nota": "de euros en un contrato «menor»",
         "linea": "Otros 286 contratos menores superan el máximo legal de 40.000 € en el registro oficial.",
         "municipios": [("Viso del Alcor, El", "sevilla"), ("Algeciras", "cadiz"), ("Cartagena", "murcia"),
                        ("Cullera", "valencia"), ("Picanya", "valencia"), ("Salobre", "albacete"),
                        ("Torrent", "valencia")]},
     "cartagena-historico-contratos-menores": {
+        "foto": "cartagena",
         "lugar": "Cartagena (Murcia)", "cifra": "13.560", "nota": "contratos menores recuperados, de 2022 a 2025",
         "linea": "El portal municipal dejó de mostrar los años anteriores; los recuperamos de otra fuente oficial.",
         "municipios": [("Cartagena", "murcia")]},
@@ -27384,6 +27404,7 @@ _CASOS_IMAGEN = {
                        ("Palacios y Villafranca, Los", "sevilla"), ("Puerto de Santa María, El", "cadiz"),
                        ("Rinconada, La", "sevilla"), ("Vall d'Uixó, la", "castellon")]},
     "archena-ranking-transparencia-dyntra": {
+        "foto": "archena",
         "lugar": "Archena (Murcia)", "cifra": "75%", "nota": "de los indicadores de Dyntra: 138 de 184",
         "linea": "Dyntra mide si se publica un enlace, no si el contenido es completo o exacto.",
         "municipios": [("Archena", "murcia")]},
@@ -27397,6 +27418,7 @@ _CASOS_IMAGEN = {
         "municipios": [("Sabadell", "barcelona"), ("Sant Boi de Llobregat", "barcelona"),
                        ("Granollers", "barcelona")]},
     "quiebras-servicios-deportivos-vitoria": {
+        "foto": "vitoria-gasteiz",
         "lugar": "Vitoria-Gasteiz", "cifra": "11 millones", "nota": "en contratos municipales en cuatro años",
         "linea": "Dos subcontratas deportivas en concurso de acreedores, con poco más de un año de diferencia.",
         "municipios": [("Vitoria-Gasteiz", "pais_vasco")]},
@@ -28614,43 +28636,100 @@ def _caso_tarjeta_resp(path):
                  "Cache-Control": "public, max-age=604800"}, png
 
 
-_CASO_IMAGENES = {}          # slug -> PNG 1200x675 (19 piezas, ~40-60 KB cada una)
+_CASO_IMAGENES = {}          # slug -> PNG 1200x675 (19 piezas, ~40-60 KB sin foto y ~1 MB con ella)
 _caso_imagenes_lock = threading.Lock()
+
+# Foto de fondo de la imagen (30-11-2026): solo de Wikimedia Commons con licencia libre (dominio público, CC0, CC BY o
+# CC BY-SA; nunca NC ni ND), del pueblo o de su ayuntamiento y sin personas reconocibles. Cada una está en
+# casos_fotos/<clave>.jpg, ya recortada a 1200x675 (no se descarga nada al servir), con su ficha en
+# casos_fotos/fichas.json (autor, licencia, enlace a Commons). La entrada de la pieza en _CASOS_IMAGEN dice qué foto
+# usa («foto»); sin foto, o si falta el fichero, se queda el diseño en blanco y negro.
+CASOS_FOTOS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "casos_fotos")
+CASOS_FOTOS_LICENCIAS = ("Dominio público", "CC0 1.0", "CC BY 2.0", "CC BY 2.5", "CC BY 3.0", "CC BY 3.0 es",
+                         "CC BY 4.0", "CC BY-SA 2.0", "CC BY-SA 2.5", "CC BY-SA 3.0", "CC BY-SA 3.0 es",
+                         "CC BY-SA 4.0")
+try:
+    with open(os.path.join(CASOS_FOTOS_DIR, "fichas.json"), encoding="utf-8") as _f:
+        _CASOS_FOTOS = json.load(_f)
+except (OSError, ValueError):
+    _CASOS_FOTOS = {}
+
+
+def _caso_foto(slug):
+    """Ficha de la foto de fondo de la pieza (con «ruta» al JPEG), o None: sin foto elegida, con una licencia que no
+    está en la lista, sin autor o enlace, o sin el fichero."""
+    clave = (_CASOS_IMAGEN.get(slug) or {}).get("foto")
+    ficha = _CASOS_FOTOS.get(clave) if clave else None
+    if not ficha or ficha.get("licencia") not in CASOS_FOTOS_LICENCIAS or not ficha.get("autor")             or not str(ficha.get("enlace", "")).startswith("https://commons.wikimedia.org/wiki/File:"):
+        return None
+    ruta = os.path.join(CASOS_FOTOS_DIR, f"{clave}.jpg")
+    return dict(ficha, ruta=ruta) if os.path.exists(ruta) else None
+
+
+def _caso_foto_credito(ficha):
+    """Crédito corto de la imagen: «Foto: autor · licencia · Wikimedia Commons»."""
+    return f'Foto: {ficha["autor"]} · {ficha["licencia"]} · Wikimedia Commons'
+
+
+def _caso_foto_pie_html(slug):
+    """Crédito de la foto al pie de la pieza, con enlaces a su página de Commons y a la licencia."""
+    ficha = _caso_foto(slug)
+    if not ficha:
+        return ""
+    lic = (f'<a href="{esc(ficha["licencia_url"])}" rel="license noopener" target="_blank">{esc(ficha["licencia"])}</a>'
+           if ficha.get("licencia_url") else esc(ficha["licencia"]))
+    return (f'<p class="caso-foto-credito" style="font-size:12px;color:var(--dim)">{_t("Foto de la imagen de esta pieza")}:'
+            f' {esc(ficha["descripcion"])} · {esc(ficha["autor"])} · {lic} · '
+            f'<a href="{esc(ficha["enlace"])}" rel="noopener" target="_blank">Wikimedia Commons</a>. '
+            f'{_t("Recortada, oscurecida y con texto añadido.")}</p>')
+
+
+def _caso_imagen_ext(slug):
+    """«jpg» si la imagen lleva foto de fondo (una foto en PNG pesa 600-900 KB; en JPEG, ~150 KB), «png» si no."""
+    return "jpg" if _caso_foto(slug) else "png"
 
 
 def _caso_imagen_ruta(og_path):
-    """'/casos/<slug>/imagen.png' (1200x675: NewsArticle, og:image y twitter:image) si og_path es una pieza publicada
-    con su entrada en _CASOS_IMAGEN; si no, None (se queda la tarjeta apaisada o la genérica)."""
+    """'/casos/<slug>/imagen.png' o '.jpg' (1200x675: NewsArticle, og:image y twitter:image) si og_path es una pieza
+    publicada con su entrada en _CASOS_IMAGEN; si no, None (se queda la tarjeta apaisada o la genérica)."""
     if not (og_path or "").startswith("/casos/"):
         return None
     slug = og_path[len("/casos/"):].strip("/")
-    return f"/casos/{slug}/imagen.png" if slug in _CASOS_IMAGEN and _caso_publicado(slug) else None
+    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)):
+        return None
+    return f"/casos/{slug}/imagen.{_caso_imagen_ext(slug)}"
 
 
 def _caso_imagen_alt(slug):
     """Texto alternativo de la imagen: lo mismo que se lee en ella."""
     i = _CASOS_IMAGEN[slug]
-    return f'Dinero Público. Caso: {i["lugar"]}. {i["cifra"]} {i["nota"]}. {i["linea"]}'
+    ficha = _caso_foto(slug)
+    fondo = f' Foto de fondo: {ficha["descripcion"]}.' if ficha else ""
+    return f'Dinero Público. Caso: {i["lugar"]}. {i["cifra"]} {i["nota"]}. {i["linea"]}{fondo}'
 
 
 def _caso_imagen_resp(path):
-    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen\.png", path)
+    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen\.(png|jpg)", path)
     slug = m.group(1) if m else ""
-    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)):
+    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)) or m.group(2) != _caso_imagen_ext(slug):
         return 404, {"Content-Length": "0"}, b""
     png = _CASO_IMAGENES.get(slug)
     if png is None:
         try:
             import imagen_casos
             i = _CASOS_IMAGEN[slug]
+            ficha = _caso_foto(slug)
             png = imagen_casos.dibujar(i["lugar"], i["cifra"], i["nota"], i["linea"],
-                                       re.sub(r"^https?://", "", SITE_URL).rstrip("/"))
+                                       re.sub(r"^https?://", "", SITE_URL).rstrip("/"),
+                                       foto=ficha["ruta"] if ficha else None,
+                                       credito=_caso_foto_credito(ficha) if ficha else "",
+                                       formato="JPEG" if ficha else "PNG")
         except Exception as e:                       # sin Pillow o sin fuentes: la genérica
             print(f"[casos] imagen de {slug}: {type(e).__name__}: {e}", flush=True)
             return 302, {"Location": _pwa_asset("/static/og-image.png"), "Content-Length": "0"}, b""
         with _caso_imagenes_lock:
             _CASO_IMAGENES[slug] = png
-    return 200, {"Content-Type": "image/png", "Content-Length": str(len(png)),
+    return 200, {"Content-Type": f"image/{'jpeg' if m.group(2) == 'jpg' else 'png'}", "Content-Length": str(len(png)),
                  "Cache-Control": "public, max-age=604800"}, png
 
 
@@ -32565,7 +32644,7 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/sitemap-noticias.xml":
         return _resp(_sitemap_noticias_xml(), content_type="application/xml; charset=utf-8", gzip_ok=gzip_ok)
 
-    if path.startswith("/casos/") and path.endswith("/imagen.png"):     # imagen 1200x675 de cada pieza
+    if path.startswith("/casos/") and path.endswith(("/imagen.png", "/imagen.jpg")):   # imagen 1200x675 de la pieza
         return _caso_imagen_resp(path)
     if path.startswith("/casos/") and path.endswith(".png") and "/tarjeta" in path:   # tarjetas de cada caso
         return _caso_tarjeta_resp(path)

@@ -3680,3 +3680,11 @@ msgstr "Dinero Público també és a les xarxes socials:"
 #: app.py (30-11-2026, ficha de municipio)
 msgid "Casos sobre este municipio"
 msgstr "Casos sobre aquest municipi"
+
+#: app.py (30-11-2026, crédito de la foto de los casos)
+msgid "Foto de la imagen de esta pieza"
+msgstr "Foto de la imatge d’aquesta peça"
+
+#: app.py (30-11-2026, crédito de la foto de los casos)
+msgid "Recortada, oscurecida y con texto añadido."
+msgstr "Retallada, enfosquida i amb text afegit."

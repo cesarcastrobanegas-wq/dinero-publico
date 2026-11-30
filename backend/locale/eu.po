@@ -3677,3 +3677,11 @@ msgstr "Dinero Público sare sozialetan ere badago:"
 #: app.py (30-11-2026, ficha de municipio)
 msgid "Casos sobre este municipio"
 msgstr "Udalerri honi buruzko kasuak"
+
+#: app.py (30-11-2026, crédito de la foto de los casos)
+msgid "Foto de la imagen de esta pieza"
+msgstr "Pieza honen irudiko argazkia"
+
+#: app.py (30-11-2026, crédito de la foto de los casos)
+msgid "Recortada, oscurecida y con texto añadido."
+msgstr "Moztua, ilundua eta testua gehituta."

@@ -1,6 +1,7 @@
 # encoding: utf-8
 """Prueba SIN RED de la imagen de cada pieza de /casos y de «Casos sobre este municipio» (30-11-2026):
-  - cada pieza publicada tiene su imagen /casos/<slug>/imagen.png, PNG de 1200x675, dibujada con sus datos de
+  - cada pieza publicada tiene su imagen /casos/<slug>/imagen.png (o .jpg, en JPEG, si lleva foto de fondo de
+    Wikimedia Commons), de 1200x675, dibujada con sus datos de
     _CASOS_IMAGEN, y es la de su NewsArticle, og:image y twitter:image, con texto alternativo;
   - cada número que sale en la imagen (cifra, nota y resumen) está tal cual en la pieza publicada, y también el pueblo;
   - cada municipio que enlaza la pieza está en su lista, y la ficha de cada uno de esos municipios enlaza a la pieza
@@ -69,14 +70,31 @@ def main():
         if not datos:
             continue
         # ── la imagen ──
-        code, h, png = get(f"/casos/{slug}/imagen.png")
-        comprobar(code == 200 and h.get("Content-Type") == "image/png", f"{slug}: imagen.png responde {code}")
+        ext = "jpg" if datos.get("foto") else "png"
+        tipo = "image/jpeg" if ext == "jpg" else "image/png"
+        comprobar(app._caso_imagen_ruta("/casos/" + slug) == f"/casos/{slug}/imagen.{ext}", f"{slug}: ruta imagen.{ext}")
+        otra = "png" if ext == "jpg" else "jpg"
+        comprobar(get(f"/casos/{slug}/imagen.{otra}")[0] == 404, f"{slug}: imagen.{otra} da 404")
+        code, h, png = get(f"/casos/{slug}/imagen.{ext}")
+        comprobar(code == 200 and h.get("Content-Type") == tipo, f"{slug}: imagen.{ext} responde {code}")
         if code != 200:
             continue
         img = Image.open(io.BytesIO(png))
-        comprobar(img.size == (1200, 675) and img.format == "PNG", f"{slug}: PNG de 1200x675 ({img.size})")
-        comprobar(png == imagen_casos.dibujar(datos["lugar"], datos["cifra"], datos["nota"], datos["linea"], sitio),
-                  f"{slug}: la imagen está dibujada con sus datos de _CASOS_IMAGEN")
+        comprobar(img.size == (1200, 675) and img.format == ("JPEG" if ext == "jpg" else "PNG"),
+                  f"{slug}: {ext} de 1200x675 ({img.size}, {img.format})")
+        comprobar(len(png) < 350_000, f"{slug}: la imagen pesa menos de 350 KB ({len(png) // 1024} KB)")
+        foto_f = app._caso_foto(slug)
+        comprobar(bool(foto_f) == bool(datos.get("foto")), f"{slug}: la foto elegida ({datos.get('foto')}) se usa")
+        esperado = imagen_casos.dibujar(datos["lugar"], datos["cifra"], datos["nota"], datos["linea"], sitio,
+                                        foto=foto_f["ruta"] if foto_f else None,
+                                        credito=app._caso_foto_credito(foto_f) if foto_f else "",
+                                        formato="JPEG" if foto_f else "PNG")
+        comprobar(png == esperado, f"{slug}: la imagen está dibujada con sus datos de _CASOS_IMAGEN (y su foto)")
+        if foto_f:
+            comprobar(png != imagen_casos.dibujar(datos["lugar"], datos["cifra"], datos["nota"], datos["linea"], sitio),
+                      f"{slug}: con foto la imagen cambia")
+            claro = sum(img.convert("L").crop((0, 20, 1200, 560)).getdata()) / (1200 * 540)
+            comprobar(claro < 110, f"{slug}: el fondo con foto está oscurecido (brillo medio {claro:.0f})")
         comprobar(len(imagen_casos.lineas_resumen(datos["linea"])) <= 2, f"{slug}: el resumen cabe en dos líneas")
         for campo in ("lugar", "cifra", "nota", "linea"):
             comprobar(datos[campo].strip() and len(datos[campo]) <= 110, f"{slug}: {campo} vacío o demasiado largo")
@@ -84,7 +102,8 @@ def main():
         # ── la pieza: cabecera y NewsArticle ──
         code, _h, pagina = get("/casos/" + slug)
         pagina = pagina.decode("utf-8") if isinstance(pagina, bytes) else pagina
-        url_img = f"{app.SITE_URL}/casos/{slug}/imagen.png"
+        url_img = f"{app.SITE_URL}/casos/{slug}/imagen.{ext}"
+        comprobar(f'<meta property="og:image:type" content="{tipo}">' in pagina, f"{slug}: og:image:type {tipo}")
         alt = app._caso_imagen_alt(slug)
         comprobar(f'<meta property="og:image" content="{html.escape(url_img)}">' in pagina, f"{slug}: og:image")
         comprobar(f'<meta name="twitter:image" content="{html.escape(url_img)}">' in pagina, f"{slug}: twitter:image")
@@ -99,6 +118,16 @@ def main():
         noticias = [json.loads(b) for b in bloques if '"NewsArticle"' in b]
         imagen_na = noticias[0]["image"] if noticias else []
         comprobar(imagen_na == [url_img], f"{slug}: imagen del NewsArticle ({imagen_na})")
+
+        # ── el crédito de la foto, al pie de la pieza ──
+        if foto_f:
+            pie = re.search(r'<p class="caso-foto-credito"[^>]*>(.*?)</p>', pagina, re.S)
+            comprobar(pie and f'href="{html.escape(foto_f["enlace"])}"' in pie.group(1)
+                      and html.escape(foto_f["autor"]) in pie.group(1) and foto_f["licencia"] in pie.group(1),
+                      f"{slug}: crédito de la foto al pie, con enlace a Commons, autor y licencia")
+            comprobar(foto_f["descripcion"] in alt, f"{slug}: el texto alternativo describe la foto")
+        else:
+            comprobar("caso-foto-credito" not in pagina, f"{slug}: sin foto, sin crédito")
 
         # ── las cifras de la imagen están en la pieza ──
         texto = texto_plano(pagina)
@@ -124,6 +153,38 @@ def main():
             comprobar((nombre, prov) in enlazados or visible.split(" de ")[0] in texto
                       or nombre.split(" ")[0] in texto, f"{slug}: «{nombre}» no sale en la pieza")
 
+    # ── las fotos: cada una tiene autor, licencia permitida y enlace a Commons ──
+    usadas = {d["foto"] for d in app._CASOS_IMAGEN.values() if d.get("foto")}
+    comprobar(usadas == set(app._CASOS_FOTOS), f"fotos con ficha y sin usar o usadas sin ficha: {usadas ^ set(app._CASOS_FOTOS)}")
+    for clave, f in app._CASOS_FOTOS.items():
+        comprobar(str(f.get("autor", "")).strip(), f"foto {clave}: sin autor")
+        comprobar(f.get("licencia") in app.CASOS_FOTOS_LICENCIAS, f"foto {clave}: licencia no permitida ({f.get('licencia')})")
+        comprobar(not re.search(r"\bN[CD]\b|-N[CD]", f.get("licencia", ""), re.I), f"foto {clave}: NC o ND")
+        comprobar(f.get("licencia") in ("Dominio público", "CC0 1.0")
+                  or str(f.get("licencia_url", "")).startswith("https://creativecommons.org/licenses/"),
+                  f"foto {clave}: enlace a la licencia")
+        comprobar(re.fullmatch(r"https://commons\.wikimedia\.org/wiki/File:\S+", f.get("enlace", "")),
+                  f"foto {clave}: enlace a Commons ({f.get('enlace')})")
+        comprobar(f.get("descripcion") and f.get("municipio") and f.get("titulo_commons", "").startswith("File:"),
+                  f"foto {clave}: descripción, municipio y título")
+        ruta = os.path.join(app.CASOS_FOTOS_DIR, clave + ".jpg")
+        comprobar(os.path.exists(ruta) and Image.open(ruta).size == (1200, 675) and os.path.getsize(ruta) < 400_000,
+                  f"foto {clave}: JPEG de 1200x675 y menos de 400 KB en el repositorio")
+        pueblos = [d["municipios"] for d in app._CASOS_IMAGEN.values() if d.get("foto") == clave]
+        comprobar(any(f["municipio"] in (n for n, _p in ms) or f["municipio"] in
+                      (re.sub(r"^(.*), (El|La|Los|Las)$", r"\2 \1", n) for n, _p in ms) for ms in pueblos),
+                  f"foto {clave}: es de un municipio de su pieza ({f['municipio']})")
+    # una licencia no permitida o una foto que falta: se queda el diseño sin foto
+    slug_f = next(s for s, d in app._CASOS_IMAGEN.items() if d.get("foto"))
+    clave_f = app._CASOS_IMAGEN[slug_f]["foto"]
+    antes = dict(app._CASOS_FOTOS[clave_f])
+    app._CASOS_FOTOS[clave_f]["licencia"] = "CC BY-NC-SA 4.0"
+    comprobar(app._caso_foto(slug_f) is None, "una licencia NC no se usa")
+    app._CASOS_FOTOS[clave_f] = dict(antes, autor="")
+    comprobar(app._caso_foto(slug_f) is None, "una foto sin autor no se usa")
+    app._CASOS_FOTOS[clave_f] = antes
+    comprobar(app._caso_foto(slug_f) is not None, "vuelta a la ficha buena")
+
     # ── la ficha de cada municipio con caso enlaza a la pieza, en los cuatro idiomas ──
     por_muni = {}
     for slug, datos in app._CASOS_IMAGEN.items():
@@ -147,7 +208,7 @@ def main():
     # una página que no es de /casos sigue con la imagen genérica
     code, _h, portada = get("/metodologia")
     portada = portada.decode("utf-8") if isinstance(portada, bytes) else portada
-    comprobar("/imagen.png" not in portada and 'content="630"' in portada, "/metodologia con la imagen genérica")
+    comprobar("/imagen.png" not in portada and "/imagen.jpg" not in portada and 'content="630"' in portada, "/metodologia con la imagen genérica")
 
     print(f"{bien[0]} comprobaciones bien, {len(mal)} mal")
     for m in mal:
