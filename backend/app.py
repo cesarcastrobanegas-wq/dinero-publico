@@ -27393,7 +27393,8 @@ def render_politica_editorial_html():
   <h2>Derecho de réplica</h2>
   <p>Antes de publicar una pieza sobre un ayuntamiento u otro organismo, le pedimos su versión por correo electrónico y
   le damos un plazo para contestar. Si responde, su versión se publica íntegra en la pieza, en el apartado «La versión
-  del Ayuntamiento». Si responde más tarde, se añade en cuanto llega.</p>
+  del Ayuntamiento». Si responde más tarde, se añade en cuanto llega. Si la explicación del Ayuntamiento aclara lo
+  ocurrido, la pieza no se publica.</p>
 
   <h2>Correcciones</h2>
   <p>Cuando nos equivocamos, lo corregimos y lo contamos. Cada pieza indica la fecha de publicación y, si ha cambiado,
