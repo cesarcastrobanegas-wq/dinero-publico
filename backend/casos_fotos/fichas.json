@@ -23,14 +23,14 @@
  },
  "cehegin": {
   "municipio": "Cehegín",
-  "descripcion": "Casco antiguo de Cehegín",
-  "titulo_commons": "File:Casco Antiguo de Cehegín, Murcia.jpg",
-  "enlace": "https://commons.wikimedia.org/wiki/File:Casco_Antiguo_de_Ceheg%C3%ADn,_Murcia.jpg",
-  "autor": "Claudia López Oñate",
-  "licencia": "CC BY-SA 3.0",
-  "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
-  "original": "4368x2912",
-  "recorte": "1200x675, centrado horizontal 0.5"
+  "descripcion": "Casa Jaspe, sede del Ayuntamiento de Cehegín",
+  "titulo_commons": "File:Casa Jaspe Ayuntamiento Cehegin Murcia.jpg",
+  "enlace": "https://commons.wikimedia.org/wiki/File:Casa_Jaspe_Ayuntamiento_Cehegin_Murcia.jpg",
+  "autor": "Lionni",
+  "licencia": "Dominio público",
+  "licencia_url": "",
+  "original": "1194x2000",
+  "recorte": "1200x675, centrado 0.5 horizontal, 0.36 vertical"
  },
  "fortuna": {
   "municipio": "Fortuna",
@@ -89,14 +89,14 @@
  },
  "la-laguna": {
   "municipio": "San Cristóbal de La Laguna",
-  "descripcion": "Ayuntamiento de San Cristóbal de La Laguna",
-  "titulo_commons": "File:Ayuntamiento, San Cristóbal de La Laguna, Tenerife, España, 2012-12-15, DD 01.jpg",
-  "enlace": "https://commons.wikimedia.org/wiki/File:Ayuntamiento,_San_Crist%C3%B3bal_de_La_Laguna,_Tenerife,_Espa%C3%B1a,_2012-12-15,_DD_01.jpg",
-  "autor": "Diego Delso",
-  "licencia": "CC BY-SA 3.0",
-  "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
-  "original": "3647x2380",
-  "recorte": "1200x675, centrado horizontal 0.5"
+  "descripcion": "Casas Consistoriales de San Cristóbal de La Laguna",
+  "titulo_commons": "File:LagunaCabildo01.jpg",
+  "enlace": "https://commons.wikimedia.org/wiki/File:LagunaCabildo01.jpg",
+  "autor": "Koppchen",
+  "licencia": "CC BY 3.0",
+  "licencia_url": "https://creativecommons.org/licenses/by/3.0",
+  "original": "4942x3644",
+  "recorte": "1200x675, centrado 0.5 horizontal, 0.5 vertical"
  },
  "utrera": {
   "municipio": "Utrera",
@@ -122,14 +122,14 @@
  },
  "cartagena": {
   "municipio": "Cartagena",
-  "descripcion": "Escalera del Palacio Consistorial de Cartagena",
-  "titulo_commons": "File:Palacio consistorial de Cartagena (20250517 114326).jpg",
-  "enlace": "https://commons.wikimedia.org/wiki/File:Palacio_consistorial_de_Cartagena_(20250517_114326).jpg",
-  "autor": "P4K1T0",
-  "licencia": "CC0 1.0",
-  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
-  "original": "3888x3072",
-  "recorte": "1200x675, centrado horizontal 0.5"
+  "descripcion": "Fachada del Palacio Consistorial de Cartagena",
+  "titulo_commons": "File:AytoCartagena.jpg",
+  "enlace": "https://commons.wikimedia.org/wiki/File:AytoCartagena.jpg",
+  "autor": "Moríñigo",
+  "licencia": "Dominio público",
+  "licencia_url": "",
+  "original": "1500x801",
+  "recorte": "1200x675, centrado 0.5 horizontal, 0.5 vertical"
  },
  "archena": {
   "municipio": "Archena",
