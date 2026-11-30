@@ -1,0 +1,99 @@
+# encoding: utf-8
+"""Imagen de cada pieza de /casos (30-11-2026): 1200x675 (16:9), la que usan el NewsArticle (Google Noticias), og:image
+y twitter:image. Se dibuja en el servidor con Pillow y las fuentes de la web (Space Grotesk, en static/fuentes); nada
+de fotos de terceros.
+
+Blanco y negro más un solo color de la web (--blue, #22477e): el nombre del pueblo, la cifra principal en grande, una
+nota corta bajo la cifra, el resumen en una línea (dos como mucho) y el nombre de Dinero Público en la franja de abajo.
+Letra grande: en un móvil la imagen se ve a unos 350 px de ancho (un 30 %), así que nada baja de 34 px.
+
+Los textos salen de _CASOS_IMAGEN en app.py, sacados de cada pieza; prueba_imagen_casos.py comprueba que cada cifra de
+la imagen está tal cual en la pieza publicada."""
+import io
+import os
+
+ANCHO, ALTO = 1200, 675
+BLANCO = (0xFF, 0xFF, 0xFF)
+NEGRO = (0x11, 0x11, 0x11)
+GRIS = (0x44, 0x44, 0x44)
+GRIS_CLARO = (0xC8, 0xC8, 0xC8)
+AZUL = (0x22, 0x47, 0x7E)           # --blue de la web
+DIR_FUENTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "fuentes")
+MARGEN = 72
+PIE = 92                            # alto de la franja negra de abajo
+
+
+def _fuente(peso, tam):
+    from PIL import ImageFont
+    nombre = "SpaceGrotesk-Bold.ttf" if peso == "bold" else "SpaceGrotesk-Medium.ttf"
+    return ImageFont.truetype(os.path.join(DIR_FUENTES, nombre), tam)
+
+
+def _ajustar(d, texto, peso, tam, minimo, ancho):
+    """La fuente más grande (de tam hacia abajo, hasta minimo) con la que el texto cabe en una línea."""
+    while tam > minimo and d.textlength(texto, font=_fuente(peso, tam)) > ancho:
+        tam -= 2
+    return _fuente(peso, tam)
+
+
+def _partir(d, texto, fuente, ancho, max_lineas):
+    lineas, actual = [], ""
+    for p in texto.split():
+        prueba = (actual + " " + p).strip()
+        if d.textlength(prueba, font=fuente) <= ancho or not actual:
+            actual = prueba
+        else:
+            lineas.append(actual)
+            actual = p
+    if actual:
+        lineas.append(actual)
+    if len(lineas) > max_lineas:
+        lineas = lineas[:max_lineas]
+        ultima = lineas[-1]
+        while ultima and d.textlength(ultima + "…", font=fuente) > ancho:
+            ultima = ultima.rsplit(" ", 1)[0] if " " in ultima else ultima[:-1]
+        lineas[-1] = ultima + "…"
+    return lineas
+
+
+def lineas_resumen(linea):
+    """Cómo queda partido el resumen en la imagen (para la prueba: que no se corte con «…»)."""
+    from PIL import Image, ImageDraw
+    d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    return _partir(d, linea, _fuente("medium", 40), ANCHO - 2 * MARGEN, 99)
+
+
+def dibujar(lugar, cifra, nota, linea, sitio="dinero-publico.com"):
+    """PNG de 1200x675. lugar: el pueblo (o pueblos); cifra: la cifra principal tal cual sale en la pieza; nota: qué
+    es esa cifra (una línea); linea: el resumen (una o dos líneas)."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (ANCHO, ALTO), BLANCO)
+    d = ImageDraw.Draw(img)
+    util = ANCHO - 2 * MARGEN
+    d.rectangle((0, 0, ANCHO, 12), fill=AZUL)
+    # etiqueta y pueblo
+    d.text((MARGEN, 46), "CASO", font=_fuente("bold", 30), fill=AZUL)
+    fl = _ajustar(d, lugar, "bold", 64, 40, util)
+    d.text((MARGEN, 92), lugar, font=fl, fill=NEGRO)
+    # la cifra, lo más grande de la imagen
+    fc = _ajustar(d, cifra, "bold", 156, 80, util)
+    y = 178 + (156 - fc.size) // 2
+    d.text((MARGEN, y), cifra, font=fc, fill=AZUL)
+    fn = _ajustar(d, nota, "medium", 38, 30, util)
+    d.text((MARGEN, 360), nota, font=fn, fill=GRIS)
+    d.line((MARGEN, 424, MARGEN + 120, 424), fill=NEGRO, width=4)
+    # el resumen: una línea, dos como mucho
+    fr = _fuente("medium", 40)
+    y = 444
+    for texto in _partir(d, linea, fr, util, 2):
+        d.text((MARGEN, y), texto, font=fr, fill=NEGRO)
+        y += 52
+    # franja de abajo con el nombre de la web
+    d.rectangle((0, ALTO - PIE, ANCHO, ALTO), fill=NEGRO)
+    fm = _fuente("bold", 40)
+    d.text((MARGEN, ALTO - PIE + 22), "Dinero Público", font=fm, fill=BLANCO)
+    fs = _fuente("medium", 30)
+    d.text((ANCHO - MARGEN - d.textlength(sitio, font=fs), ALTO - PIE + 30), sitio, font=fs, fill=GRIS_CLARO)
+    out = io.BytesIO()
+    img.save(out, format="PNG", optimize=True)
+    return out.getvalue()

@@ -20507,9 +20507,14 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     # (2026-09-20).
     og_url = f"{SITE_URL}{og_path}"
     # 18-11-2026: una pieza publicada de /casos comparte su propia tarjeta (la del bot de redes), no la genérica.
-    og_img = _caso_tarjeta_ruta(og_path)
+    # 30-11-2026: y si tiene entrada en _CASOS_IMAGEN, su imagen 1200x675 con el pueblo y la cifra.
+    og_img = _caso_imagen_ruta(og_path) or _caso_tarjeta_ruta(og_path)
     og_img_url = f"{esc(SITE_URL)}{og_img}" if og_img else f"{esc(SITE_URL)}{_pwa_asset('/static/og-image.png')}"
-    og_img_w, og_img_h = "1200", "630"          # la tarjeta apaisada del caso y la genérica miden lo mismo
+    og_img_w, og_img_h = ("1200", "675") if og_img and og_img.endswith("/imagen.png") else ("1200", "630")
+    if og_img and og_img.endswith("/imagen.png"):
+        og_img_alt = esc(_caso_imagen_alt(og_path[len("/casos/"):].strip("/")))
+    else:
+        og_img_alt = esc(full_title) if og_img else "Dinero Público"
     aviso_cookies = _t("Usamos cookies propias y de terceros (Google Analytics y, en el futuro, publicidad de Google "
                        "AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}.").format(
         enlace=f'<a href="/aviso-legal">{_t("más información")}</a>')
@@ -20550,11 +20555,12 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="{og_img_w}">
 <meta property="og:image:height" content="{og_img_h}">
-<meta property="og:image:alt" content="{esc(full_title) if og_img else "Dinero Público"}">
+<meta property="og:image:alt" content="{og_img_alt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{esc(full_title)}">
 <meta name="twitter:description" content="{desc}">
 <meta name="twitter:image" content="{og_img_url}">
+<meta name="twitter:image:alt" content="{og_img_alt}">
 {_jsonld_organizacion()}
 <link rel="stylesheet" href="{_pwa_asset('/static/style.css')}">
 {extra_head}</head>
@@ -24846,6 +24852,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           {it_widget_html}
           {fondos_ue_html}
           {contratos_menors_html}
+          {_casos_de_municipio_html(muni_name_d, d.get("provincia", provincia)) if is_paged else ""}
           {facturas_navarra_html(muni_name, d.get("provincia", provincia))}
           {render_comentarios_html("municipio", (f"{muni_name}|{d.get('provincia', provincia)}" if es_homonimo(muni_name) else muni_name), f"/?muni={muni_enc}{q_prov}", titulo=muni_name)}
         </div>"""
@@ -27297,6 +27304,103 @@ _CASOS_FECHAS = {
     "brena-baja-centro-de-dia-cuatro-contratos-14999": ("2026-11-30", "2026-11-30"),
     "arroyomolinos-programa-infancia-cuatro-contratos": ("2026-11-30", "2026-11-30"),
 }
+
+# ── Imagen de cada pieza y «Casos sobre este municipio» (30-11-2026) ────────────────────────────────────────────────
+# Lo que sale en la imagen 1200x675 de cada pieza (/casos/<slug>/imagen.png: NewsArticle, og:image y twitter:image),
+# sacado de la propia pieza: el pueblo, la cifra principal TAL CUAL está escrita en la pieza, qué es esa cifra y el
+# resumen en una o dos líneas. «municipios»: las fichas de municipio (nombre de MUNICIPIOS_POR_PROVINCIA, provincia)
+# que enlazan a la pieza en «Casos sobre este municipio». prueba_imagen_casos.py comprueba que cada número de la imagen
+# está en la pieza y que cada municipio enlazado desde la pieza está aquí. Pieza nueva = entrada nueva.
+_CASOS_IMAGEN = {
+    "contratos-menores-coladero": {
+        "lugar": "España, 919 municipios", "cifra": "1.069.237", "nota": "contratos menores en cinco años",
+        "linea": "Auditamos 29 grandes ciudades: solo 3 ofrecen algo parecido a un dataset abierto real.",
+        "municipios": []},
+    "villaseca-de-la-sagra-suministro-electrico-diez-contratos": {
+        "lugar": "Villaseca de la Sagra (Toledo)", "cifra": "132.867,71 €",
+        "nota": "sin IVA, en diez contratos menores el mismo día",
+        "linea": "Diez contratos de electricidad a la misma empresa, todos por debajo del límite de 15.000 €.",
+        "municipios": [("Villaseca de la Sagra", "toledo")]},
+    "cortes-de-pallas-peones-ett-mismo-dia": {
+        "lugar": "Cortes de Pallás (Valencia)", "cifra": "96.213,60 €",
+        "nota": "sin IVA, en siete contratos menores el mismo día",
+        "linea": "Siete contratos con la misma ETT; seis por 14.767,20 €, a 232,80 € del límite.",
+        "municipios": [("Cortes de Pallás", "valencia")]},
+    "cehegin-limpieza-edificios-14999": {
+        "lugar": "Cehegín (Murcia)", "cifra": "74.995 €", "nota": "sin IVA, en cinco contratos de 14.999 €",
+        "linea": "Cinco limpiezas de edificios municipales, el mismo día y a la misma empresa, a 1 € del límite.",
+        "municipios": [("Cehegín", "murcia")]},
+    "fortuna-obra-fondos-europeos-cinco-contratos-menores": {
+        "lugar": "Fortuna (Murcia)", "cifra": "158.831,32 €", "nota": "sin IVA, en cinco contratos menores",
+        "linea": "Una obra con fondos europeos partida en cinco contratos menores, uno por calle.",
+        "municipios": [("Fortuna", "murcia")]},
+    "brena-baja-centro-de-dia-cuatro-contratos-14999": {
+        "lugar": "Breña Baja (La Palma)", "cifra": "59.996 €", "nota": "sin IGIC, en cuatro contratos de 14.999 €",
+        "linea": "El Centro de Día, en cuatro contratos menores el mismo día a la misma entidad, a 1 € del límite.",
+        "municipios": [("Breña Baja", "santa_cruz_tenerife")]},
+    "arroyomolinos-programa-infancia-cuatro-contratos": {
+        "lugar": "Arroyomolinos (Madrid)", "cifra": "47.218 €", "nota": "en cuatro contratos menores el mismo día",
+        "linea": "Un programa de protección a la infancia; tres contratos de 14.777 €, a 223 € del límite.",
+        "municipios": [("Arroyomolinos", "madrid")]},
+    "sarrion-viviendas-municipales-contratos-menores": {
+        "lugar": "Sarrión (Teruel)", "cifra": "111.214,17 €", "nota": "sin IVA, en tres contratos menores el mismo día",
+        "linea": "Tres viviendas municipales, tres obras a la misma empresa, cada una por debajo de 40.000 €.",
+        "municipios": [("Sarrión", "teruel")]},
+    "ourense-obras-accesibilidad-mismo-dia": {
+        "lugar": "Ourense", "cifra": "175.988,81 €", "nota": "sin IVA, en cinco obras menores el mismo día",
+        "linea": "Cinco obras de accesibilidad a una empresa; todas por debajo del límite de 40.000 €.",
+        "municipios": [("Ourense", "ourense")]},
+    "la-laguna-campamentos-verano-14990": {
+        "lugar": "San Cristóbal de La Laguna", "cifra": "59.960 €", "nota": "en cuatro campamentos de 14.990 €",
+        "linea": "Cuatro campamentos de verano a la misma asociación, el mismo día, a 10 € del límite.",
+        "municipios": [("San Cristóbal de La Laguna", "santa_cruz_tenerife")]},
+    "utrera-piscinas-pedanias-contratos-menores": {
+        "lugar": "Utrera (Sevilla)", "cifra": "44.753,89 €", "nota": "sin IVA en 2024, piscinas de las pedanías",
+        "linea": "Cada verano, contratos menores separados, todos justo por debajo del límite de 15.000 €.",
+        "municipios": [("Utrera", "sevilla")]},
+    "contrato-menor-71-millones-viso-del-alcor": {
+        "lugar": "El Viso del Alcor (Sevilla)", "cifra": "71,5 millones", "nota": "de euros en un contrato «menor»",
+        "linea": "Otros 286 contratos menores superan el máximo legal de 40.000 € en el registro oficial.",
+        "municipios": [("Viso del Alcor, El", "sevilla"), ("Algeciras", "cadiz"), ("Cartagena", "murcia"),
+                       ("Cullera", "valencia"), ("Picanya", "valencia"), ("Salobre", "albacete"),
+                       ("Torrent", "valencia")]},
+    "cartagena-historico-contratos-menores": {
+        "lugar": "Cartagena (Murcia)", "cifra": "13.560", "nota": "contratos menores recuperados, de 2022 a 2025",
+        "linea": "El portal municipal dejó de mostrar los años anteriores; los recuperamos de otra fuente oficial.",
+        "municipios": [("Cartagena", "murcia")]},
+    "governalia-fechas-duplicados": {
+        "lugar": "Alzira, Cartagena, Ibi, Sax y otros", "cifra": "11 días",
+        "nota": "de retraso mediano entre su fecha y la de adjudicación",
+        "linea": "Ocho portales daban la fecha de su lote semanal: sin verlo, habríamos duplicado contratos.",
+        "municipios": [("Alzira", "valencia"), ("Cartagena", "murcia"), ("Castellón de la Plana", "castellon"),
+                       ("Ibi", "alicante"), ("Santa Brígida", "las_palmas"), ("Sax", "alicante"),
+                       ("Vilamarxant", "valencia"), ("Xirivella", "valencia")]},
+    "contratos-sin-ayuntamiento-place": {
+        "lugar": "El Ejido, Rivas-Vaciamadrid, Dénia…", "cifra": "316 contratos",
+        "nota": "formales que no encontraban su ayuntamiento",
+        "linea": "PLACE escribe el nombre del ayuntamiento a su manera; al arreglarlo, aparecieron.",
+        "municipios": [("Ejido, El", "almeria"), ("Rivas-Vaciamadrid", "madrid"), ("Dénia", "alicante"),
+                       ("Campello, el", "alicante"), ("Línea de la Concepción, La", "cadiz"),
+                       ("Palacios y Villafranca, Los", "sevilla"), ("Puerto de Santa María, El", "cadiz"),
+                       ("Rinconada, La", "sevilla"), ("Vall d'Uixó, la", "castellon")]},
+    "archena-ranking-transparencia-dyntra": {
+        "lugar": "Archena (Murcia)", "cifra": "75%", "nota": "de los indicadores de Dyntra: 138 de 184",
+        "linea": "Dyntra mide si se publica un enlace, no si el contenido es completo o exacto.",
+        "municipios": [("Archena", "murcia")]},
+    "contratos-menores-culmina": {
+        "lugar": "Contratos menores", "cifra": "0", "nota": "adjudicaciones formales de una empresa activa",
+        "linea": "Por qué una empresa activa puede no tener rastro en nuestros datos, y lo que descubrimos.",
+        "municipios": []},
+    "sueldo-cero-barcelona": {
+        "lugar": "Sabadell, Sant Boi y Granollers", "cifra": "0€", "nota": "de sueldo municipal en la fuente oficial",
+        "linea": "Tres alcaldesas figuran sin sueldo municipal: qué dice la fuente y qué no dice.",
+        "municipios": [("Sabadell", "barcelona"), ("Sant Boi de Llobregat", "barcelona"),
+                       ("Granollers", "barcelona")]},
+    "quiebras-servicios-deportivos-vitoria": {
+        "lugar": "Vitoria-Gasteiz", "cifra": "11 millones", "nota": "en contratos municipales en cuatro años",
+        "linea": "Dos subcontratas deportivas en concurso de acreedores, con poco más de un año de diferencia.",
+        "municipios": [("Vitoria-Gasteiz", "pais_vasco")]},
+}
 # Nombre de quien firma las piezas: variable de entorno de Render (nada de datos personales en el repositorio). Sin
 # ella, firma «Dinero Público» como organización.
 NOTICIAS_PUBLICACION = "Dinero Público"
@@ -27335,7 +27439,7 @@ def _caso_jsonld(og_path, titulo, description, slug):
     if not fechas:
         return ""
     base = SITE_URL.rstrip("/")
-    img = _caso_tarjeta_ruta(og_path) or _pwa_asset("/static/og-image.png")
+    img = _caso_imagen_ruta(og_path) or _caso_tarjeta_ruta(og_path) or _pwa_asset("/static/og-image.png")
     datos = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": titulo[:110],
              "description": description, "inLanguage": "es", "isAccessibleForFree": True,
              "datePublished": fechas[0], "dateModified": fechas[1], "author": [_caso_autor()],
@@ -28508,6 +28612,62 @@ def _caso_tarjeta_resp(path):
             _CASO_TARJETAS[(slug, formato)] = png
     return 200, {"Content-Type": "image/png", "Content-Length": str(len(png)),
                  "Cache-Control": "public, max-age=604800"}, png
+
+
+_CASO_IMAGENES = {}          # slug -> PNG 1200x675 (19 piezas, ~40-60 KB cada una)
+_caso_imagenes_lock = threading.Lock()
+
+
+def _caso_imagen_ruta(og_path):
+    """'/casos/<slug>/imagen.png' (1200x675: NewsArticle, og:image y twitter:image) si og_path es una pieza publicada
+    con su entrada en _CASOS_IMAGEN; si no, None (se queda la tarjeta apaisada o la genérica)."""
+    if not (og_path or "").startswith("/casos/"):
+        return None
+    slug = og_path[len("/casos/"):].strip("/")
+    return f"/casos/{slug}/imagen.png" if slug in _CASOS_IMAGEN and _caso_publicado(slug) else None
+
+
+def _caso_imagen_alt(slug):
+    """Texto alternativo de la imagen: lo mismo que se lee en ella."""
+    i = _CASOS_IMAGEN[slug]
+    return f'Dinero Público. Caso: {i["lugar"]}. {i["cifra"]} {i["nota"]}. {i["linea"]}'
+
+
+def _caso_imagen_resp(path):
+    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen\.png", path)
+    slug = m.group(1) if m else ""
+    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)):
+        return 404, {"Content-Length": "0"}, b""
+    png = _CASO_IMAGENES.get(slug)
+    if png is None:
+        try:
+            import imagen_casos
+            i = _CASOS_IMAGEN[slug]
+            png = imagen_casos.dibujar(i["lugar"], i["cifra"], i["nota"], i["linea"],
+                                       re.sub(r"^https?://", "", SITE_URL).rstrip("/"))
+        except Exception as e:                       # sin Pillow o sin fuentes: la genérica
+            print(f"[casos] imagen de {slug}: {type(e).__name__}: {e}", flush=True)
+            return 302, {"Location": _pwa_asset("/static/og-image.png"), "Content-Length": "0"}, b""
+        with _caso_imagenes_lock:
+            _CASO_IMAGENES[slug] = png
+    return 200, {"Content-Type": "image/png", "Content-Length": str(len(png)),
+                 "Cache-Control": "public, max-age=604800"}, png
+
+
+def _casos_de_municipio_html(muni_name, provincia):
+    """«Casos sobre este municipio» en su ficha: las piezas publicadas que tratan de él (ver _CASOS_IMAGEN). Vacío si
+    no hay ninguna. El enlace lleva el prefijo del idioma solo (_i18n_reescribir_html)."""
+    clave = clave_municipio(muni_name, provincia)
+    titulos = {c["slug"]: c["titulo"] for c in _CASOS if _caso_publicado(c["slug"])}
+    slugs = [s for s, i in _CASOS_IMAGEN.items() if s in titulos
+             and any(clave_municipio(n, p) == clave and p == provincia for n, p in i["municipios"])]
+    if not slugs:
+        return ""
+    slugs.sort(key=lambda s: _CASOS_FECHAS.get(s, ("",))[0], reverse=True)
+    items = "".join(f'<li><a href="/casos/{esc(s)}">{esc(titulos[s])}</a></li>' for s in slugs)
+    return (f'<div class="casos-municipio" style="margin:14px 0;padding:10px 14px;border-left:4px solid var(--blue);'
+            f'background:var(--tint)"><h3 style="margin:0 0 6px;font-size:15px">{_t("Casos sobre este municipio")}'
+            f'</h3><ul style="margin:0;padding-left:18px">{items}</ul></div>')
 
 
 def _redes_tarjeta_resp(path):
@@ -32405,6 +32565,8 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/sitemap-noticias.xml":
         return _resp(_sitemap_noticias_xml(), content_type="application/xml; charset=utf-8", gzip_ok=gzip_ok)
 
+    if path.startswith("/casos/") and path.endswith("/imagen.png"):     # imagen 1200x675 de cada pieza
+        return _caso_imagen_resp(path)
     if path.startswith("/casos/") and path.endswith(".png") and "/tarjeta" in path:   # tarjetas de cada caso
         return _caso_tarjeta_resp(path)
     if path.startswith("/casos/"):

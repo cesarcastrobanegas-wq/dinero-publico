@@ -3673,3 +3673,7 @@ msgstr "Jarrai gaitzazu"
 #: app.py (18-11-2026, Síguenos)
 msgid "Dinero Público también está en redes sociales:"
 msgstr "Dinero Público sare sozialetan ere badago:"
+
+#: app.py (30-11-2026, ficha de municipio)
+msgid "Casos sobre este municipio"
+msgstr "Udalerri honi buruzko kasuak"
