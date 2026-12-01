@@ -1,0 +1,217 @@
+# encoding: utf-8
+"""Plazos privados de Dinero Público (29-11-2026): un registro con fecha de inicio y fecha límite, y avisos a César
+cuando un plazo vence (o unos días antes, según el tipo).
+
+Vive en su propia base, DATA_DIR/plazos.db, en el disco de Render: NO en cache.db (que se copia fuera cada semana) ni
+en el repositorio (que es público). Solo se lee y se escribe desde /admin/revision/plazos (con la sesión del panel) y
+desde POST /admin/plazos/revisar (con la clave), que lanza cada día el flujo plazos-diario.yml.
+
+Tipos (cada uno con sus días de aviso antes del límite; 0 = el mismo día del vencimiento):
+  peticion   petición de versión a un ayuntamiento antes de publicar un caso (bloque 2): aviso al vencer sin respuesta.
+
+Nada de aquí envía correos a terceros: los textos de petición se PREPARAN para que César los copie y los mande él.
+Sin dependencias: sqlite3 y la biblioteca estándar.
+"""
+import sqlite3
+import threading
+import time
+from datetime import date, timedelta
+
+TIPOS = {
+    "peticion": {"nombre": "Petición de versión a un ayuntamiento", "avisos_dias": (0,), "plazo_defecto": 11,
+                 "respondido": "Ha respondido", "abierto": "Esperando respuesta"},
+}
+ESTADOS = ("abierto", "respondido", "cerrado")
+_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+          "noviembre", "diciembre")
+
+
+def fecha_larga(iso):
+    """'2026-11-27' -> '27 de noviembre de 2026'."""
+    d = date.fromisoformat(iso)
+    return f"{d.day} de {_MESES[d.month - 1]} de {d.year}"
+
+
+def fecha_corta(iso):
+    """'2026-11-27' -> '27-11-2026'."""
+    d = date.fromisoformat(iso)
+    return f"{d.day:02d}-{d.month:02d}-{d.year}"
+
+
+def sumar_dias(iso, dias):
+    return (date.fromisoformat(iso) + timedelta(days=int(dias))).isoformat()
+
+
+def fecha_valida(texto):
+    """La fecha en ISO si `texto` es AAAA-MM-DD válida, si no None."""
+    try:
+        return date.fromisoformat((texto or "").strip()).isoformat()
+    except ValueError:
+        return None
+
+
+class Almacen:
+    def __init__(self, ruta):
+        self._lock = threading.Lock()
+        self._db = sqlite3.connect(ruta, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        with self._lock:
+            self._db.executescript("""
+                CREATE TABLE IF NOT EXISTS plazos (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tipo TEXT NOT NULL, clave TEXT NOT NULL DEFAULT '', titulo TEXT NOT NULL,
+                    inicio TEXT NOT NULL, limite TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'abierto',
+                    nota TEXT NOT NULL DEFAULT '', creado REAL NOT NULL, actualizado REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS plazos_tipo_clave ON plazos (tipo, clave);
+                CREATE TABLE IF NOT EXISTS plazos_avisos (
+                    plazo_id INTEGER NOT NULL, dias INTEGER NOT NULL, fecha TEXT NOT NULL,
+                    PRIMARY KEY (plazo_id, dias));
+            """)
+            self._db.commit()
+
+    def nuevo(self, tipo, titulo, inicio, limite, clave="", nota=""):
+        """Id del plazo nuevo, o None si los datos no valen o ya hay uno abierto del mismo tipo con la misma clave."""
+        inicio, limite = fecha_valida(inicio), fecha_valida(limite)
+        titulo = (titulo or "").strip()[:200]
+        if tipo not in TIPOS or not titulo or not inicio or not limite or limite < inicio:
+            return None
+        clave = (clave or "").strip()[:100]
+        ahora = time.time()
+        with self._lock:
+            if clave and self._db.execute("SELECT 1 FROM plazos WHERE tipo=? AND clave=? AND estado='abierto'",
+                                          (tipo, clave)).fetchone():
+                return None
+            cur = self._db.execute("INSERT INTO plazos (tipo, clave, titulo, inicio, limite, nota, creado, actualizado)"
+                                   " VALUES (?,?,?,?,?,?,?,?)",
+                                   (tipo, clave, titulo, inicio, limite, (nota or "").strip()[:1000], ahora, ahora))
+            self._db.commit()
+            return cur.lastrowid
+
+    def cambiar_estado(self, id_plazo, estado):
+        if estado not in ESTADOS:
+            return False
+        with self._lock:
+            n = self._db.execute("UPDATE plazos SET estado=?, actualizado=? WHERE id=?",
+                                 (estado, time.time(), int(id_plazo))).rowcount
+            if estado == "abierto":
+                self._db.execute("DELETE FROM plazos_avisos WHERE plazo_id=?", (int(id_plazo),))
+            self._db.commit()
+        return n == 1
+
+    def borrar(self, id_plazo):
+        with self._lock:
+            n = self._db.execute("DELETE FROM plazos WHERE id=?", (int(id_plazo),)).rowcount
+            self._db.execute("DELETE FROM plazos_avisos WHERE plazo_id=?", (int(id_plazo),))
+            self._db.commit()
+        return n == 1
+
+    def lista(self, tipo=None, estados=("abierto",), limite_filas=200):
+        sql, args = "SELECT * FROM plazos WHERE 1=1", []
+        if tipo:
+            sql += " AND tipo=?"
+            args.append(tipo)
+        if estados:
+            sql += f" AND estado IN ({','.join('?' * len(estados))})"
+            args += list(estados)
+        sql += " ORDER BY limite ASC, id ASC LIMIT ?"
+        with self._lock:
+            return [dict(r) for r in self._db.execute(sql, args + [limite_filas]).fetchall()]
+
+    def claves(self, tipo):
+        """Claves de todos los plazos de ese tipo, en cualquier estado."""
+        with self._lock:
+            return {r[0] for r in self._db.execute("SELECT clave FROM plazos WHERE tipo=? AND clave<>''", (tipo,))}
+
+    def pendientes_de_aviso(self, hoy):
+        """[(plazo, días antes del límite)] de los plazos abiertos que ya tocan avisar y no se han avisado."""
+        out = []
+        for p in self.lista(estados=("abierto",), limite_filas=10000):
+            for dias in TIPOS.get(p["tipo"], {}).get("avisos_dias", ()):
+                if hoy >= sumar_dias(p["limite"], -dias):
+                    with self._lock:
+                        ya = self._db.execute("SELECT 1 FROM plazos_avisos WHERE plazo_id=? AND dias=?",
+                                              (p["id"], dias)).fetchone()
+                    if not ya:
+                        out.append((p, dias))
+        return out
+
+    def marcar_avisados(self, pendientes, hoy):
+        with self._lock:
+            self._db.executemany("INSERT OR IGNORE INTO plazos_avisos (plazo_id, dias, fecha) VALUES (?,?,?)",
+                                 [(p["id"], dias, hoy) for p, dias in pendientes])
+            self._db.commit()
+
+
+def texto_aviso(pendientes, hoy):
+    """(asunto, cuerpo) del correo a César con los plazos que vencen o están a punto de vencer. Un plazo sale una
+    sola vez aunque le toquen dos fechas de aviso a la vez (p. ej. si se apunta cuando ya faltan menos de 7 días)."""
+    lineas, vistos = [], set()
+    for p, dias in sorted(pendientes, key=lambda x: (x[0]["limite"], x[0]["id"])):
+        if p["id"] in vistos:
+            continue
+        vistos.add(p["id"])
+        tipo = TIPOS.get(p["tipo"], {}).get("nombre", p["tipo"])
+        if hoy > p["limite"]:
+            cuando = f"VENCIDO el {fecha_corta(p['limite'])}"
+        elif hoy == p["limite"]:
+            cuando = "vence HOY"
+        else:
+            cuando = f"vence el {fecha_corta(p['limite'])} (dentro de {(date.fromisoformat(p['limite']) - date.fromisoformat(hoy)).days} días)"
+        lineas.append(f"- {tipo}: {p['titulo']} · desde el {fecha_corta(p['inicio'])} · {cuando}")
+    asunto = f"Plazos: {len(vistos)} " + ("aviso" if len(vistos) == 1 else "avisos")
+    cuerpo = (f"Plazos de Dinero Público, {fecha_corta(hoy)}.\n\n" + "\n".join(lineas)
+              + "\n\nPara marcar uno como respondido o cerrado: https://dinero-publico.com/admin/revision/plazos\n"
+                "Cada plazo se avisa una sola vez por cada fecha de aviso.\n")
+    return asunto, cuerpo
+
+
+def _euros(x):
+    return f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
+
+
+def texto_peticion(c, limite, persona_fisica=False):
+    """(asunto, cuerpo) del correo de petición de versión para un candidato de la cola (`c` = sus datos). Solo se
+    PREPARA: lo copia y lo envía César. Si el adjudicatario puede ser una persona física, no se pone su nombre."""
+    municipio = c.get("municipio") or "?"
+    organismo = c.get("organismo") or f"Ayuntamiento de {municipio}"
+    adjudicatario = "una persona física (no se cita su nombre)" if persona_fisica else (c.get("adjudicatario") or "?")
+    contratos = c.get("contratos") or []
+    filas = []
+    for k in contratos[:40]:
+        fila = f"- {fecha_corta(k['fecha'][:10]) if fecha_valida(k.get('fecha', '')[:10]) else k.get('fecha', '')}"
+        fila += f" · {_euros(float(k.get('importe') or 0))} sin impuestos · {k.get('descripcion') or '(sin objeto)'}"
+        if k.get("url"):
+            fila += f"\n  {k['url']}"
+        filas.append(fila)
+    if len(contratos) > 40:
+        filas.append(f"- (y {len(contratos) - 40} más)")
+    asunto = f"Dinero Público: petición de información sobre contratos menores de {organismo}"[:150]
+    cuerpo = f"""Buenos días:
+
+Les escribo desde Dinero Público (https://dinero-publico.com), una web que reúne y explica los datos públicos de \
+contratación de los ayuntamientos de España.
+
+Estamos preparando una pieza sobre estos contratos menores de {organismo}, tal como figuran en las fuentes oficiales:
+
+{chr(10).join(filas)}
+
+Adjudicatario: {adjudicatario}. En total, {c.get('n_contratos', len(contratos))} contratos por \
+{_euros(float(c.get('suma') or 0))} sin impuestos.
+
+Antes de publicar queremos conocer la versión del Ayuntamiento. En particular, nos sería útil saber:
+
+1. Si estos contratos responden a necesidades distintas o a una misma prestación.
+2. Si consta el informe del órgano de contratación que justifica la necesidad del contrato y que no se ha alterado su \
+objeto para evitar la aplicación de las reglas generales de contratación (artículo 118 de la Ley 9/2017, de Contratos \
+del Sector Público), y si es posible que nos lo faciliten.
+3. Cualquier otro contexto que consideren relevante.
+
+Si nos responden antes del {fecha_larga(limite)}, incluiremos su versión en la pieza. Si llega después, la añadiremos \
+en cuanto la recibamos.
+
+Muchas gracias. Un saludo,
+
+[FIRMA]
+Dinero Público · contacto@dinero-publico.com
+"""
+    return asunto, cuerpo

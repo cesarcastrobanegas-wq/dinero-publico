@@ -41,6 +41,10 @@ try:
 except ImportError:
     import alertas as ALR
 try:
+    from . import plazos_privados as PLZ
+except ImportError:
+    import plazos_privados as PLZ
+try:
     from . import filtro_formulario as FFORM
     from . import filtro_licitaciones as FLIC
     from . import socios as SOC
@@ -17037,7 +17041,8 @@ def _revision_cola_html(qs, cookie):
               f'{comentarios_pendientes}</b></a> (en spam: {comentarios_spam}) · '
               f'<a href="/admin/revision/alertas">Alertas por correo</a> · '
               + (f'<a href="/admin/revision/socios">Perfiles del filtro</a> · ' if FILTRO_FORMULARIO else '') +
-              f'<a href="/admin/revision/visitas">Visitas</a> · <a href="/admin/revision/redes">Redes sociales</a></p>'
+              f'<a href="/admin/revision/visitas">Visitas</a> · <a href="/admin/revision/redes">Redes sociales</a> · '
+              f'<a href="/admin/revision/plazos">Plazos</a></p>'
               f'<p class="sub">Uso interno. Un indicador NO es una irregularidad: solo señala dónde mirar. Nada de esta '
               f'lista se publica; antes de publicar un caso hay que comprobarlo en la fuente oficial y pedir la versión '
               f'del ayuntamiento. Desde el RDL 3/2020, sumar menores al mismo contratista no es ilegal por sí mismo: lo '
@@ -17079,6 +17084,153 @@ def _revision_ficha_md(huella):
         "- Contar hechos verificados, no la conclusión del indicador. Lenguaje neutro.",
         "- Autónomos: no publicar el DNI."]
     return "\n".join(lineas) + "\n"
+
+
+# ── Plazos privados (29-11-2026): peticiones de versión a los ayuntamientos y otros plazos de César ─────────────────
+# Registro en DATA_DIR/plazos.db (plazos_privados.py), aparte de cache.db y fuera del repositorio. Panel en
+# /admin/revision/plazos (sesión del panel). POST /admin/plazos/revisar (clave) lo lanza cada día plazos-diario.yml y
+# escribe a César si vence algo. Los correos de petición de versión solo se PREPARAN: los envía César.
+_PLAZOS_ALMACEN = None
+_plazos_almacen_lock = threading.Lock()
+
+
+def _plazos_almacen():
+    global _PLAZOS_ALMACEN
+    with _plazos_almacen_lock:
+        if _PLAZOS_ALMACEN is None:
+            _PLAZOS_ALMACEN = PLZ.Almacen(os.path.join(DATA_DIR, "plazos.db"))
+        return _PLAZOS_ALMACEN
+
+
+def _plazos_hoy():
+    return _ahora_madrid().date().isoformat()
+
+
+def _plazos_casos_sin_peticion():
+    """[(huella, datos)] de los candidatos marcados como caso que aún no tienen petición de versión apuntada."""
+    ya = _plazos_almacen().claves("peticion")
+    with _db_lock:
+        filas = _db.execute("SELECT huella, datos FROM revision_candidatos WHERE estado='caso' "
+                            "ORDER BY revisado DESC LIMIT 100").fetchall()
+    out = []
+    for huella, datos in filas:
+        if huella in ya:
+            continue
+        try:
+            out.append((huella, json.loads(datos)))
+        except ValueError:
+            continue
+    return out
+
+
+def _plazos_fila_html(x, csrf, hoy):
+    tipo = PLZ.TIPOS.get(x["tipo"], {})
+    if x["estado"] == "abierto":
+        dias = (datetime.strptime(x["limite"], "%Y-%m-%d") - datetime.strptime(hoy, "%Y-%m-%d")).days
+        cuando = "VENCIDO" if dias < 0 else ("vence hoy" if dias == 0 else f"quedan {dias} días")
+        botones = (f'<button type="submit" name="accion" value="respondido">{esc(tipo.get("respondido", "Hecho"))}'
+                   f'</button> <button type="submit" name="accion" value="cerrado" class="sec">Cerrar</button>')
+    else:
+        cuando = {"respondido": tipo.get("respondido", "Hecho"), "cerrado": "Cerrado"}.get(x["estado"], x["estado"])
+        botones = ('<button type="submit" name="accion" value="abierto" class="sec">Reabrir</button> '
+                   '<button type="submit" name="accion" value="borrar" class="sec">Borrar</button>')
+    return (f'<tr><td>{esc(tipo.get("nombre", x["tipo"]))}</td><td>{esc(x["titulo"])}'
+            + (f'<div class="sub">{esc(x["nota"])}</div>' if x.get("nota") else "")
+            + f'</td><td>{PLZ.fecha_corta(x["inicio"])}</td><td>{PLZ.fecha_corta(x["limite"])}</td>'
+            f'<td><b>{esc(cuando)}</b></td><td><form method="post" action="/admin/revision/plazos/accion" class="acc">'
+            f'{csrf}<input type="hidden" name="id" value="{x["id"]}">{botones}</form></td></tr>')
+
+
+def _plazos_panel_html(cookie, hecho=""):
+    csrf = f'<input type="hidden" name="csrf" value="{_revision_csrf(cookie)}">'
+    alm, hoy = _plazos_almacen(), _plazos_hoy()
+    aviso = {"apuntado": "Apuntado.", "respondido": "Marcado como respondido.", "cerrado": "Cerrado.",
+             "abierto": "Reabierto.", "borrado": "Borrado.", "nada": "No se ha cambiado nada."}.get(hecho, "")
+    defecto = PLZ.TIPOS["peticion"]["plazo_defecto"]
+    tarjetas = []
+    for huella, c in _plazos_casos_sin_peticion():
+        asunto, cuerpo = PLZ.texto_peticion(c, PLZ.sumar_dias(hoy, defecto),
+                                            persona_fisica=_revision_persona_fisica(c) in ("si", "posible"))
+        tarjetas.append(
+            f'<div class="c" style="padding:10px 12px"><b>{esc(c.get("municipio"))}</b> ({esc(c.get("provincia"))}) · '
+            f'{esc(c.get("organismo"))} · {c.get("n_contratos")} contratos · {c.get("suma", 0):,.2f} €'
+            f'<details style="margin:8px 0"><summary>Correo preparado (cópialo; no sale solo)</summary>'
+            f'<p class="sub">Asunto:</p><input readonly style="width:100%" value="{esc(asunto)}">'
+            f'<p class="sub">Texto (cambia [FIRMA] y, si hace falta, la fecha):</p>'
+            f'<textarea readonly rows="20" style="width:100%">{esc(cuerpo)}</textarea></details>'
+            f'<form method="post" action="/admin/revision/plazos/accion" class="acc">{csrf}'
+            f'<input type="hidden" name="accion" value="peticion_nueva"><input type="hidden" name="huella" value="{esc(huella)}">'
+            f'Enviada el <input type="date" name="inicio" value="{hoy}"> con <input type="number" name="dias" min="1" '
+            f'max="365" value="{defecto}" style="width:5em"> días de plazo <button type="submit">Apuntar como enviada</button>'
+            f'</form></div>')
+    abiertos = alm.lista(estados=("abierto",))
+    cerrados = alm.lista(estados=("respondido", "cerrado"), limite_filas=30)
+    cabecera = "<tr><th>Tipo</th><th>Qué</th><th>Desde</th><th>Límite</th><th>Estado</th><th></th></tr>"
+    tipos = "".join(f'<option value="{k}">{esc(v["nombre"])}</option>' for k, v in PLZ.TIPOS.items())
+    return _revision_pagina("Plazos", f"""<h1>Plazos</h1>
+<p class="sub"><a href="/admin/revision">← Cola de revisión</a> · Los correos de petición de versión NO salen solos: los
+copias y los mandas tú desde contacto@. Cada día, si vence algo, llega un aviso por correo.</p>
+{f'<div class="aviso">{esc(aviso)}</div>' if aviso else ''}
+<h2 style="font-size:16px">Casos sin petición de versión ({len(tarjetas)})</h2>
+{"".join(tarjetas) or '<p class="sub">Ninguno: todos los candidatos marcados como caso tienen su petición apuntada.</p>'}
+<h2 style="font-size:16px;margin-top:22px">Abiertos ({len(abiertos)})</h2>
+{f'<table>{cabecera}{"".join(_plazos_fila_html(x, csrf, hoy) for x in abiertos)}</table>' if abiertos else '<p class="sub">Ninguno.</p>'}
+<h2 style="font-size:16px;margin-top:22px">Apuntar a mano</h2>
+<form method="post" action="/admin/revision/plazos/accion" class="f">{csrf}<input type="hidden" name="accion" value="nuevo">
+<select name="tipo">{tipos}</select> <input name="titulo" maxlength="200" placeholder="Qué (sin nombres de personas)" required>
+<input name="clave" maxlength="100" placeholder="Referencia (opcional)"> desde <input type="date" name="inicio" value="{hoy}">
+hasta <input type="date" name="limite"> o <input type="number" name="dias" min="1" max="3650" placeholder="días" style="width:5em">
+<input name="nota" maxlength="1000" placeholder="Nota (opcional)"> <button type="submit">Apuntar</button></form>
+<h2 style="font-size:16px;margin-top:22px">Respondidos y cerrados (los {len(cerrados)} últimos)</h2>
+{f'<table>{cabecera}{"".join(_plazos_fila_html(x, csrf, hoy) for x in cerrados)}</table>' if cerrados else '<p class="sub">Ninguno.</p>'}""")
+
+
+def _plazos_accion(p):
+    """Una acción del panel de plazos (p = lector de campos del formulario). Devuelve la palabra para ?hecho=."""
+    alm, hoy, accion = _plazos_almacen(), _plazos_hoy(), p("accion")
+    dias = int(p("dias")) if p("dias").isdigit() and 0 < int(p("dias")) <= 3650 else None
+    if accion == "peticion_nueva":
+        with _db_lock:
+            fila = _db.execute("SELECT datos FROM revision_candidatos WHERE huella=? AND estado='caso'",
+                               (p("huella"),)).fetchone()
+        if not fila:
+            return "nada"
+        c = json.loads(fila[0])
+        inicio = PLZ.fecha_valida(p("inicio")) or hoy
+        limite = PLZ.sumar_dias(inicio, dias or PLZ.TIPOS["peticion"]["plazo_defecto"])
+        titulo = f"{c.get('municipio')} ({c.get('provincia')}) · {c.get('n_contratos')} contratos"
+        return "apuntado" if alm.nuevo("peticion", titulo, inicio, limite, clave=p("huella")) else "nada"
+    if accion == "nuevo":
+        inicio = PLZ.fecha_valida(p("inicio")) or hoy
+        limite = PLZ.fecha_valida(p("limite")) or (PLZ.sumar_dias(inicio, dias) if dias else None)
+        ok = limite and alm.nuevo(p("tipo"), p("titulo"), inicio, limite, clave=p("clave"), nota=p("nota"))
+        return "apuntado" if ok else "nada"
+    if accion in PLZ.ESTADOS and p("id").isdigit():
+        return accion if alm.cambiar_estado(int(p("id")), accion) else "nada"
+    if accion == "borrar" and p("id").isdigit():
+        return "borrado" if alm.borrar(int(p("id"))) else "nada"
+    return "nada"
+
+
+def _plazos_revisar():
+    """Lo que lanza cada día plazos-diario.yml: un correo a César con los plazos que tocan avisar. Solo se marcan como
+    avisados si el correo ha salido. La respuesta no lleva los títulos (pueden ser de un caso aún sin publicar)."""
+    alm, hoy = _plazos_almacen(), _plazos_hoy()
+    pendientes = alm.pendientes_de_aviso(hoy)
+    if not pendientes:
+        return {"avisos": 0, "aviso_correo": "no hace falta"}
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    destino, _ = _avisos_destino("AVISO_REVISION_EMAIL")
+    if not api_key or not destino:
+        _aviso_registrar("plazos", None, "falta RESEND_API_KEY o la dirección de destino en Render")
+        return {"avisos": len(pendientes), "aviso_correo": "no enviado: falta configuración"}
+    asunto, cuerpo = PLZ.texto_aviso(pendientes, hoy)
+    codigo, _ = _aviso_comentarios_enviar({"from": _avisos_remitente(), "to": [destino], "subject": asunto[:150],
+                                           "text": cuerpo}, api_key, "plazos")
+    enviado = codigo is not None and codigo < 300
+    if enviado:
+        alm.marcar_avisados(pendientes, hoy)
+    return {"avisos": len(pendientes), "aviso_correo": "enviado" if enviado else "no enviado"}
 
 
 def _comentario_tarjeta_html(c, campos_ocultos, borrar_publicado=False):
@@ -17212,6 +17364,9 @@ def _revision_wsgi(method, path, qs, environ):
         if path == "/admin/revision/salir":
             return 303, {"Location": "/admin/revision", "Content-Length": "0",
                          "Set-Cookie": "dp_rev=; Path=/admin/revision; Max-Age=0; HttpOnly; SameSite=Strict"}, b""
+        if path == "/admin/revision/plazos/accion":
+            hecho = _plazos_accion(p)
+            return 303, {"Location": f"/admin/revision/plazos?hecho={hecho}", "Content-Length": "0"}, b""
         if path == "/admin/revision/redes/accion":
             hecho = _redes_accion(p("accion"), p("id"))
             return 303, {"Location": f"/admin/revision/redes?hecho={hecho}", "Content-Length": "0"}, b""
@@ -17262,6 +17417,8 @@ def _revision_wsgi(method, path, qs, environ):
         return _visitas_pagina(qs, autorizado=True)
     if path == "/admin/revision/redes":
         return _redes_panel_html(cookie, qs.get("hecho", [""])[0])
+    if path == "/admin/revision/plazos":
+        return _plazos_panel_html(cookie, qs.get("hecho", [""])[0])
     if path == "/admin/revision/diagnostico":      # 16-11-2026: el diagnóstico completo con la sesión
         return _resp(json.dumps(_diagnostico_arranque(), ensure_ascii=False),
                      content_type="application/json; charset=utf-8",
@@ -33243,6 +33400,13 @@ def _route_post(path, params):
             threading.Thread(target=_reprocesar_meses_place, args=(meses,), name="reprocesar-place",
                              daemon=True).start()
             return _resp(json.dumps({"lanzado": True, "meses": meses}, ensure_ascii=False),
+                         content_type="application/json; charset=utf-8")
+
+        if path == "/admin/plazos/revisar":
+            # Plazos privados (29-11-2026): lo lanza cada día plazos-diario.yml. Respuesta sin títulos.
+            if not _token_admin_peticion(params):
+                return _error_resp("No autorizado.", 403)
+            return _resp(json.dumps(_plazos_revisar(), ensure_ascii=False),
                          content_type="application/json; charset=utf-8")
 
         if path == "/admin/aviso-privacidad":
