@@ -90,7 +90,7 @@ _I18N_RUTA = contextvars.ContextVar("i18n_ruta", default=("/", ""))   # (ruta si
 # que esas versiones NO son una traducción: canonical a la página en castellano, noindex y sin hreflang, para que
 # Google no las trate como duplicados. Tampoco van al sitemap por idioma.
 # "Quién soy" y "Aviso legal" salieron de esta lista el 2026-10-07: ya se traducen (ver render_quienes_somos_html).
-_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia")
+_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial")
 
 
 # Guía «Cómo presentarse a una licitación» (12-11-2026): las traducciones (backend/guia_licitaciones/gl|ca|eu.html)
@@ -19315,6 +19315,12 @@ a.btn-ver:hover{background:var(--tint);}
 .region-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:18px 20px;display:flex;flex-direction:column;gap:8px;text-decoration:none;transition:border-color .15s;}
 .region-card:hover{border-color:var(--accent);}
 .region-card h3{font-size:15px;color:var(--accent);}
+/* 01-12-2026: la imagen de cada pieza de /casos dentro de la web: arriba de la pieza y como miniatura en la lista */
+.caso-imagen-pieza{display:block;width:100%;height:auto;aspect-ratio:1200/675;border-radius:8px;margin:10px 0 18px;background:var(--border);}
+.casos-lista{grid-template-columns:1fr;}
+.casos-lista .caso-tarjeta{flex-direction:row;align-items:flex-start;gap:16px;}
+.caso-miniatura{flex:0 0 200px;width:200px;height:auto;aspect-ratio:1200/675;border-radius:6px;object-fit:cover;background:var(--border);}
+.caso-tarjeta-texto{display:flex;flex-direction:column;gap:8px;min-width:0;}
 .region-stats{font-size:12px;color:var(--dim);font-family:'IBM Plex Mono',monospace;}
 .region-stats b{color:var(--text);font-weight:600;}
 .region-imp{font-family:'IBM Plex Mono',monospace;font-size:16px;color:var(--green);font-weight:600;}
@@ -19596,6 +19602,8 @@ button.share-btn{font-family:inherit;}
   .muni-grid{grid-template-columns:1fr 1fr;gap:10px;}
   .muni-tile{padding:12px 14px;}
   .region-grid,.top1-grid{grid-template-columns:1fr;gap:10px;}
+  .casos-lista .caso-tarjeta{flex-direction:column;gap:10px;}
+  .caso-miniatura{flex:none;width:100%;}
   .search-bar,.global-search,.adv-search{padding:14px 16px;}
   .search-bar label{white-space:normal;flex:1 1 100%;}
   .search-bar .btn,.search-bar form,.global-search .gs-row,.as-row{width:100%;}
@@ -20643,6 +20651,27 @@ def _footer_html(provincia="todas"):
 def _page_shell(title, body_html, description="", extra_head="", provincia="todas", show_ad_banner=True,
                  og_path="/"):
     full_title = title if "|" in title else f"{title} | Dinero Público"
+    # Google Noticias (29-11-2026): toda pieza PUBLICADA de /casos con fechas en _CASOS_FECHAS lleva, debajo del título,
+    # cuándo se publicó y se actualizó y quién firma, y en la cabecera su NewsArticle. Va aquí y no en _caso_pagina
+    # porque cinco piezas montan su página directamente con _page_shell.
+    if og_path.startswith("/casos/") and _I18N_IDIOMA.get() == "es":
+        _slug_caso = og_path[len("/casos/"):].strip("/")
+        if _slug_caso in _CASOS_FECHAS and _caso_publicado(_slug_caso) and "caso-fechas" not in body_html:
+            body_html = body_html.replace("</h1>", "</h1>\n  " + _caso_fechas_html(_slug_caso), 1)
+            titular = title[len("Caso: "):] if title.startswith("Caso: ") else title
+            extra_head = (extra_head or "") + _caso_jsonld(og_path, titular, description, _slug_caso)
+    # 01-12-2026: la imagen de la pieza (la de og:image) también dentro, bajo el título y a todo el ancho, en todos los
+    # idiomas. Va aquí por lo mismo que las fechas: cinco piezas montan su página directamente con _page_shell.
+    if og_path.startswith("/casos/") and "caso-imagen-pieza" not in body_html and "</h1>" in body_html:
+        _img_caso = _caso_imagen_html(og_path[len("/casos/"):].strip("/"))
+        if _img_caso:
+            body_html = body_html.replace("</h1>", "</h1>\n  " + _img_caso, 1)
+    # 30-11-2026: crédito de la foto de fondo de la imagen de la pieza, al pie (todos los idiomas).
+    if og_path.startswith("/casos/") and "caso-foto-credito" not in body_html:
+        _pie_foto = _caso_foto_pie_html(og_path[len("/casos/"):].strip("/"))
+        if _pie_foto and body_html.rstrip().endswith("</div>"):
+            _antes, _, _resto = body_html.rpartition("</div>")
+            body_html = f"{_antes}  {_pie_foto}\n</div>{_resto}"
     desc = esc(description or "Consulta los contratos públicos adjudicados en España "
                                "con los directivos de las empresas adjudicatarias. "
                                "Datos oficiales PLACE + BORM + PSCP + Registro Mercantil.")
@@ -20655,9 +20684,16 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     # (2026-09-20).
     og_url = f"{SITE_URL}{og_path}"
     # 18-11-2026: una pieza publicada de /casos comparte su propia tarjeta (la del bot de redes), no la genérica.
-    og_img = _caso_tarjeta_ruta(og_path)
+    # 30-11-2026: y si tiene entrada en _CASOS_IMAGEN, su imagen 1200x675 con el pueblo y la cifra.
+    og_img = _caso_imagen_ruta(og_path) or _caso_tarjeta_ruta(og_path)
     og_img_url = f"{esc(SITE_URL)}{og_img}" if og_img else f"{esc(SITE_URL)}{_pwa_asset('/static/og-image.png')}"
-    og_img_w, og_img_h = "1200", "630"          # la tarjeta apaisada del caso y la genérica miden lo mismo
+    _og_propia = bool(og_img) and og_img.rsplit("/", 1)[-1] in ("imagen.png", "imagen.jpg")
+    og_img_w, og_img_h = ("1200", "675") if _og_propia else ("1200", "630")
+    og_img_tipo = "image/jpeg" if og_img and og_img.endswith(".jpg") else "image/png"
+    if _og_propia:
+        og_img_alt = esc(_caso_imagen_alt(og_path[len("/casos/"):].strip("/")))
+    else:
+        og_img_alt = esc(full_title) if og_img else "Dinero Público"
     aviso_cookies = _t("Usamos cookies propias y de terceros (Google Analytics y, en el futuro, publicidad de Google "
                        "AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}.").format(
         enlace=f'<a href="/aviso-legal">{_t("más información")}</a>')
@@ -20695,14 +20731,15 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
 <meta property="og:site_name" content="Dinero Público">
 <meta property="og:locale" content="es_ES">
 <meta property="og:image" content="{og_img_url}">
-<meta property="og:image:type" content="image/png">
+<meta property="og:image:type" content="{og_img_tipo}">
 <meta property="og:image:width" content="{og_img_w}">
 <meta property="og:image:height" content="{og_img_h}">
-<meta property="og:image:alt" content="{esc(full_title) if og_img else "Dinero Público"}">
+<meta property="og:image:alt" content="{og_img_alt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{esc(full_title)}">
 <meta name="twitter:description" content="{desc}">
 <meta name="twitter:image" content="{og_img_url}">
+<meta name="twitter:image:alt" content="{og_img_alt}">
 {_jsonld_organizacion()}
 <link rel="stylesheet" href="{_pwa_asset('/static/style.css')}">
 {extra_head}</head>
@@ -24994,6 +25031,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           {it_widget_html}
           {fondos_ue_html}
           {contratos_menors_html}
+          {_casos_de_municipio_html(muni_name_d, d.get("provincia", provincia)) if is_paged else ""}
           {facturas_navarra_html(muni_name, d.get("provincia", provincia))}
           {render_comentarios_html("municipio", (f"{muni_name}|{d.get('provincia', provincia)}" if es_homonimo(muni_name) else muni_name), f"/?muni={muni_enc}{q_prov}", titulo=muni_name)}
         </div>"""
@@ -27391,9 +27429,13 @@ _CASOS = [
 
 
 def render_casos_index_html():
-    items_html = "".join(f"""<a class="region-card" href="/casos/{esc(c['slug'])}">
+    # 01-12-2026: cada pieza con su imagen en miniatura a la izquierda (encima del título en el móvil), con
+    # loading="lazy" para no bajar las 19 de golpe.
+    items_html = "".join(f"""<a class="region-card caso-tarjeta" href="/casos/{esc(c['slug'])}">
+      {_caso_imagen_html(c['slug'], miniatura=True)}<div class="caso-tarjeta-texto">
       <h3>{esc(c['titulo'])}</h3>
       <div class="region-stats">{esc(c['resumen'])}</div>
+      </div>
     </a>""" for c in _CASOS)
     body = f"""<div class="static-page">
   <h1>Casos</h1>
@@ -27401,7 +27443,7 @@ def render_casos_index_html():
   en bruto: por qué una empresa no aparece donde se la esperaba, por qué una cifra que
   parece un hueco no lo es. Aquí explicamos, caso a caso, lo que hemos investigado y
   cómo lo hemos verificado.</p>
-  <div class="region-grid">{items_html}</div>
+  <div class="region-grid casos-lista">{items_html}</div>
 </div>"""
     return _page_shell("Casos", body,
                         description="Investigaciones y casos concretos detrás de los datos de "
@@ -27417,6 +27459,256 @@ def _enlace_ficha(nombre_lista, provincia, texto=None):
     """Enlace a la ficha de un municipio por su nombre tal cual está en MUNICIPIOS_POR_PROVINCIA."""
     return (f'<a href="/?muni={quote_plus(nombre_lista)}&amp;provincia={esc(provincia)}">'
             f'{esc(texto or nombre_lista)}</a>')
+
+
+# ── Google Noticias (29-11-2026) ───────────────────────────────────────────────────────────────────────────────────
+# Fecha de publicación y de última actualización (AAAA-MM-DD, hora peninsular) de cada pieza de /casos. Salen en la
+# página («Publicado el … · Actualizado el …»), en sus datos estructurados (NewsArticle) y en /sitemap-noticias.xml.
+# Las de antes del 30-11 salen del historial de git (cuándo entró cada pieza ya publicada). CUANDO SE CAMBIE UNA PIEZA
+# (respuesta de un ayuntamiento, corrección), cambiar aquí su segunda fecha. Pieza nueva = línea nueva.
+_CASOS_FECHAS = {
+    "contratos-menores-culmina": ("2026-09-16", "2026-09-16"),
+    "sueldo-cero-barcelona": ("2026-09-16", "2026-09-16"),
+    "quiebras-servicios-deportivos-vitoria": ("2026-09-17", "2026-09-17"),
+    "archena-ranking-transparencia-dyntra": ("2026-09-20", "2026-09-20"),
+    "contratos-menores-coladero": ("2026-09-29", "2026-09-29"),
+    "cartagena-historico-contratos-menores": ("2026-09-30", "2026-09-30"),
+    "contrato-menor-71-millones-viso-del-alcor": ("2026-09-30", "2026-09-30"),
+    "contratos-sin-ayuntamiento-place": ("2026-09-30", "2026-09-30"),
+    "governalia-fechas-duplicados": ("2026-09-30", "2026-09-30"),
+    "sarrion-viviendas-municipales-contratos-menores": ("2026-10-15", "2026-10-15"),
+    "ourense-obras-accesibilidad-mismo-dia": ("2026-10-15", "2026-10-15"),
+    "la-laguna-campamentos-verano-14990": ("2026-10-15", "2026-10-15"),
+    "utrera-piscinas-pedanias-contratos-menores": ("2026-10-15", "2026-10-15"),
+    "villaseca-de-la-sagra-suministro-electrico-diez-contratos": ("2026-11-30", "2026-11-30"),
+    "cortes-de-pallas-peones-ett-mismo-dia": ("2026-11-30", "2026-11-30"),
+    "cehegin-limpieza-edificios-14999": ("2026-11-30", "2026-11-30"),
+    "fortuna-obra-fondos-europeos-cinco-contratos-menores": ("2026-11-30", "2026-11-30"),
+    "brena-baja-centro-de-dia-cuatro-contratos-14999": ("2026-11-30", "2026-11-30"),
+    "arroyomolinos-programa-infancia-cuatro-contratos": ("2026-11-30", "2026-11-30"),
+}
+
+# ── Imagen de cada pieza y «Casos sobre este municipio» (30-11-2026) ────────────────────────────────────────────────
+# Lo que sale en la imagen 1200x675 de cada pieza (/casos/<slug>/imagen.png, o .jpg con foto: NewsArticle, og:image y twitter:image),
+# sacado de la propia pieza: el pueblo, la cifra principal TAL CUAL está escrita en la pieza, qué es esa cifra y el
+# resumen en una o dos líneas. «foto»: la foto de fondo (casos_fotos/, ver _caso_foto). «municipios»: las fichas de municipio (nombre de MUNICIPIOS_POR_PROVINCIA, provincia)
+# que enlazan a la pieza en «Casos sobre este municipio». prueba_imagen_casos.py comprueba que cada número de la imagen
+# está en la pieza y que cada municipio enlazado desde la pieza está aquí. Pieza nueva = entrada nueva.
+_CASOS_IMAGEN = {
+    "contratos-menores-coladero": {
+        "lugar": "España, 919 municipios", "cifra": "1.069.237", "nota": "contratos menores en cinco años",
+        "linea": "Auditamos 29 grandes ciudades: solo 3 ofrecen algo parecido a un dataset abierto real.",
+        "municipios": []},
+    "villaseca-de-la-sagra-suministro-electrico-diez-contratos": {
+        "foto": "villaseca-de-la-sagra",
+        "lugar": "Villaseca de la Sagra (Toledo)", "cifra": "132.867,71 €",
+        "nota": "sin IVA, en diez contratos menores el mismo día",
+        "linea": "Diez contratos de electricidad a la misma empresa, todos por debajo del límite de 15.000 €.",
+        "municipios": [("Villaseca de la Sagra", "toledo")]},
+    "cortes-de-pallas-peones-ett-mismo-dia": {
+        "foto": "cortes-de-pallas",
+        "lugar": "Cortes de Pallás (Valencia)", "cifra": "96.213,60 €",
+        "nota": "sin IVA, en siete contratos menores el mismo día",
+        "linea": "Siete contratos con la misma ETT; seis por 14.767,20 €, a 232,80 € del límite.",
+        "municipios": [("Cortes de Pallás", "valencia")]},
+    "cehegin-limpieza-edificios-14999": {
+        "foto": "cehegin",
+        "lugar": "Cehegín (Murcia)", "cifra": "74.995 €", "nota": "sin IVA, en cinco contratos de 14.999 €",
+        "linea": "Cinco limpiezas de edificios municipales, el mismo día y a la misma empresa, a 1 € del límite.",
+        "municipios": [("Cehegín", "murcia")]},
+    "fortuna-obra-fondos-europeos-cinco-contratos-menores": {
+        "foto": "fortuna",
+        "lugar": "Fortuna (Murcia)", "cifra": "158.831,32 €", "nota": "sin IVA, en cinco contratos menores",
+        "linea": "Una obra con fondos europeos partida en cinco contratos menores, uno por calle.",
+        "municipios": [("Fortuna", "murcia")]},
+    "brena-baja-centro-de-dia-cuatro-contratos-14999": {
+        "foto": "brena-baja",
+        "lugar": "Breña Baja (La Palma)", "cifra": "59.996 €", "nota": "sin IGIC, en cuatro contratos de 14.999 €",
+        "linea": "El Centro de Día, en cuatro contratos menores el mismo día a la misma entidad, a 1 € del límite.",
+        "municipios": [("Breña Baja", "santa_cruz_tenerife")]},
+    "arroyomolinos-programa-infancia-cuatro-contratos": {
+        "foto": "arroyomolinos",
+        "lugar": "Arroyomolinos (Madrid)", "cifra": "47.218 €", "nota": "en cuatro contratos menores el mismo día",
+        "linea": "Un programa de protección a la infancia; tres contratos de 14.777 €, a 223 € del límite.",
+        "municipios": [("Arroyomolinos", "madrid")]},
+    "sarrion-viviendas-municipales-contratos-menores": {
+        "foto": "sarrion",
+        "lugar": "Sarrión (Teruel)", "cifra": "111.214,17 €", "nota": "sin IVA, en tres contratos menores el mismo día",
+        "linea": "Tres viviendas municipales, tres obras a la misma empresa, cada una por debajo de 40.000 €.",
+        "municipios": [("Sarrión", "teruel")]},
+    "ourense-obras-accesibilidad-mismo-dia": {
+        "foto": "ourense",
+        "lugar": "Ourense", "cifra": "175.988,81 €", "nota": "sin IVA, en cinco obras menores el mismo día",
+        "linea": "Cinco obras de accesibilidad a una empresa; todas por debajo del límite de 40.000 €.",
+        "municipios": [("Ourense", "ourense")]},
+    "la-laguna-campamentos-verano-14990": {
+        "foto": "la-laguna",
+        "lugar": "San Cristóbal de La Laguna", "cifra": "59.960 €", "nota": "en cuatro campamentos de 14.990 €",
+        "linea": "Cuatro campamentos de verano a la misma asociación, el mismo día, a 10 € del límite.",
+        "municipios": [("San Cristóbal de La Laguna", "santa_cruz_tenerife")]},
+    "utrera-piscinas-pedanias-contratos-menores": {
+        "foto": "utrera",
+        "lugar": "Utrera (Sevilla)", "cifra": "44.753,89 €", "nota": "sin IVA en 2024, piscinas de las pedanías",
+        "linea": "Cada verano, contratos menores separados, todos justo por debajo del límite de 15.000 €.",
+        "municipios": [("Utrera", "sevilla")]},
+    "contrato-menor-71-millones-viso-del-alcor": {
+        "foto": "el-viso-del-alcor",
+        "lugar": "El Viso del Alcor (Sevilla)", "cifra": "71,5 millones", "nota": "de euros en un contrato «menor»",
+        "linea": "Otros 286 contratos menores superan el máximo legal de 40.000 € en el registro oficial.",
+        "municipios": [("Viso del Alcor, El", "sevilla"), ("Algeciras", "cadiz"), ("Cartagena", "murcia"),
+                       ("Cullera", "valencia"), ("Picanya", "valencia"), ("Salobre", "albacete"),
+                       ("Torrent", "valencia")]},
+    "cartagena-historico-contratos-menores": {
+        "foto": "cartagena",
+        "lugar": "Cartagena (Murcia)", "cifra": "13.560", "nota": "contratos menores recuperados, de 2022 a 2025",
+        "linea": "El portal municipal dejó de mostrar los años anteriores; los recuperamos de otra fuente oficial.",
+        "municipios": [("Cartagena", "murcia")]},
+    "governalia-fechas-duplicados": {
+        "lugar": "Alzira, Cartagena, Ibi, Sax y otros", "cifra": "11 días",
+        "nota": "de retraso mediano entre su fecha y la de adjudicación",
+        "linea": "Ocho portales daban la fecha de su lote semanal: sin verlo, habríamos duplicado contratos.",
+        "municipios": [("Alzira", "valencia"), ("Cartagena", "murcia"), ("Castellón de la Plana", "castellon"),
+                       ("Ibi", "alicante"), ("Santa Brígida", "las_palmas"), ("Sax", "alicante"),
+                       ("Vilamarxant", "valencia"), ("Xirivella", "valencia")]},
+    "contratos-sin-ayuntamiento-place": {
+        "lugar": "El Ejido, Rivas-Vaciamadrid, Dénia…", "cifra": "316 contratos",
+        "nota": "formales que no encontraban su ayuntamiento",
+        "linea": "PLACE escribe el nombre del ayuntamiento a su manera; al arreglarlo, aparecieron.",
+        "municipios": [("Ejido, El", "almeria"), ("Rivas-Vaciamadrid", "madrid"), ("Dénia", "alicante"),
+                       ("Campello, el", "alicante"), ("Línea de la Concepción, La", "cadiz"),
+                       ("Palacios y Villafranca, Los", "sevilla"), ("Puerto de Santa María, El", "cadiz"),
+                       ("Rinconada, La", "sevilla"), ("Vall d'Uixó, la", "castellon")]},
+    "archena-ranking-transparencia-dyntra": {
+        "foto": "archena",
+        "lugar": "Archena (Murcia)", "cifra": "75%", "nota": "de los indicadores de Dyntra: 138 de 184",
+        "linea": "Dyntra mide si se publica un enlace, no si el contenido es completo o exacto.",
+        "municipios": [("Archena", "murcia")]},
+    "contratos-menores-culmina": {
+        "lugar": "Contratos menores", "cifra": "0", "nota": "adjudicaciones formales de una empresa activa",
+        "linea": "Por qué una empresa activa puede no tener rastro en nuestros datos, y lo que descubrimos.",
+        "municipios": []},
+    "sueldo-cero-barcelona": {
+        "lugar": "Sabadell, Sant Boi y Granollers", "cifra": "0€", "nota": "de sueldo municipal en la fuente oficial",
+        "linea": "Tres alcaldesas figuran sin sueldo municipal: qué dice la fuente y qué no dice.",
+        "municipios": [("Sabadell", "barcelona"), ("Sant Boi de Llobregat", "barcelona"),
+                       ("Granollers", "barcelona")]},
+    "quiebras-servicios-deportivos-vitoria": {
+        "foto": "vitoria-gasteiz",
+        "lugar": "Vitoria-Gasteiz", "cifra": "11 millones", "nota": "en contratos municipales en cuatro años",
+        "linea": "Dos subcontratas deportivas en concurso de acreedores, con poco más de un año de diferencia.",
+        "municipios": [("Vitoria-Gasteiz", "pais_vasco")]},
+}
+# Nombre de quien firma las piezas: variable de entorno de Render (nada de datos personales en el repositorio). Sin
+# ella, firma «Dinero Público» como organización.
+NOTICIAS_PUBLICACION = "Dinero Público"
+
+
+def _caso_autor():
+    nombre = os.environ.get("CASOS_AUTOR", "").strip()[:80]
+    if nombre:
+        return {"@type": "Person", "name": nombre, "url": SITE_URL.rstrip("/") + "/quien-soy"}
+    return {"@type": "Organization", "name": NOTICIAS_PUBLICACION, "url": SITE_URL.rstrip("/") + "/quien-soy"}
+
+
+def _fecha_larga_es(iso):
+    a, m, d = (int(x) for x in iso.split("-"))
+    return f"{d} de {_MESES_ES_LARGO[m - 1]} de {a}"
+
+
+def _caso_fechas_html(slug):
+    """Línea visible bajo el título: publicada, actualizada (si cambia) y quién firma. Vacía si no hay fechas."""
+    fechas = _CASOS_FECHAS.get(slug)
+    if not fechas:
+        return ""
+    publicado, actualizado = fechas
+    autor = _caso_autor()["name"]
+    partes = [f'{_t("Publicado el")} <time datetime="{publicado}">{_fecha_larga_es(publicado)}</time>']
+    if actualizado != publicado:
+        partes.append(f'{_t("actualizado el")} <time datetime="{actualizado}">{_fecha_larga_es(actualizado)}</time>')
+    partes.append(f'{_t("por")} <a href="/quien-soy">{esc(autor)}</a>')
+    return (f'<p class="caso-fechas" style="font-size:13px;color:var(--dim);margin-top:-4px">{" · ".join(partes)}'
+            f' · <a href="/politica-editorial">{_t("Política editorial")}</a></p>')
+
+
+def _caso_jsonld(og_path, titulo, description, slug):
+    """<script type="application/ld+json"> NewsArticle de una pieza (Google Noticias y resultados enriquecidos)."""
+    fechas = _CASOS_FECHAS.get(slug)
+    if not fechas:
+        return ""
+    base = SITE_URL.rstrip("/")
+    img = _caso_imagen_ruta(og_path) or _caso_tarjeta_ruta(og_path) or _pwa_asset("/static/og-image.png")
+    datos = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": titulo[:110],
+             "description": description, "inLanguage": "es", "isAccessibleForFree": True,
+             "datePublished": fechas[0], "dateModified": fechas[1], "author": [_caso_autor()],
+             "publisher": {"@type": "Organization", "name": NOTICIAS_PUBLICACION, "url": base + "/",
+                           "logo": {"@type": "ImageObject", "url": base + "/static/icon-512.png"}},
+             "mainEntityOfPage": {"@type": "WebPage", "@id": base + og_path},
+             "image": [base + img]}
+    texto = json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<script type="application/ld+json">{texto}</script>'
+
+
+def _sitemap_noticias_xml(hoy=None):
+    """Sitemap de Google Noticias: solo las piezas publicadas en los dos últimos días (es lo que Google lee de él).
+    Si no hay ninguna, el sitemap va vacío, que es válido."""
+    hoy = hoy or _ahora_madrid().date().isoformat()
+    desde = (datetime.strptime(hoy, "%Y-%m-%d") - timedelta(days=2)).date().isoformat()
+    publicados = {c["slug"]: c for c in _CASOS if c.get("slug") not in _CASOS_BORRADOR_POR_SLUG}
+    urls = []
+    for slug, (publicado, _act) in sorted(_CASOS_FECHAS.items(), key=lambda x: x[1][0], reverse=True):
+        if slug in publicados and desde <= publicado <= hoy:
+            urls.append(f"  <url><loc>{esc(SITE_URL)}/casos/{esc(slug)}</loc><news:news><news:publication>"
+                        f"<news:name>{esc(NOTICIAS_PUBLICACION)}</news:name><news:language>es</news:language>"
+                        f"</news:publication><news:publication_date>{publicado}</news:publication_date>"
+                        f"<news:title>{esc(publicados[slug]['titulo'])}</news:title></news:news></url>")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n' + "\n".join(urls[:1000])
+            + ("\n" if urls else "") + "</urlset>\n")
+
+
+def render_politica_editorial_html():
+    """Política editorial (29-11-2026, para Google Noticias): cómo se eligen, comprueban y corrigen las piezas. Solo
+    describe lo que ya se hace (ver /quien-soy, /metodologia y las piezas de /casos). REVISAR: César."""
+    body = """<div class="static-page">
+  <h1>Política editorial</h1>
+  <p>Dinero Público es un proyecto independiente: quién lo hace y cómo se financia está en
+  <a href="/quien-soy">Quién soy</a>. Esta página explica cómo se preparan las piezas de <a href="/casos">Casos</a>.</p>
+
+  <h2>Fuentes</h2>
+  <p>Solo usamos datos públicos y oficiales: la Plataforma de Contratación del Sector Público, los registros y portales
+  de las comunidades autónomas y de los ayuntamientos, el Boletín Oficial del Registro Mercantil y otras fuentes
+  oficiales que se citan en cada caso. Cada contrato de una pieza enlaza a su ficha en la fuente oficial. Cómo se
+  calcula cada cifra de la web está en la <a href="/metodologia">metodología</a>.</p>
+
+  <h2>Cómo se comprueba una pieza</h2>
+  <p>Antes de publicar, cada contrato se comprueba uno a uno en la fuente oficial: fecha, expediente, importe,
+  adjudicatario y estado. Las sumas y los porcentajes se recalculan. Al pie de cada pieza figura la fecha en que se
+  comprobaron los datos.</p>
+
+  <h2>Indicios, no acusaciones</h2>
+  <p>Contamos hechos verificables y lo que dice la ley. Un indicio no es una prueba: desde fuera solo vemos lo que se
+  publica, no los informes internos que pueden explicar cada contrato. Por eso cada pieza dice qué sabemos y qué no, y
+  no cuestiona el trabajo de quien presta el servicio. No publicamos el nombre ni el NIF de personas físicas que sean
+  adjudicatarias.</p>
+
+  <h2>Derecho de réplica</h2>
+  <p>Antes de publicar una pieza sobre un ayuntamiento u otro organismo, le pedimos su versión por correo electrónico y
+  le damos un plazo para contestar. Si responde, su versión se publica íntegra en la pieza, en el apartado «La versión
+  del Ayuntamiento». Si responde más tarde, se añade en cuanto llega. Si la explicación del Ayuntamiento aclara lo
+  ocurrido, la pieza no se publica.</p>
+
+  <h2>Correcciones</h2>
+  <p>Cuando nos equivocamos, lo corregimos y lo contamos. Cada pieza indica la fecha de publicación y, si ha cambiado,
+  la de su última actualización. Algunos de nuestros errores y los de las fuentes están explicados en Casos.</p>
+
+  <h2>Contacto</h2>
+  <p>Para aportar contexto, pedir una corrección o ejercer un derecho sobre datos personales:
+  <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>. Más información en el
+  <a href="/aviso-legal">aviso legal</a>.</p>
+</div>"""
+    return _page_shell("Política editorial", body,
+                       description="Cómo elige, comprueba y corrige Dinero Público sus piezas: fuentes oficiales, "
+                                   "derecho de réplica y correcciones.", og_path="/politica-editorial")
 
 
 def _caso_pagina(og_path, titulo, cuerpo_html, description):
@@ -28520,6 +28812,134 @@ def _caso_tarjeta_resp(path):
                  "Cache-Control": "public, max-age=604800"}, png
 
 
+_CASO_IMAGENES = {}          # slug -> PNG 1200x675 (19 piezas, ~40-60 KB sin foto y ~1 MB con ella)
+_caso_imagenes_lock = threading.Lock()
+
+# Foto de fondo de la imagen (30-11-2026): solo de Wikimedia Commons con licencia libre (dominio público, CC0, CC BY o
+# CC BY-SA; nunca NC ni ND), del pueblo o de su ayuntamiento y sin personas reconocibles. Cada una está en
+# casos_fotos/<clave>.jpg, ya recortada a 1200x675 (no se descarga nada al servir), con su ficha en
+# casos_fotos/fichas.json (autor, licencia, enlace a Commons). La entrada de la pieza en _CASOS_IMAGEN dice qué foto
+# usa («foto»); sin foto, o si falta el fichero, se queda el diseño en blanco y negro.
+CASOS_FOTOS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "casos_fotos")
+CASOS_FOTOS_LICENCIAS = ("Dominio público", "CC0 1.0", "CC BY 2.0", "CC BY 2.5", "CC BY 3.0", "CC BY 3.0 es",
+                         "CC BY 4.0", "CC BY-SA 2.0", "CC BY-SA 2.5", "CC BY-SA 3.0", "CC BY-SA 3.0 es",
+                         "CC BY-SA 4.0")
+try:
+    with open(os.path.join(CASOS_FOTOS_DIR, "fichas.json"), encoding="utf-8") as _f:
+        _CASOS_FOTOS = json.load(_f)
+except (OSError, ValueError):
+    _CASOS_FOTOS = {}
+
+
+def _caso_foto(slug):
+    """Ficha de la foto de fondo de la pieza (con «ruta» al JPEG), o None: sin foto elegida, con una licencia que no
+    está en la lista, sin autor o enlace, o sin el fichero."""
+    clave = (_CASOS_IMAGEN.get(slug) or {}).get("foto")
+    ficha = _CASOS_FOTOS.get(clave) if clave else None
+    if not ficha or ficha.get("licencia") not in CASOS_FOTOS_LICENCIAS or not ficha.get("autor")             or not str(ficha.get("enlace", "")).startswith("https://commons.wikimedia.org/wiki/File:"):
+        return None
+    ruta = os.path.join(CASOS_FOTOS_DIR, f"{clave}.jpg")
+    return dict(ficha, ruta=ruta) if os.path.exists(ruta) else None
+
+
+def _caso_foto_credito(ficha):
+    """Crédito corto de la imagen: «Foto: autor · licencia · Wikimedia Commons»."""
+    return f'Foto: {ficha["autor"]} · {ficha["licencia"]} · Wikimedia Commons'
+
+
+def _caso_foto_pie_html(slug):
+    """Crédito de la foto al pie de la pieza, con enlaces a su página de Commons y a la licencia."""
+    ficha = _caso_foto(slug)
+    if not ficha:
+        return ""
+    lic = (f'<a href="{esc(ficha["licencia_url"])}" rel="license noopener" target="_blank">{esc(ficha["licencia"])}</a>'
+           if ficha.get("licencia_url") else esc(ficha["licencia"]))
+    return (f'<p class="caso-foto-credito" style="font-size:12px;color:var(--dim)">{_t("Foto de la imagen de esta pieza")}:'
+            f' {esc(ficha["descripcion"])} · {esc(ficha["autor"])} · {lic} · '
+            f'<a href="{esc(ficha["enlace"])}" rel="noopener" target="_blank">Wikimedia Commons</a>. '
+            f'{_t("Recortada, oscurecida y con texto añadido.")}</p>')
+
+
+def _caso_imagen_ext(slug):
+    """«jpg» si la imagen lleva foto de fondo (una foto en PNG pesa 600-900 KB; en JPEG, ~150 KB), «png» si no."""
+    return "jpg" if _caso_foto(slug) else "png"
+
+
+def _caso_imagen_ruta(og_path):
+    """'/casos/<slug>/imagen.png' o '.jpg' (1200x675: NewsArticle, og:image y twitter:image) si og_path es una pieza
+    publicada con su entrada en _CASOS_IMAGEN; si no, None (se queda la tarjeta apaisada o la genérica)."""
+    if not (og_path or "").startswith("/casos/"):
+        return None
+    slug = og_path[len("/casos/"):].strip("/")
+    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)):
+        return None
+    return f"/casos/{slug}/imagen.{_caso_imagen_ext(slug)}"
+
+
+def _caso_imagen_alt(slug):
+    """Texto alternativo de la imagen: lo mismo que se lee en ella."""
+    i = _CASOS_IMAGEN[slug]
+    ficha = _caso_foto(slug)
+    fondo = f' Foto de fondo: {ficha["descripcion"]}.' if ficha else ""
+    return f'Dinero Público. Caso: {i["lugar"]}. {i["cifra"]} {i["nota"]}. {i["linea"]}{fondo}'
+
+
+def _caso_imagen_html(slug, miniatura=False):
+    """<img> de la imagen de la pieza (01-12-2026), o "" si no tiene (borrador, sin entrada en _CASOS_IMAGEN). En la
+    pieza, a todo el ancho; en la lista de /casos, miniatura con loading="lazy" (solo se baja al llegar a ella). El texto
+    alternativo es lo que se lee en la imagen, que está en castellano: lleva lang="es" también en ca/gl/eu."""
+    ruta = _caso_imagen_ruta("/casos/" + (slug or ""))
+    if not ruta:
+        return ""
+    clase, carga = ("caso-miniatura", ' loading="lazy"') if miniatura else ("caso-imagen-pieza", "")
+    return (f'<img class="{clase}" src="{esc(ruta)}" alt="{esc(_caso_imagen_alt(slug))}" lang="es" '
+            f'width="1200" height="675" decoding="async"{carga}>')
+
+
+def _caso_imagen_resp(path):
+    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen\.(png|jpg)", path)
+    slug = m.group(1) if m else ""
+    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)) or m.group(2) != _caso_imagen_ext(slug):
+        return 404, {"Content-Length": "0"}, b""
+    png = _CASO_IMAGENES.get(slug)
+    if png is None:
+        try:
+            try:                                     # bajo gunicorn la app es "backend.app" (paquete): sin esto,
+                from . import imagen_casos           # ModuleNotFoundError en Render y siempre la genérica (01-12)
+            except ImportError:
+                import imagen_casos                  # python backend/app.py y pruebas con "import app"
+            i = _CASOS_IMAGEN[slug]
+            ficha = _caso_foto(slug)
+            png = imagen_casos.dibujar(i["lugar"], i["cifra"], i["nota"], i["linea"],
+                                       re.sub(r"^https?://", "", SITE_URL).rstrip("/"),
+                                       foto=ficha["ruta"] if ficha else None,
+                                       credito=_caso_foto_credito(ficha) if ficha else "",
+                                       formato="JPEG" if ficha else "PNG")
+        except Exception as e:                       # sin Pillow o sin fuentes: la genérica
+            print(f"[casos] imagen de {slug}: {type(e).__name__}: {e}", flush=True)
+            return 302, {"Location": _pwa_asset("/static/og-image.png"), "Content-Length": "0"}, b""
+        with _caso_imagenes_lock:
+            _CASO_IMAGENES[slug] = png
+    return 200, {"Content-Type": f"image/{'jpeg' if m.group(2) == 'jpg' else 'png'}", "Content-Length": str(len(png)),
+                 "Cache-Control": "public, max-age=604800"}, png
+
+
+def _casos_de_municipio_html(muni_name, provincia):
+    """«Casos sobre este municipio» en su ficha: las piezas publicadas que tratan de él (ver _CASOS_IMAGEN). Vacío si
+    no hay ninguna. El enlace lleva el prefijo del idioma solo (_i18n_reescribir_html)."""
+    clave = clave_municipio(muni_name, provincia)
+    titulos = {c["slug"]: c["titulo"] for c in _CASOS if _caso_publicado(c["slug"])}
+    slugs = [s for s, i in _CASOS_IMAGEN.items() if s in titulos
+             and any(clave_municipio(n, p) == clave and p == provincia for n, p in i["municipios"])]
+    if not slugs:
+        return ""
+    slugs.sort(key=lambda s: _CASOS_FECHAS.get(s, ("",))[0], reverse=True)
+    items = "".join(f'<li><a href="/casos/{esc(s)}">{esc(titulos[s])}</a></li>' for s in slugs)
+    return (f'<div class="casos-municipio" style="margin:14px 0;padding:10px 14px;border-left:4px solid var(--blue);'
+            f'background:var(--tint)"><h3 style="margin:0 0 6px;font-size:15px">{_t("Casos sobre este municipio")}'
+            f'</h3><ul style="margin:0;padding-left:18px">{items}</ul></div>')
+
+
 def _redes_tarjeta_resp(path):
     m = re.fullmatch(r"/redes/tarjeta/(\d{1,9})-([0-9a-f]{16})(-apaisada)?\.png", path)
     if not m:
@@ -28653,7 +29073,9 @@ def _caso_es_fragmento(slug):
     s_html = body.decode("utf-8")
     m = re.search(r'(?s)<div class="static-page">\s*(<h1>.*?)\s*<div class="share', s_html)
     d = re.search(r'<meta name="description" content="([^"]*)"', s_html)
-    return (html.unescape(d.group(1)) if d else "", m.group(1)) if m else None
+    # La línea «Publicado el … · por …» (Google Noticias, 29-11-2026) no es texto de la pieza: fuera de la comparación.
+    cuerpo = re.sub(r'(?s)\s*<p class="caso-fechas".*?</p>', "", m.group(1)) if m else ""
+    return (html.unescape(d.group(1)) if d else "", cuerpo) if m else None
 
 
 def _comparar_cifras_caso(slug, lang):
@@ -32407,6 +32829,14 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/metodologia":
         return _resp(render_metodologia_html(), gzip_ok=gzip_ok)
 
+    if path == "/politica-editorial":
+        return _resp(render_politica_editorial_html(), gzip_ok=gzip_ok)
+
+    if path == "/sitemap-noticias.xml":
+        return _resp(_sitemap_noticias_xml(), content_type="application/xml; charset=utf-8", gzip_ok=gzip_ok)
+
+    if path.startswith("/casos/") and path.endswith(("/imagen.png", "/imagen.jpg")):   # imagen 1200x675 de la pieza
+        return _caso_imagen_resp(path)
     if path.startswith("/casos/") and path.endswith(".png") and "/tarjeta" in path:   # tarjetas de cada caso
         return _caso_tarjeta_resp(path)
     if path.startswith("/casos/"):
@@ -32464,7 +32894,8 @@ def _route_get(path, qs, gzip_ok=False):
         # búsqueda. Bytespider y Amazonbot ya reciben un 403 (_RE_UA_BLOQUEADO); aquí quedan dichos también.
         ia = "".join(f"User-agent: {b}\n" for b in _ROBOTS_IA_ENTRENAMIENTO + _ROBOTS_SIN_VISITAS)
         body = (f"{ia}Disallow: /\n\nUser-agent: *\nDisallow: /admin/\n{bloqueos}Allow: /\n\n"
-                f"Sitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/sitemap-empresas.xml\n")
+                f"Sitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/sitemap-empresas.xml\n"
+                f"Sitemap: {SITE_URL}/sitemap-noticias.xml\n")
         return _resp(body, content_type="text/plain; charset=utf-8", gzip_ok=gzip_ok)
 
     if path == "/sitemap.xml":
@@ -32485,9 +32916,12 @@ def _route_get(path, qs, gzip_ok=False):
                 f"  <url><loc>{esc(SITE_URL)}{_LIC_GUIA.GUIA_RUTA}</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/sueldos-concejales</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/metodologia</loc><changefreq>monthly</changefreq></url>",
+                f"  <url><loc>{esc(SITE_URL)}/politica-editorial</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/aviso-legal</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/casos</loc><changefreq>weekly</changefreq></url>"] + [
-                f"  <url><loc>{esc(SITE_URL)}/casos/{esc(c['slug'])}</loc><changefreq>monthly</changefreq></url>"
+                f"  <url><loc>{esc(SITE_URL)}/casos/{esc(c['slug'])}</loc>"
+                + (f"<lastmod>{_CASOS_FECHAS[c['slug']][1]}</lastmod>" if c["slug"] in _CASOS_FECHAS else "")
+                + "<changefreq>monthly</changefreq></url>"
                 for c in _CASOS]
         for prov in MUNICIPIOS_POR_PROVINCIA:
             if prov == "murcia":
