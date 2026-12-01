@@ -3,9 +3,9 @@
   - el pie y «Quién soy» enlazan los perfiles (Facebook, X, Instagram, TikTok y YouTube);
   - el JSON-LD de la organización lleva esos mismos perfiles en sameAs y es JSON válido;
   - en catalán sale traducido;
-  - cada caso publicado de /casos usa su tarjeta apaisada como og:image (y twitter:image), que se sirve en
-    /casos/<slug>/tarjeta-apaisada.png (PNG 1200x630); la vertical sigue en /casos/<slug>/tarjeta.png (1080x1350, para
-    Instagram); el resto de páginas, la genérica; un borrador o un slug que no existe, 404 (19-11-2026).
+  - cada caso publicado de /casos usa su imagen 1200x675 como og:image y twitter:image desde el 30-11-2026; la tarjeta
+    apaisada de antes se sigue sirviendo en /casos/<slug>/tarjeta-apaisada.png (PNG 1200x630); la vertical sigue en
+    /casos/<slug>/tarjeta.png (1080x1350, para Instagram); el resto de páginas, la genérica; un borrador o un slug que no existe, 404 (19-11-2026).
 
     python backend/prueba_siguenos_og.py      (proceso pesado: importa la web; de uno en uno)
 """
@@ -78,10 +78,11 @@ def main():
     t = b.decode("utf-8")
     og = re.search(r'property="og:image" content="([^"]+)"', t)
     tw = re.search(r'name="twitter:image" content="([^"]+)"', t)
-    esperado = f"{app.SITE_URL}/casos/{slug}/tarjeta-apaisada.png"
+    # 30-11-2026: la pieza usa ahora su imagen 1200x675 (prueba_imagen_casos.py); las tarjetas siguen servidas
+    esperado = f"{app.SITE_URL}/casos/{slug}/imagen.png"
     comprobar(cod == 200 and og and og.group(1) == esperado, f"og:image del caso: {og and og.group(1)}")
     comprobar(tw and tw.group(1) == esperado, "twitter:image del caso")
-    comprobar('property="og:image:width" content="1200"' in t and 'property="og:image:height" content="630"' in t,
+    comprobar('property="og:image:width" content="1200"' in t and 'property="og:image:height" content="675"' in t,
               "medidas de la tarjeta en og:image")
 
     def forma_de(png):
