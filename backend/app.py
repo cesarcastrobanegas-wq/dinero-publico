@@ -28717,7 +28717,10 @@ def _caso_imagen_resp(path):
     png = _CASO_IMAGENES.get(slug)
     if png is None:
         try:
-            import imagen_casos
+            try:                                     # bajo gunicorn la app es "backend.app" (paquete): sin esto,
+                from . import imagen_casos           # ModuleNotFoundError en Render y siempre la genérica (01-12)
+            except ImportError:
+                import imagen_casos                  # python backend/app.py y pruebas con "import app"
             i = _CASOS_IMAGEN[slug]
             ficha = _caso_foto(slug)
             png = imagen_casos.dibujar(i["lugar"], i["cifra"], i["nota"], i["linea"],
