@@ -33,6 +33,10 @@ try:
 except ImportError:
     import fondos_ue_espana as FUE
 try:
+    from . import filtro_spam as FSPAM
+except ImportError:
+    import filtro_spam as FSPAM
+try:
     from . import alertas as ALR
 except ImportError:
     import alertas as ALR
@@ -14062,13 +14066,15 @@ def _db_fondos_ue_por_municipio(municipio, provincia=None):
     return [dict(zip(cols, r)) for r in rows]
 
 
-def _db_comentarios_insertar(tipo, clave_raw, texto, nombre=""):
+def _db_comentarios_insertar(tipo, clave_raw, texto, nombre="", estado="pendiente"):
     """Guarda un comentario de usuario en la ficha de municipio o de empresa. Entra como 'pendiente': no se enseña
-    hasta que César lo aprueba (moderación previa, 2026-10-13). Devuelve su id."""
+    hasta que César lo aprueba (moderación previa, 2026-10-13). Si el filtro lo da por spam (29-11-2026), entra como
+    'spam': tampoco se enseña, no se avisa por correo y queda en el panel para revisarlo. Devuelve su id."""
+    estado = estado if estado in ("pendiente", "spam") else "pendiente"
     with _db_lock:
         cur = _db.execute(
-            "INSERT INTO comentarios (tipo, clave, etiqueta, nombre, texto, ts, estado) VALUES (?,?,?,?,?,?,'pendiente')",
-            (tipo, normalizar(clave_raw), clave_raw.strip(), nombre.strip(), texto.strip(), time.time()),
+            "INSERT INTO comentarios (tipo, clave, etiqueta, nombre, texto, ts, estado) VALUES (?,?,?,?,?,?,?)",
+            (tipo, normalizar(clave_raw), clave_raw.strip(), nombre.strip(), texto.strip(), time.time(), estado),
         )
         _db.commit()
         return cur.lastrowid
@@ -14097,14 +14103,18 @@ def _db_comentarios_moderacion(estado, limite=200):
 
 
 def _comentario_moderar(id_comentario, accion):
-    """aprobar -> publicado; borrar -> se elimina la fila. Devuelve el comentario tal como estaba, o None si no
-    existe. Deja constancia en el registro del panel (sin el texto ni el nombre)."""
+    """aprobar -> publicado; borrar -> se elimina la fila; no_spam -> vuelve a pendiente; spam -> lo aparta como spam.
+    Devuelve el comentario tal como estaba, o None si no existe. Deja constancia en el registro del panel (sin el texto
+    ni el nombre)."""
     c = _db_comentario(id_comentario)
-    if not c or accion not in ("aprobar", "borrar"):
+    if not c or accion not in ("aprobar", "borrar", "no_spam", "spam"):
         return None
     with _db_lock:
         if accion == "aprobar":
             _db.execute("UPDATE comentarios SET estado='publicado' WHERE id=?", (c["id"],))
+        elif accion in ("no_spam", "spam"):
+            _db.execute("UPDATE comentarios SET estado=? WHERE id=?",
+                        ("pendiente" if accion == "no_spam" else "spam", c["id"]))
         else:
             _db.execute("DELETE FROM comentarios WHERE id=?", (c["id"],))
         _db.commit()
@@ -17021,9 +17031,11 @@ def _revision_cola_html(qs, cookie):
         f'<a href="/admin/revision?{urlencode(dict(base_q, pag=pag + 1))}">Siguiente →</a>' if pag < paginas else "") + "</div>"
     with _db_lock:
         comentarios_pendientes = _db.execute("SELECT count(*) FROM comentarios WHERE estado='pendiente'").fetchone()[0]
+        comentarios_spam = _db.execute("SELECT count(*) FROM comentarios WHERE estado='spam'").fetchone()[0]
     cuerpo = (f'<h1>Revisión interna: indicadores para revisar</h1>'
               f'<p class="sub"><a href="/admin/revision/comentarios"><b>Comentarios pendientes de aprobar: '
-              f'{comentarios_pendientes}</b></a> · <a href="/admin/revision/alertas">Alertas por correo</a> · '
+              f'{comentarios_pendientes}</b></a> (en spam: {comentarios_spam}) · '
+              f'<a href="/admin/revision/alertas">Alertas por correo</a> · '
               + (f'<a href="/admin/revision/socios">Perfiles del filtro</a> · ' if FILTRO_FORMULARIO else '') +
               f'<a href="/admin/revision/visitas">Visitas</a> · <a href="/admin/revision/redes">Redes sociales</a></p>'
               f'<p class="sub">Uso interno. Un indicador NO es una irregularidad: solo señala dónde mirar. Nada de esta '
@@ -17074,9 +17086,14 @@ def _comentario_tarjeta_html(c, campos_ocultos, borrar_publicado=False):
     donde = ("Municipio: " if c["tipo"] == "municipio" else "Búsqueda: ") + c["etiqueta"]
     botones = ("" if c["estado"] == "publicado" else
                '<button type="submit" name="accion" value="aprobar">Aprobar y publicar</button> ')
+    if c["estado"] == "spam":
+        botones += '<button type="submit" name="accion" value="no_spam" class="sec">No es spam</button> '
     botones += f'<button type="submit" name="accion" value="borrar" class="sec">Borrar</button>'
-    return (f'<div class="c" style="padding:10px 12px"><div class="sub">{esc(donde)} · {esc(cuando)} · '
-            f'<b>{esc(c["nombre"] or "(sin nombre)")}</b> · {"publicado" if c["estado"] == "publicado" else "PENDIENTE"}</div>'
+    # Las tarjetas de spam llevan otra clase: comentarios-admin.yml cuenta las de «c» como pendientes o publicadas.
+    clase = "c spam" if c["estado"] == "spam" else "c"
+    estado = {"publicado": "publicado", "spam": "SPAM"}.get(c["estado"], "PENDIENTE")
+    return (f'<div class="{clase}" style="padding:10px 12px"><div class="sub">{esc(donde)} · {esc(cuando)} · '
+            f'<b>{esc(c["nombre"] or "(sin nombre)")}</b> · {estado}</div>'
             f'<div style="white-space:pre-wrap;margin:8px 0">{esc(c["texto"])}</div>'
             f'<form method="post" action="/admin/revision/comentario" class="acc">{campos_ocultos}'
             f'<input type="hidden" name="id" value="{c["id"]}">{botones}</form></div>')
@@ -17086,15 +17103,36 @@ def _comentarios_moderacion_html(cookie, hecho=""):
     csrf = f'<input type="hidden" name="csrf" value="{_revision_csrf(cookie)}">'
     pendientes = _db_comentarios_moderacion("pendiente")
     publicados = _db_comentarios_moderacion("publicado", 50)
+    spam = _db_comentarios_moderacion("spam", 100)
     aviso = {"aprobar": "Comentario aprobado: ya está publicado.", "borrar": "Comentario borrado.",
+             "no_spam": "Vuelve a pendientes: ya no se trata como spam.",
              "nada": "Ese comentario ya no existe."}.get(hecho, "")
+    if hecho.startswith("filtrados-") and hecho[10:].isdigit():
+        aviso = f"Filtro pasado a los pendientes: {hecho[10:]} apartados como spam."
     return _revision_pagina("Comentarios", f"""<h1>Comentarios</h1>
 <p class="sub">Ningún comentario se publica hasta que lo apruebes. <a href="/admin/revision">← Cola de revisión</a></p>
 {f'<div class="aviso">{esc(aviso)}</div>' if aviso else ''}
 <h2 style="font-size:16px">Pendientes de aprobar ({len(pendientes)})</h2>
 {"".join(_comentario_tarjeta_html(c, csrf) for c in pendientes) or '<p class="sub">No hay ninguno.</p>'}
 <h2 style="font-size:16px;margin-top:22px">Publicados (los {len(publicados)} más recientes)</h2>
-{"".join(_comentario_tarjeta_html(c, csrf) for c in publicados) or '<p class="sub">No hay ninguno.</p>'}""")
+{"".join(_comentario_tarjeta_html(c, csrf) for c in publicados) or '<p class="sub">No hay ninguno.</p>'}
+<h2 style="font-size:16px;margin-top:22px">Spam ({len(spam)})</h2>
+<p class="sub">Los aparta el filtro (enlaces de publicidad o de SEO): no se publican, no se avisa por correo y no se
+borran. Si alguno no es spam, «No es spam» lo devuelve a pendientes.</p>
+<form method="post" action="/admin/revision/comentarios/filtrar" class="acc">{csrf}<button type="submit" class="sec">
+Pasar el filtro a los pendientes</button></form>
+{"".join(_comentario_tarjeta_html(c, csrf) for c in spam) or '<p class="sub">No hay ninguno.</p>'}""")
+
+
+def _comentarios_filtrar_pendientes():
+    """Pasa el filtro de spam a los comentarios pendientes (los que entraron antes de que existiera). Devuelve cuántos
+    ha apartado."""
+    n = 0
+    for c in _db_comentarios_moderacion("pendiente", 1000):
+        spam, motivo = FSPAM.es_spam(c["texto"], c["nombre"])
+        if spam and _comentario_moderar(c["id"], "spam"):
+            n += 1
+    return n
 
 
 def _comentario_enlace_html(c, firma, hecho=""):
@@ -17148,7 +17186,7 @@ def _revision_wsgi(method, path, qs, environ):
             firma = _comentario_firma(id_c) if id_c else ""
             por_enlace = bool(firma) and hmac.compare_digest(p("k").encode(), firma.encode())
             por_sesion = bool(cookie) and p("csrf") == _revision_csrf(cookie)
-            if not (por_enlace or por_sesion) or p("accion") not in ("aprobar", "borrar"):
+            if not (por_enlace or por_sesion) or p("accion") not in ("aprobar", "borrar", "no_spam"):
                 return 403, {"Content-Type": "text/plain; charset=utf-8", "Content-Length": "13"}, b"No autorizado"
             hecho = p("accion") if _comentario_moderar(id_c, p("accion")) else "nada"
             if por_sesion:
@@ -17168,6 +17206,9 @@ def _revision_wsgi(method, path, qs, environ):
             if FILTRO_FORMULARIO and p("p").isdigit() and p("accion") == "baja":
                 hecho = "baja" if _socios_almacen().baja(int(p("p")), motivo="panel") else ""
             return 303, {"Location": f"/admin/revision/socios?hecho={hecho}", "Content-Length": "0"}, b""
+        if path == "/admin/revision/comentarios/filtrar":
+            return 303, {"Location": f"/admin/revision/comentarios?hecho=filtrados-{_comentarios_filtrar_pendientes()}",
+                         "Content-Length": "0"}, b""
         if path == "/admin/revision/salir":
             return 303, {"Location": "/admin/revision", "Content-Length": "0",
                          "Set-Cookie": "dp_rev=; Path=/admin/revision; Max-Age=0; HttpOnly; SameSite=Strict"}, b""
@@ -33174,8 +33215,16 @@ def _route_post(path, params):
                 redirect_url = "/"
             if tipo in ("municipio", "busqueda") and clave_raw and texto:
                 # Moderación previa (2026-10-13): se guarda pendiente y no cambia ninguna página hasta aprobarlo.
-                id_comentario = _db_comentarios_insertar(tipo, clave_raw, texto, nombre)
-                _avisar_comentario_por_correo(tipo, clave_raw, texto, nombre, redirect_url.split("#")[0], id_comentario)
+                # Filtro de spam (29-11-2026): el spam se guarda aparte, sin aviso por correo. A quien lo envía se le
+                # contesta igual que a cualquiera.
+                es_spam, motivo = FSPAM.es_spam(texto, nombre)
+                id_comentario = _db_comentarios_insertar(tipo, clave_raw, texto, nombre,
+                                                         estado="spam" if es_spam else "pendiente")
+                if es_spam:
+                    _revision_registrar(f"comentario-{id_comentario}", "comentario-spam", motivo[:120])
+                else:
+                    _avisar_comentario_por_correo(tipo, clave_raw, texto, nombre, redirect_url.split("#")[0],
+                                                  id_comentario)
                 return _redirect_resp(redirect_url.split("#")[0] + "#comentario-recibido")
             return _redirect_resp(redirect_url + "#comentarios" if "#" not in redirect_url else redirect_url)
 
