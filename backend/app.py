@@ -19158,6 +19158,12 @@ a.btn-ver:hover{background:var(--tint);}
 .region-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:18px 20px;display:flex;flex-direction:column;gap:8px;text-decoration:none;transition:border-color .15s;}
 .region-card:hover{border-color:var(--accent);}
 .region-card h3{font-size:15px;color:var(--accent);}
+/* 01-12-2026: la imagen de cada pieza de /casos dentro de la web: arriba de la pieza y como miniatura en la lista */
+.caso-imagen-pieza{display:block;width:100%;height:auto;aspect-ratio:1200/675;border-radius:8px;margin:10px 0 18px;background:var(--border);}
+.casos-lista{grid-template-columns:1fr;}
+.casos-lista .caso-tarjeta{flex-direction:row;align-items:flex-start;gap:16px;}
+.caso-miniatura{flex:0 0 200px;width:200px;height:auto;aspect-ratio:1200/675;border-radius:6px;object-fit:cover;background:var(--border);}
+.caso-tarjeta-texto{display:flex;flex-direction:column;gap:8px;min-width:0;}
 .region-stats{font-size:12px;color:var(--dim);font-family:'IBM Plex Mono',monospace;}
 .region-stats b{color:var(--text);font-weight:600;}
 .region-imp{font-family:'IBM Plex Mono',monospace;font-size:16px;color:var(--green);font-weight:600;}
@@ -19439,6 +19445,8 @@ button.share-btn{font-family:inherit;}
   .muni-grid{grid-template-columns:1fr 1fr;gap:10px;}
   .muni-tile{padding:12px 14px;}
   .region-grid,.top1-grid{grid-template-columns:1fr;gap:10px;}
+  .casos-lista .caso-tarjeta{flex-direction:column;gap:10px;}
+  .caso-miniatura{flex:none;width:100%;}
   .search-bar,.global-search,.adv-search{padding:14px 16px;}
   .search-bar label{white-space:normal;flex:1 1 100%;}
   .search-bar .btn,.search-bar form,.global-search .gs-row,.as-row{width:100%;}
@@ -20495,6 +20503,12 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
             body_html = body_html.replace("</h1>", "</h1>\n  " + _caso_fechas_html(_slug_caso), 1)
             titular = title[len("Caso: "):] if title.startswith("Caso: ") else title
             extra_head = (extra_head or "") + _caso_jsonld(og_path, titular, description, _slug_caso)
+    # 01-12-2026: la imagen de la pieza (la de og:image) también dentro, bajo el título y a todo el ancho, en todos los
+    # idiomas. Va aquí por lo mismo que las fechas: cinco piezas montan su página directamente con _page_shell.
+    if og_path.startswith("/casos/") and "caso-imagen-pieza" not in body_html and "</h1>" in body_html:
+        _img_caso = _caso_imagen_html(og_path[len("/casos/"):].strip("/"))
+        if _img_caso:
+            body_html = body_html.replace("</h1>", "</h1>\n  " + _img_caso, 1)
     # 30-11-2026: crédito de la foto de fondo de la imagen de la pieza, al pie (todos los idiomas).
     if og_path.startswith("/casos/") and "caso-foto-credito" not in body_html:
         _pie_foto = _caso_foto_pie_html(og_path[len("/casos/"):].strip("/"))
@@ -27258,9 +27272,13 @@ _CASOS = [
 
 
 def render_casos_index_html():
-    items_html = "".join(f"""<a class="region-card" href="/casos/{esc(c['slug'])}">
+    # 01-12-2026: cada pieza con su imagen en miniatura a la izquierda (encima del título en el móvil), con
+    # loading="lazy" para no bajar las 19 de golpe.
+    items_html = "".join(f"""<a class="region-card caso-tarjeta" href="/casos/{esc(c['slug'])}">
+      {_caso_imagen_html(c['slug'], miniatura=True)}<div class="caso-tarjeta-texto">
       <h3>{esc(c['titulo'])}</h3>
       <div class="region-stats">{esc(c['resumen'])}</div>
+      </div>
     </a>""" for c in _CASOS)
     body = f"""<div class="static-page">
   <h1>Casos</h1>
@@ -27268,7 +27286,7 @@ def render_casos_index_html():
   en bruto: por qué una empresa no aparece donde se la esperaba, por qué una cifra que
   parece un hueco no lo es. Aquí explicamos, caso a caso, lo que hemos investigado y
   cómo lo hemos verificado.</p>
-  <div class="region-grid">{items_html}</div>
+  <div class="region-grid casos-lista">{items_html}</div>
 </div>"""
     return _page_shell("Casos", body,
                         description="Investigaciones y casos concretos detrás de los datos de "
@@ -28707,6 +28725,18 @@ def _caso_imagen_alt(slug):
     ficha = _caso_foto(slug)
     fondo = f' Foto de fondo: {ficha["descripcion"]}.' if ficha else ""
     return f'Dinero Público. Caso: {i["lugar"]}. {i["cifra"]} {i["nota"]}. {i["linea"]}{fondo}'
+
+
+def _caso_imagen_html(slug, miniatura=False):
+    """<img> de la imagen de la pieza (01-12-2026), o "" si no tiene (borrador, sin entrada en _CASOS_IMAGEN). En la
+    pieza, a todo el ancho; en la lista de /casos, miniatura con loading="lazy" (solo se baja al llegar a ella). El texto
+    alternativo es lo que se lee en la imagen, que está en castellano: lleva lang="es" también en ca/gl/eu."""
+    ruta = _caso_imagen_ruta("/casos/" + (slug or ""))
+    if not ruta:
+        return ""
+    clase, carga = ("caso-miniatura", ' loading="lazy"') if miniatura else ("caso-imagen-pieza", "")
+    return (f'<img class="{clase}" src="{esc(ruta)}" alt="{esc(_caso_imagen_alt(slug))}" lang="es" '
+            f'width="1200" height="675" decoding="async"{carga}>')
 
 
 def _caso_imagen_resp(path):
