@@ -10,6 +10,10 @@ Tipos (cada uno con sus días de aviso antes del límite; 0 = el mismo día del 
   peticion   petición de versión a un ayuntamiento antes de publicar un caso (bloque 2): aviso al vencer sin respuesta.
   rgpd       solicitud de un derecho del RGPD (supresión, acceso...) (bloque 4): plazo de 1 mes (art. 12.3 RGPD),
              aviso 7 días antes y el día que vence. El acuse y la respuesta los manda César.
+  caducidad  fecha en que caduca un token, una clave o el dominio (bloque 5): aviso 30 y 7 días antes y el mismo día
+             (si se pasan los dos primeros, no caduca en silencio). Llega desde el
+             fichero privado del PC (~/dinero_publico_privado/caducidades.txt, subir_caducidades.py): solo nombre y
+             fecha, nunca el valor del secreto.
 
 Nada de aquí envía correos a terceros: los textos de petición se PREPARAN para que César los copie y los mande él.
 Sin dependencias: sqlite3 y la biblioteca estándar.
@@ -27,7 +31,22 @@ TIPOS = {
                  "respondido": "Ha respondido", "abierto": "Esperando respuesta"},
     "rgpd": {"nombre": "Solicitud RGPD", "avisos_dias": (7, 0), "plazo_meses": 1, "respondido": "Contestada",
              "abierto": "Por contestar"},
+    "caducidad": {"nombre": "Caducidad", "avisos_dias": (30, 7, 0), "plazo_meses": 12, "respondido": "Renovada",
+                  "abierto": "Vigente"},
 }
+# Lo que parece el VALOR de un secreto (no su nombre): prefijos de tokens conocidos o 24+ caracteres seguidos de letras,
+# cifras y signos de token. Una línea así no se sube nunca.
+_RE_PREFIJO_SECRETO = re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat|re|sk|pk|rk|xox[abp]|AKIA)_[A-Za-z0-9_\-]{8,}")
+_RE_TRAMO_LARGO = re.compile(r"[A-Za-z0-9+/_\-]{24,}={0,2}")
+
+
+def parece_secreto(texto):
+    """True si `texto` parece llevar el VALOR de un token o una clave: un prefijo conocido (ghp_, re_, sk_...) o un
+    tramo de 24+ caracteres sin espacios que mezcla letras y cifras (un nombre largo con guiones no cuenta)."""
+    if _RE_PREFIJO_SECRETO.search(texto or ""):
+        return True
+    return any(re.search(r"\d", m) and re.search(r"[A-Za-z]", m) and len(re.findall(r"\d", m)) >= 4
+               for m in _RE_TRAMO_LARGO.findall(texto or ""))
 # Derechos del RGPD que se reconocen en un correo (asunto + texto), de más concreto a más general. Sin tildes.
 DERECHOS_RGPD = (
     ("Supresión", r"supresion|suprimir|suprima|derecho al olvido|(?:borr|elimin|retir|quit)(?:ar|en|e)\s+(?:mis|sus|los)?\s*datos|"
@@ -115,6 +134,35 @@ def clave_correo(asunto, fecha, remitente=""):
     return "correo-" + hashlib.sha256(f"{fecha}|{asunto}|{remitente}".encode("utf-8")).hexdigest()[:20]
 
 
+def leer_caducidades(texto):
+    """([(clave, nombre, fecha, nota)], [errores]) del fichero privado de caducidades. Una línea por cosa:
+        AAAA-MM-DD | nombre | nota opcional
+    Las líneas que empiezan por # y las vacías no cuentan. Si una línea parece llevar el valor de un secreto, va a
+    errores (y no se sube nada). Los errores dicen la línea, nunca su contenido."""
+    items, errores, vistas = [], [], set()
+    for n, linea in enumerate((texto or "").lstrip("\ufeff").splitlines(), 1):    # sin el BOM de «UTF-8 con BOM»
+        s = linea.strip()
+        if not s or s.startswith("#"):
+            continue
+        if parece_secreto(s):
+            errores.append(f"línea {n}: parece llevar el valor de un secreto; pon solo su nombre y la fecha")
+            continue
+        partes = [p.strip() for p in s.split("|")]
+        fecha = fecha_valida(partes[0])
+        nombre = partes[1][:150] if len(partes) > 1 else ""
+        if not fecha or not nombre:
+            errores.append(f"línea {n}: tiene que ser «AAAA-MM-DD | nombre | nota»")
+            continue
+        clave = "cad-" + re.sub(r"[^a-z0-9]+", "-", nombre.lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
+                                ).strip("-")[:80]
+        if clave in vistas:
+            errores.append(f"línea {n}: nombre repetido")
+            continue
+        vistas.add(clave)
+        items.append((clave, nombre, fecha, partes[2][:300] if len(partes) > 2 else ""))
+    return items, errores
+
+
 def fecha_valida(texto):
     """La fecha en ISO si `texto` es AAAA-MM-DD válida, si no None."""
     try:
@@ -194,6 +242,39 @@ class Almacen:
         """Claves de todos los plazos de ese tipo, en cualquier estado."""
         with self._lock:
             return {r[0] for r in self._db.execute("SELECT clave FROM plazos WHERE tipo=? AND clave<>''", (tipo,))}
+
+    def sincronizar(self, tipo, items, hoy):
+        """Deja los plazos de `tipo` como dice la lista [(clave, título, límite, nota)]: crea los nuevos, cambia la
+        fecha o la nota de los que ya estaban (si cambia la fecha, se vuelven a avisar) y borra los que ya no están.
+        Solo toca los que vienen del fichero (clave «cad-...»): los apuntados a mano en el panel se quedan.
+        Devuelve {"nuevos", "cambiados", "borrados", "iguales"}."""
+        cuenta = {"nuevos": 0, "cambiados": 0, "borrados": 0, "iguales": 0}
+        ahora = time.time()
+        with self._lock:
+            actuales = {r["clave"]: dict(r) for r in self._db.execute(
+                "SELECT * FROM plazos WHERE tipo=? AND clave LIKE 'cad-%'", (tipo,))}
+            for clave, titulo, limite, nota in items:
+                x = actuales.pop(clave, None)
+                if x is None:
+                    self._db.execute("INSERT INTO plazos (tipo, clave, titulo, inicio, limite, nota, creado, actualizado)"
+                                     " VALUES (?,?,?,?,?,?,?,?)", (tipo, clave, titulo, min(hoy, limite), limite, nota,
+                                                                    ahora, ahora))
+                    cuenta["nuevos"] += 1
+                elif (x["limite"], x["titulo"], x["nota"], x["estado"]) != (limite, titulo, nota, "abierto"):
+                    self._db.execute("UPDATE plazos SET titulo=?, limite=?, nota=?, estado='abierto', inicio=?, "
+                                     "actualizado=? WHERE id=?", (titulo, limite, nota, min(x["inicio"], limite),
+                                                                  ahora, x["id"]))
+                    if x["limite"] != limite:
+                        self._db.execute("DELETE FROM plazos_avisos WHERE plazo_id=?", (x["id"],))
+                    cuenta["cambiados"] += 1
+                else:
+                    cuenta["iguales"] += 1
+            for x in actuales.values():
+                self._db.execute("DELETE FROM plazos WHERE id=?", (x["id"],))
+                self._db.execute("DELETE FROM plazos_avisos WHERE plazo_id=?", (x["id"],))
+                cuenta["borrados"] += 1
+            self._db.commit()
+        return cuenta
 
     def pendientes_de_aviso(self, hoy):
         """[(plazo, días antes del límite)] de los plazos abiertos que ya tocan avisar y no se han avisado."""

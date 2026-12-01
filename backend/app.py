@@ -17181,6 +17181,8 @@ copias y los mandas tú desde contacto@. Cada día, si vence algo, llega un avis
 <input name="clave" maxlength="100" placeholder="Referencia (opcional)"> desde <input type="date" name="inicio" value="{hoy}">
 hasta <input type="date" name="limite"> o <input type="number" name="dias" min="1" max="3650" placeholder="días" style="width:5em">
 <input name="nota" maxlength="1000" placeholder="Nota (opcional)"> <button type="submit">Apuntar</button></form>
+<p class="sub">Caducidades: vienen del fichero privado del PC (dinero_publico_privado\\caducidades.txt, con
+subir_caducidades.py); cambia allí la fecha cuando renueves algo. «Renovada» solo lo calla hasta la próxima subida.</p>
 <p class="sub">Sin «hasta» ni días se usa el plazo del tipo: solicitud RGPD, 1 mes desde que se recibe (art. 12.3 RGPD;
 aviso 7 días antes y el día que vence). En «Qué», el derecho y unas iniciales o el n.º del registro del Escritorio,
 nunca el nombre completo ni el correo.</p>
@@ -33448,6 +33450,22 @@ def _route_post(path, params):
             g = lambda k: (params.get(k, [""])[0] or "")[:20000]
             return _resp(json.dumps(_rgpd_entrada(g("asunto"), g("texto"), g("fecha"), g("remitente"), g("referencia")),
                                     ensure_ascii=False), content_type="application/json; charset=utf-8")
+
+        if path == "/admin/caducidades":
+            # Bloque 5 (29-11-2026): subir_caducidades.py manda aquí el fichero privado del PC (solo nombres y fechas,
+            # nunca el valor de un secreto) y la web deja los plazos de tipo «caducidad» como dice. Si una línea está
+            # mal o parece un secreto, no cambia nada. La respuesta solo trae recuentos y el número de línea.
+            if not _token_admin_peticion(params):
+                return _error_resp("No autorizado.", 403)
+            items, errores = PLZ.leer_caducidades(params.get("texto", [""])[0][:100000])
+            vaciar = params.get("vaciar", [""])[0] == "si"       # quitar todas a propósito (fichero sin líneas)
+            if errores or (not items and not vaciar):
+                return _resp(json.dumps({"cambiado": False, "errores": errores or ["el fichero no trae ninguna línea"]},
+                                        ensure_ascii=False), content_type="application/json; charset=utf-8", code=400)
+            cuenta = _plazos_almacen().sincronizar("caducidad", [(c, f"{n}", f, nota) for c, n, f, nota in items],
+                                                   _plazos_hoy())
+            return _resp(json.dumps(dict(cuenta, cambiado=True, lineas=len(items)), ensure_ascii=False),
+                         content_type="application/json; charset=utf-8")
 
         if path == "/admin/plazos/revisar":
             # Plazos privados (29-11-2026): lo lanza cada día plazos-diario.yml. Respuesta sin títulos.
