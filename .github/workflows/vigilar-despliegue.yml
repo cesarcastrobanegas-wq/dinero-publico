@@ -20,7 +20,9 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "5,35 * * * *"
+    # 01-12-2026 (regla de César): nunca entre 05:00 y 12:30 UTC (refresco nocturno) ni de 17 a 20 UTC (BORME).
+    - cron: "5,35 0-4,13-16,20-23 * * *"
+    - cron: "35 12 * * *"
   workflow_dispatch: {}
 
 permissions:
