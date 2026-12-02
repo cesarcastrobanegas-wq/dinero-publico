@@ -100,9 +100,20 @@ def main():
                                                                                          "https://dinero-publico.com"),
               "robots.txt anuncia el sitemap de noticias")
     code, _h, html = get("/politica-editorial")
-    comprobar(code == 200 and "Derecho de réplica" in html and "Si la explicación del Ayuntamiento aclara lo ocurrido, la pieza no se publica." in " ".join(html.split()) and "Correcciones" in html and 'href="/quien-soy"' in html,
-              "política editorial")
-    cuerpo = html[html.find('<div class="static-page">'):]
+    comprobar(code == 200 and "Correcciones" in html and 'href="/quien-soy"' in html, "política editorial")
+    # 02-12-2026: réplica y derecho de respuesta de las administraciones juntos en una sola sección, antes de correcciones
+    plano = " ".join(html.split())
+    comprobar(plano.count("<h2>Derecho de r") == 1
+              and 0 < plano.find("<h2>Derecho de réplica de las administraciones</h2>") < plano.find("<h2>Correcciones</h2>")
+              and "le damos un plazo para contestar" in plano
+              and "le preguntamos expresamente si desea que la publiquemos" in plano
+              and "si la respuesta ofrece una justificación lógica y suficiente, no publicamos la pieza" in plano
+              and "Solo la publicamos si la administración nos lo pide por escrito" in plano
+              and "«El Ayuntamiento de X explica…»" in plano
+              and "incluimos su respuesta íntegra o fielmente resumida." in plano
+              and "«La versión del Ayuntamiento»" in plano,
+              "política editorial: derecho de respuesta de las administraciones")
+    cuerpo =html[html.find('<div class="static-page">'):]
     cuerpo = cuerpo[:cuerpo.find("</div>") + 6].lower()        # solo el texto de la página, no la plantilla común
     for palabra in ("fraude", "corrupc", "delito"):
         comprobar(palabra not in cuerpo, f"política editorial sin «{palabra}»")
