@@ -9,7 +9,11 @@ Dos modos:
 Contenido: resumen con cifras, licitaciones abiertas que encajan (de los ZIP mensuales de PLACE), contratos ganados
 por la empresa (modo empresa), principales adjudicatarias del sector (solo sociedades; las personas físicas y
 autónomos se suman en una línea sin identificar), organismos que más contratan, cuándo se contrata (trimestres y
-tamaños) y nota de método.
+tamaños), subvenciones abiertas para pymes y autónomos (02-12-2026) y nota de método.
+
+Subvenciones abiertas (02-12-2026): se leen de la página PÚBLICA /convocatorias de dinero-publico.com (pestaña
+Subvenciones, la provincia, «Pymes y autónomos» y la división CPV del sector), que es lo único que sale a la red: una
+petición GET por página, sin ningún dato de nadie en la dirección. Con --sin-subvenciones no se pide nada.
 
 HERRAMIENTA LOCAL: lee una copia de cache.db en modo solo lectura y ZIP de PLACE ya descargados. No arranca la web, no
 escribe en ninguna base, no sale a la red. Producción no tiene reportlab (no está en requirements.txt) y no lo necesita.
@@ -18,6 +22,7 @@ Nunca usa el campo «directivo» de los contratos (nombres de administradores).
 Uso:
   python backend/informe_mercado.py --db COPIA.db --zip place_202610.zip --zip place_202611.zip \
          (--nif B30000000 | --sector "Limpieza" [--provincia murcia]) --salida informe.pdf [--titulo "..."]
+  python backend/informe_mercado.py --db COPIA.db --zip ... --cpv 45 --provincia murcia --salida obras.pdf
   python backend/informe_mercado.py --sectores        (lista los sectores)
 """
 import argparse
@@ -28,6 +33,8 @@ import re
 import sqlite3
 import sys
 import unicodedata
+import urllib.parse
+import urllib.request
 import zipfile
 from datetime import date, datetime
 from xml.sax.saxutils import escape
@@ -360,6 +367,83 @@ def cargar_licitaciones(zips, provincia, ahora, cache=True):
             and (r.get("fin_plazo") or "") >= corte]
 
 
+WEB_SUBVENCIONES = "https://dinero-publico.com/convocatorias"
+_RX_SUBV_FILA = re.compile(r'<tr><td><a class="conv-tit" href="([^"]+)"[^>]*>(.*?)</a><div class="lid">(.*?)</div></td>'
+                           r'<td class="fue-importe">(.*?)</td><td[^>]*>(.*?)</td></tr>', re.S)
+_RX_ETIQUETAS = re.compile(r"<[^>]+>")
+
+
+def _txt_html(t):
+    import html as _html
+    return " ".join(_html.unescape(_RX_ETIQUETAS.sub(" ", t or "")).split())
+
+
+def leer_subvenciones_html(pagina):
+    """[{titulo, url, detalle, importe, fin, plazo}] de una página de /convocatorias?tab=subvenciones."""
+    res = []
+    for url, tit, lid, imp, plazo in _RX_SUBV_FILA.findall(pagina):
+        plazo_txt = _txt_html(plazo)
+        m = re.match(r"(\d{2})/(\d{2})/(\d{4})", plazo_txt)
+        res.append({"titulo": _txt_html(tit), "url": _txt_html(url), "detalle": _txt_html(lid),
+                    "importe": _f(_txt_html(imp).replace("€", "").replace(".", "").replace(",", ".").strip() or 0),
+                    "fin": f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else "",
+                    "plazo": plazo_txt})
+    return res
+
+
+_RX_RESOLUCION = re.compile(r"^(?:extracto de la )?(?:resoluci[oó]n|orden|decreto|acuerdo)\b.{0,220}?\b(?:de |por la que se aprueba la |por la que se convoca[n]? )?"
+                            r"(convocatoria\b.*)$", re.I | re.S)
+
+
+def titulo_subvencion(t):
+    """«Resolución de 6 de mayo de 2026, del Director del …, de convocatoria plurianual de ayudas a …» ->
+    «Convocatoria plurianual de ayudas a …»: lo que dice de qué va, que es lo que cabe en la tabla."""
+    t = " ".join((t or "").split())
+    m = _RX_RESOLUCION.match(t)
+    if m:
+        t = m.group(1)
+        t = t[0].upper() + t[1:]
+    return t
+
+
+def corto(t, maximo):
+    t = " ".join((t or "").split())
+    if len(t) <= maximo:
+        return t
+    return t[:maximo].rsplit(" ", 1)[0].rstrip(" ,.;:·-") + "…"
+
+
+def cargar_subvenciones(provincia, division, base=WEB_SUBVENCIONES, max_paginas=5):
+    """Subvenciones con plazo abierto para pymes y autónomos de la provincia y el sector (división CPV), tal como las
+    enseña la web pública. [] si la web no contesta (el informe sale igual, sin ese apartado)."""
+    res, vistos = [], set()
+    for pag in range(1, max_paginas + 1):
+        q = {"tab": "subvenciones", "provincia": provincia, "benef": "pymes"}
+        if division:
+            q["sector"] = division
+        if pag > 1:
+            q["pag"] = str(pag)
+        url = base + "?" + urllib.parse.urlencode(q)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "DineroPublico-informe-local/1.0"})
+            with urllib.request.urlopen(req, timeout=90) as r:
+                pagina = r.read().decode("utf-8", "replace")
+        except OSError as ex:
+            print(f"  subvenciones: la web no contesta ({type(ex).__name__}); el informe sale sin ellas", flush=True)
+            break
+        nuevas = [x for x in leer_subvenciones_html(pagina) if x["url"] not in vistos]
+        if not nuevas:
+            break
+        for x in nuevas:
+            vistos.add(x["url"])
+        res += nuevas
+        if f"pag={pag + 1}" not in pagina:
+            break
+    hoy = date.today().isoformat()          # la web puede tener aún las que cerraron ayer (se monta cada pocos minutos)
+    res = [x for x in res if not x["fin"] or x["fin"] >= hoy]
+    return sorted(res, key=lambda x: (x["fin"] or "9999", -x["importe"]))
+
+
 def _f(x):
     try:
         return float(x or 0)
@@ -677,6 +761,11 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         if tot:
             claves.append(f"El {pct(A['n_menores'], tot)} de los contratos son menores (adjudicación directa, sin "
                           f"licitación abierta): conviene darse a conocer en los organismos que más compran.")
+        subv = A.get("subvenciones")
+        if subv:
+            claves.append(f"Hay {plural(len(subv), 'subvención abierta', 'subvenciones abiertas')} a las que pueden "
+                          f"optar pymes y autónomos de la {E(lugar)} en este sector o en cualquiera "
+                          f"({eur(sum(x['importe'] for x in subv))} de presupuesto): ver el apartado final.")
         for c in claves:
             h.append(Paragraph(c, st["li"], bulletText="•"))
 
@@ -785,6 +874,29 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         bloque += [Spacer(1, 6), tabla(filas, [ancho - 10 * cm, 2.5 * cm, 2.5 * cm, 2.5 * cm, 2.5 * cm])]
         h.append(KeepTogether(bloque))
 
+        # 6. subvenciones abiertas (02-12-2026)
+        subv = A.get("subvenciones")
+        if subv is not None:
+            h.append(CondPageBreak(6 * cm))
+            h.append(P(f"{n_sec + 3}. Subvenciones abiertas para pymes y autónomos", "h1"))
+            if subv:
+                h.append(P(f"Convocatorias de la Base de Datos Nacional de Subvenciones con el plazo abierto hoy, de "
+                           f"organismos de la {E(lugar)} o de ámbito estatal o autonómico que la incluyen, para pymes y "
+                           f"autónomos, del sector o de cualquier sector. Ordenadas por fecha de cierre.", "pc"))
+                filas = [[P("Cierra", "th"), P("Convocatoria", "th"), P("Presupuesto", "thr")]]
+                for x in subv[:n_subv]:
+                    obj = f"<b>{E(bonito(titulo_subvencion(x['titulo']), 130))}</b><br/>{E(corto(x['detalle'], 110))}"
+                    if x["url"]:
+                        obj += f' · <link href="{E(x["url"])}"><u>ver convocatoria</u></link>'
+                    filas.append([P(fecha_corta(x["fin"]) if x["fin"] else E(x["plazo"][:20])), P(obj),
+                                  P(eur(x["importe"]) if x["importe"] else "Sin importe", "tdr")])
+                h.append(tabla(filas, [1.9 * cm, ancho - 4.5 * cm, 2.6 * cm]))
+                if len(subv) > n_subv:
+                    h.append(P(f"Y {len(subv) - n_subv} más en dinero-publico.com/convocatorias.", "pc"))
+            else:
+                h.append(P("Hoy no hay subvenciones abiertas para pymes y autónomos de este sector en la provincia.",
+                           "p"))
+
         # método y servicio
         h.append(CondPageBreak(8 * cm))
         h.append(P("Qué incluye el servicio", "h1"))
@@ -808,7 +920,10 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             "la Plataforma con el plazo abierto en la fecha del informe (no incluye las que un organismo publique "
             "solo en su propio perfil). Solo se identifican personas jurídicas; los contratos de autónomos y "
             "personas físicas se cuentan sin nombre. Compruebe siempre los pliegos en el anuncio oficial antes de "
-            "presentarse.", "pc"))
+            "presentarse." + (" Subvenciones: las convocatorias de la Base de Datos Nacional de Subvenciones (BDNS) "
+                              "con plazo abierto en la fecha del informe, tal como las recoge Dinero Público; lea "
+                              "siempre las bases en la convocatoria oficial." if A.get("subvenciones") is not None
+                              else ""), "pc"))
         h.append(P(f"Elaborado por Dinero Público el {fecha_larga(ahora)}.", "pc"))
         if datos_contacto:
             h.append(Spacer(1, 10))
@@ -846,6 +961,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
 
     # se recorta de menos importante a más hasta caber en max_paginas
     n_lic, n_comp, n_org, n_propios = 15, 12, 10, 10
+    n_subv = 10
     while True:
         buf = io.BytesIO()
         doc = Doc(buf, pagesize=A4, leftMargin=1.8 * cm, rightMargin=1.8 * cm, topMargin=1.6 * cm,
@@ -854,6 +970,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         if Doc.paginas <= max_paginas or n_lic <= 6:
             break
         n_lic, n_comp, n_org, n_propios = n_lic - 3, max(8, n_comp - 1), max(6, n_org - 1), max(6, n_propios - 1)
+        n_subv = max(5, n_subv - 2)
     with open(ruta, "wb") as f:
         f.write(buf.getvalue())
     return Doc.paginas, min(n_lic, len(A["abiertas"]))
@@ -865,6 +982,9 @@ def main(argv=None):
     ap.add_argument("--zip", action="append", default=[])
     ap.add_argument("--nif")
     ap.add_argument("--sector")
+    ap.add_argument("--cpv", help="código CPV (o su principio, p. ej. 45 o 9091): el sector es el que le corresponde")
+    ap.add_argument("--sin-subvenciones", action="store_true", help="no pedir las subvenciones a la web pública")
+    ap.add_argument("--web-subvenciones", default=WEB_SUBVENCIONES)
     ap.add_argument("--provincia", default="murcia")
     ap.add_argument("--desde")
     ap.add_argument("--hasta", help="último día de contratos (por defecto, el día de la copia o hoy)")
@@ -878,19 +998,27 @@ def main(argv=None):
     if a.sectores:
         print("\n".join(NOMBRES_SECTOR))
         return
+    if a.cpv and not a.sector:
+        a.sector = sector_por_cpv(re.sub(r"\D", "", a.cpv))
+        if not a.sector:
+            ap.error(f"el CPV {a.cpv} no corresponde a ningún sector (ver --sectores)")
     if not (a.db and a.salida and (a.nif or a.sector)):
-        ap.error("hacen falta --db, --salida y --nif o --sector")
+        ap.error("hacen falta --db, --salida y --nif, --sector o --cpv")
     ahora = datetime.now()
     hasta = a.hasta or date.fromtimestamp(os.path.getmtime(a.db)).isoformat()
     desde = a.desde or f"{int(hasta[:4]) - 2}{hasta[4:]}"
     contratos = cargar_contratos(a.db, a.provincia, desde, hasta)
     lic = cargar_licitaciones(a.zip, a.provincia, ahora) if a.zip else []
     A = analizar(contratos, lic, sector=a.sector, nif=a.nif)   # con --nif, --sector fija el sector
+    if not a.sin_subvenciones:
+        division = next((s[1] for s in SECTORES if s[0] == A["sectores"][0]), "") if A["sectores"] else ""
+        A["subvenciones"] = cargar_subvenciones(a.provincia, division, a.web_subvenciones)
     paginas, mostradas = informe_pdf(a.salida, A, a.provincia, desde, hasta, ahora, titulo=a.titulo,
                                      contacto={"tel": a.contacto_tel, "email": a.contacto_email,
                                                "web": a.contacto_web})
     print(f"{a.salida}: {paginas} páginas; {len(A['abiertas'])} licitaciones abiertas ({mostradas} en el PDF); "
-          f"{len(A['contratos'])} contratos; {len(A['ranking'])} sociedades; sectores {A['sectores']}")
+          f"{len(A['contratos'])} contratos; {len(A['ranking'])} sociedades; sectores {A['sectores']}; "
+          f"subvenciones {len(A.get('subvenciones') or [])}")
 
 
 if __name__ == "__main__":
