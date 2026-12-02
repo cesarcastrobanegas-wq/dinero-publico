@@ -57,6 +57,10 @@ try:
 except ImportError:
     import filtro_embudo as FEMB
 try:
+    from . import lista_espera as LESP
+except ImportError:
+    import lista_espera as LESP
+try:
     from . import licitaciones_guia as _LIC_GUIA
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
@@ -18689,6 +18693,8 @@ def _arrancar_hilos_de_fondo():
     threading.Thread(target=_buscar_indice_bg, name="buscar-indice", daemon=True).start()   # espera al precálculo
     if REDES_MOD.activas():                  # bot de redes: casos nuevos tras un despliegue (ver _redes_al_arrancar)
         threading.Thread(target=_redes_al_arrancar, name="redes-arranque", daemon=True).start()
+    if LISTA_ESPERA_ACTIVA:                  # lista de espera: borra las de más de 12 meses (ver _lista_espera_limpieza_bg)
+        threading.Thread(target=_lista_espera_limpieza_bg, name="lista-espera-limpieza", daemon=True).start()
     if FILTRO_FORMULARIO:                    # borrado automático de perfiles del filtro (ver _socios_limpieza_bg)
         threading.Thread(target=_socios_limpieza_bg, name="socios-limpieza", daemon=True).start()
     # Noticias UE (2026-10-01): desde que solo se muestran las de España, si no hay al menos 3 guardadas se piden ya
@@ -25898,7 +25904,8 @@ _PORTADA_EMPRESAS_MARGEN_H = 120         # «Cierran pronto»: solo las que cier
                                          # para preparar la oferta; decisión del titular, 08-11; antes 48)
 _portada_empresas_cache = {"ts": 0.0, "datos": None}
 _PORTADA_EMPRESAS_EVENTOS = (("portada_licitaciones", "Botón «Ver las licitaciones abiertas»"),
-                             ("portada_aviso", "Botón «Avisarme de las de mi sector»"))
+                             ("portada_aviso", "Botón «Avisarme de las de mi sector»"),
+                             ("portada_piloto", "Botón «Pide gratis un informe de muestra»"))
 
 
 def _portada_empresas_datos():
@@ -25968,6 +25975,10 @@ def _portada_empresas_html():
     if FILTRO_FORMULARIO:
         botones += (f'<a class="emp-btn emp-btn-secundario" href="{esc(FFORM.RUTA)}" data-dp-evento="portada_aviso">'
                     f'🔔 {_t("Avisarme de las de mi sector")}</a>')
+    # 02-12-2026: lista de espera de empresas (informe de muestra / empresa piloto), solo con LISTA_ESPERA_ACTIVA=1.
+    if LISTA_ESPERA_ACTIVA:
+        botones += (f'<a class="emp-btn emp-btn-secundario" href="{esc(LESP.RUTA)}" data-dp-evento="portada_piloto">'
+                    f'📄 {_t("Pide gratis un informe de muestra de tu sector")}</a>')
     filas = ""
     for organo, titulo_lic, url, presupuesto, fin in ultimas:
         enlace = _conv_enlace_oficial(url)
@@ -30862,6 +30873,151 @@ def _filtro_html(html_):
     return _resp(html_, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"})
 
 
+# ── lista de espera de empresas (lista_espera.db, 02-12-2026) ─────────────────────────────────────────────────────
+# «Pide gratis un informe de muestra de tu sector / apúntate como empresa piloto» (encargo de César). Formulario en
+# /empresas/piloto (nombre de la empresa, sector, provincia, correo y casilla de consentimiento), enlazado desde el
+# bloque «¿Tienes una empresa?» de la portada. Sin precios ni pagos. Se guarda en un fichero propio en DATA_DIR
+# (lista_espera.db; en Render, /var/data; nunca en el repositorio ni en cache.db) y se avisa a César por correo, como
+# con los comentarios (Resend, mismo destino y remitente, con «responder a» la empresa). Reglas en lista_espera.py.
+# APAGADO salvo LISTA_ESPERA_ACTIVA=1: sin ella, /empresas/piloto da 404, no hay botón y no se abre ni crea el fichero.
+LISTA_ESPERA_ACTIVA = os.environ.get("LISTA_ESPERA_ACTIVA", "") == "1"
+_LISTA_ESPERA_ALMACEN = None
+_lista_espera_lock = threading.Lock()
+_LISTA_ESPERA_LIMPIEZA_CADA_S = 6 * 3600
+_lista_espera_avisos = collections.deque()
+_LISTA_ESPERA_AVISOS_MAX_HORA = 30
+
+
+def _lista_espera_almacen():
+    global _LISTA_ESPERA_ALMACEN
+    with _lista_espera_lock:
+        if _LISTA_ESPERA_ALMACEN is None:
+            _LISTA_ESPERA_ALMACEN = LESP.Almacen(os.path.join(DATA_DIR, "lista_espera.db"))
+        return _LISTA_ESPERA_ALMACEN
+
+
+def _lista_espera_limpieza_bg():
+    while True:
+        try:
+            n = _lista_espera_almacen().limpiar()
+            if n:
+                print(f"[lista-espera] limpieza: {n} solicitudes de más de 12 meses borradas", flush=True)
+        except Exception as e:
+            print(f"[lista-espera] limpieza: ERROR ({type(e).__name__}: {e})", flush=True)
+        time.sleep(_LISTA_ESPERA_LIMPIEZA_CADA_S)
+
+
+def _lista_espera_avisar(sol, como):
+    """Aviso a César de una solicitud nueva o repetida, en un hilo aparte (la página no espera a Resend)."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    destino, _ = _avisos_destino()
+    if not api_key or not destino:
+        _aviso_registrar("lista-espera", None, "falta RESEND_API_KEY o la dirección de destino en el entorno")
+        return
+    ahora = time.time()
+    with _aviso_comentarios_lock:
+        while _lista_espera_avisos and ahora - _lista_espera_avisos[0] > 3600:
+            _lista_espera_avisos.popleft()
+        if len(_lista_espera_avisos) >= _LISTA_ESPERA_AVISOS_MAX_HORA:
+            _aviso_registrar("lista-espera", None, f"tope de {_LISTA_ESPERA_AVISOS_MAX_HORA} avisos por hora alcanzado")
+            return
+        _lista_espera_avisos.append(ahora)
+    try:
+        from zoneinfo import ZoneInfo
+        cuando = datetime.fromtimestamp(ahora, ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %H:%M (hora peninsular)")
+    except Exception:
+        cuando = time.strftime("%d/%m/%Y %H:%M UTC", time.gmtime(ahora))
+    sector = LESP.SECTOR_ETIQUETA.get(sol["sector"], sol["sector"])
+    cabecera = ("Nueva empresa en la lista de espera" if como == "nueva"
+                else "Una empresa que ya estaba en la lista de espera se ha vuelto a apuntar")
+    cuerpo = (f"{cabecera} (informe de muestra / empresa piloto)\n\n"
+              f"Empresa: {sol['empresa']}\nSector: {sector}\nProvincia: {sol['provincia']}\n"
+              f"Correo: {sol['correo']}\nCuándo: {cuando}\n"
+              f"Consentimiento: sí (texto del {LESP.CONSENTIMIENTO_VERSION})\n\n"
+              f"Si respondes a este correo, le escribes a la empresa.\n")
+    payload = {"from": _avisos_remitente(), "to": [destino], "reply_to": sol["correo"],
+               "subject": f"Lista de espera: {sol['empresa']} · {sector} · {sol['provincia']}"[:150], "text": cuerpo}
+    threading.Thread(target=_aviso_comentarios_enviar, args=(payload, api_key, "lista-espera"), daemon=True).start()
+
+
+_LISTA_ESPERA_CSS = """<style>
+.lesp-form{max-width:560px;display:flex;flex-direction:column;gap:14px;margin:18px 0}
+.lesp-form label{display:flex;flex-direction:column;gap:5px;font-weight:600}
+.lesp-form input[type=text],.lesp-form input[type=email],.lesp-form select{font:inherit;padding:9px 10px;border:1px solid var(--border);border-radius:6px;background:var(--card-bg,#fff);color:inherit}
+.lesp-form .lesp-casilla{flex-direction:row;align-items:flex-start;gap:9px;font-weight:400}
+.lesp-form .lesp-casilla input{margin-top:4px}
+.lesp-form button{align-self:flex-start;font:inherit;font-weight:700;padding:10px 18px;border:0;border-radius:6px;background:var(--conv,#1a7f37);color:#fff;cursor:pointer}
+.lesp-error{color:#b42318;font-weight:400;font-size:14px}
+.lesp-info{font-size:13px;opacity:.85;border-left:3px solid var(--border);padding-left:10px}
+.lesp-trampa{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+</style>"""
+
+
+def _lista_espera_form_html(datos=None, errores=()):
+    datos = datos or {}
+    err = lambda k, txt: f'<span class="lesp-error" role="alert">{txt}</span>' if k in errores else ""
+    sel = lambda v, actual: " selected" if v == actual else ""
+    sectores = "".join(f'<option value="{esc(c)}"{sel(c, datos.get("sector"))}>{esc(_t(e))}</option>'
+                       for c, e, _p in LESP.SECTORES)
+    provincias = "".join(f'<option value="{esc(p)}"{sel(p, datos.get("provincia"))}>{esc(_t(p))}</option>'
+                         for p in LESP.PROVINCIAS)
+    marcada = " checked" if datos.get("consentimiento") else ""
+    aviso = (f'<p class="lesp-error" role="alert">{_t("Revisa los campos marcados.")}</p>' if errores else "")
+    body = f"""{_LISTA_ESPERA_CSS}<div class="static-page">
+  <h1>{_t("Pide gratis un informe de muestra de tu sector")}</h1>
+  <p>{_t("Te preparamos gratis un informe de muestra con las licitaciones abiertas de tu sector en tu provincia, quién ha ganado los últimos contratos y por cuánto, y las subvenciones abiertas. Y, si quieres, tu empresa puede apuntarse como empresa piloto para probar antes que nadie los avisos de licitaciones.")}</p>
+  <p>{_t("Es gratis y sin compromiso: no hay precios ni pagos.")}</p>
+  {aviso}
+  <form class="lesp-form" method="post" action="{esc(LESP.RUTA)}">
+    <label>{_t("Nombre de la empresa")} {err("empresa", _t("Escribe el nombre de la empresa."))}
+      <input type="text" name="empresa" maxlength="{LESP.MAX_EMPRESA}" required autocomplete="organization" value="{esc(datos.get("empresa", ""))}"></label>
+    <label>{_t("Sector")} {err("sector", _t("Elige un sector."))}
+      <select name="sector" required><option value="">{_t("Elige un sector")}</option>{sectores}</select></label>
+    <label>{_t("Provincia")} {err("provincia", _t("Elige una provincia."))}
+      <select name="provincia" required><option value="">{_t("Elige una provincia")}</option>{provincias}</select></label>
+    <label>{_t("Correo electrónico de contacto")} {err("correo", _t("Escribe un correo válido."))}
+      <input type="email" name="correo" maxlength="120" required autocomplete="email" value="{esc(datos.get("correo", ""))}"></label>
+    <div class="lesp-trampa" aria-hidden="true"><label>Web <input type="text" name="web" tabindex="-1" autocomplete="off"></label></div>
+    <p class="lesp-info">{_t("Protección de datos. Responsable: el titular de Dinero Público (ver el aviso legal). Finalidad: enviarte el informe de muestra que pides y, si te interesa, contar con tu empresa en el programa piloto. Base: tu consentimiento, que puedes retirar cuando quieras. Conservación: 12 meses desde que te apuntas o, si tu empresa pasa a ser piloto, mientras dure el programa. No se cede a nadie. Puedes pedir el acceso, la rectificación o la supresión de tus datos, y ejercer los demás derechos, en contacto@dinero-publico.com.")} <a href="/aviso-legal">{_t("Aviso legal")}</a></p>
+    <label class="lesp-casilla"><input type="checkbox" name="consentimiento" value="si" required{marcada}>
+      <span>{_t("He leído la información sobre protección de datos y acepto que Dinero Público guarde estos datos para enviarme el informe de muestra y contactarme sobre el programa piloto.")} {err("consentimiento", _t("Sin tu consentimiento no podemos guardar la solicitud."))}</span></label>
+    <button type="submit">{_t("Pedir el informe de muestra")}</button>
+  </form>
+</div>"""
+    return _page_shell(_t("Informe de muestra gratis para empresas"), body,
+                       description=_t("Pide gratis un informe de muestra de tu sector y apúntate como empresa piloto."),
+                       og_path=LESP.RUTA)
+
+
+def _lista_espera_gracias_html():
+    body = f"""<div class="static-page">
+  <h1>{_t("Gracias, te hemos apuntado")}</h1>
+  <p>{_t("Te escribiremos al correo que nos has dado con tu informe de muestra y, si encaja, para contar con tu empresa en el programa piloto.")}</p>
+  <p>{_t("Si quieres borrar tus datos, escríbenos a contacto@dinero-publico.com.")}</p>
+  <p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")} →</a></p>
+</div>"""
+    return _page_shell(_t("Gracias"), body, og_path=LESP.RUTA)
+
+
+def _lista_espera_resp(metodo, params):
+    """GET: el formulario vacío (lo que venga en la dirección se ignora). POST: valida, guarda, avisa y da las gracias.
+    Con el campo trampa relleno o pasado el tope por hora, da las mismas gracias sin guardar ni avisar."""
+    if metodo != "POST":
+        return _filtro_html(_lista_espera_form_html())
+    datos, errores = LESP.validar(params)
+    if datos["trampa"]:
+        return _filtro_html(_lista_espera_gracias_html())
+    if errores:
+        code, h, b = _filtro_html(_lista_espera_form_html(datos, errores))
+        return 400, h, b
+    sid, como = _lista_espera_almacen().apuntar(datos)
+    if como == "tope":
+        print("[lista-espera] tope de altas por hora alcanzado: no se guarda", flush=True)
+    else:
+        _lista_espera_avisar(dict(datos, id=sid), como)
+    return _filtro_html(_lista_espera_gracias_html())
+
+
 # ── perfiles del filtro (socios.db, 2026-10-28) ──────────────────────────────────────────────────────────────────
 # Mismo esquema que las alertas: almacén y reglas en socios.py, fichero propio en DATA_DIR (en Render, /var/data;
 # nunca en el repositorio), doble confirmación, baja que BORRA, enlaces firmados y copia cifrada semanal
@@ -32752,6 +32908,8 @@ def _route_get(path, qs, gzip_ok=False):
         return _filtro_embudo_resp("GET", {})          # lo que venga en la dirección se ignora: nada en los registros
     if FILTRO_FORMULARIO and path == FFORM.RUTA:
         return _filtro_formulario_resp("GET", qs)
+    if LISTA_ESPERA_ACTIVA and path.rstrip("/") == LESP.RUTA:
+        return _lista_espera_resp("GET", {})          # lo que venga en la dirección se ignora
     if FILTRO_FORMULARIO and path.startswith(FFORM.RUTA + "/"):
         respuesta = _socios_get(path, qs)
         if respuesta:
@@ -33327,6 +33485,8 @@ def _route_post(path, params):
             return _filtro_embudo_resp("POST", params)
         if FILTRO_FORMULARIO and path == FFORM.RUTA:
             return _filtro_formulario_resp("POST", params)
+        if LISTA_ESPERA_ACTIVA and path.rstrip("/") == LESP.RUTA:
+            return _lista_espera_resp("POST", params)
         if FILTRO_FORMULARIO and path.startswith(FFORM.RUTA + "/"):
             respuesta = _socios_post(path, params)
             if respuesta:
