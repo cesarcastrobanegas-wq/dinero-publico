@@ -27794,6 +27794,13 @@ def render_politica_editorial_html():
   del Ayuntamiento». Si responde más tarde, se añade en cuanto llega. Si la explicación del Ayuntamiento aclara lo
   ocurrido, la pieza no se publica.</p>
 
+  <h2>Derecho de respuesta de las administraciones</h2>
+  <p>Antes de publicar una pieza sobre un ayuntamiento u otra administración, le pedimos siempre su versión por escrito
+  y le preguntamos expresamente si desea que la publiquemos. Por norma, si la respuesta ofrece una justificación lógica
+  y suficiente, no publicamos la pieza. Solo la publicamos si la administración nos lo pide por escrito; en ese caso lo
+  hacemos con un título neutro del tipo «El Ayuntamiento de X explica…» e incluimos su respuesta íntegra o fielmente
+  resumida.</p>
+
   <h2>Correcciones</h2>
   <p>Cuando nos equivocamos, lo corregimos y lo contamos. Cada pieza indica la fecha de publicación y, si ha cambiado,
   la de su última actualización. Algunos de nuestros errores y los de las fuentes están explicados en Casos.</p>
