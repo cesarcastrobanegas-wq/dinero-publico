@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import tempfile
+from urllib.parse import parse_qs
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
@@ -43,7 +44,8 @@ def main():
         sys.stdout = real
 
     def get(ruta):
-        code, _h, body = app._route_get_i18n(ruta, {}, gzip_ok=False)
+        ruta, _, query = ruta.partition("?")
+        code, _h, body = app._route_get_i18n(ruta, parse_qs(query), gzip_ok=False, query_string=query)
         return code, (body.decode("utf-8") if isinstance(body, bytes) else body)
 
     publicados = [c["slug"] for c in app._CASOS if c["slug"] not in app._CASOS_BORRADOR_POR_SLUG]
@@ -79,9 +81,10 @@ def main():
         comprobar(code == 200, f"{slug}: su imagen responde {code}")
 
     # la lista de /casos y el bloque «Casos de investigación» de la portada (02-12-2026), en los cuatro idiomas
-    for lang, donde in [(l, d) for d in ("/casos", "/") for l in IDIOMAS]:
+    # (02-12-2026, noche) y la portada de cada provincia (/?provincia=X), con dos de muestra
+    for lang, donde in [(l, d) for d in ("/casos", "/", "/?provincia=murcia", "/?provincia=madrid") for l in IDIOMAS]:
         pref = "" if lang == "es" else f"/{lang}"
-        code, pagina = get(f"{pref}{donde}" if donde != "/" else f"{pref}/")
+        code, pagina = get(f"{pref}{donde}")
         etq = f"{donde} [{lang}]"
         comprobar(code == 200, f"{etq} responde {code}")
         comprobar(pagina.count('class="region-grid casos-lista"') == 1, f"{etq}: lista de casos")

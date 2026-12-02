@@ -26336,9 +26336,12 @@ def render_landing_html(datos, provincia="murcia"):
     # nacional pero faltaba aquí por completo; ese hueco era el "bug del
     # 16/09" real, no la home nacional). Mismos casos en todas las
     # provincias (aún no hay casos específicos por provincia).
-    casos_prov_html = "".join(f"""<a class="region-card" href="/casos/{esc(c['slug'])}">
+    # 02-12-2026: con su miniatura, igual que en /casos y en la portada nacional.
+    casos_prov_html = "".join(f"""<a class="region-card caso-tarjeta" href="/casos/{esc(c['slug'])}">
+      {_caso_imagen_html(c['slug'], miniatura=True)}<div class="caso-tarjeta-texto">
       <h3>{esc(c['titulo'])}</h3>
       <div class="region-stats">{esc(c['resumen'])}</div>
+      </div>
     </a>""" for c in _CASOS)
 
     body = f"""<div class="hero">
@@ -26362,7 +26365,7 @@ def render_landing_html(datos, provincia="murcia"):
   {stats}
   <div class="section-title">{_t("Casos de investigación")}</div>
   {_peticion_cta_html(_peticion_cta_texto_portada())}
-  <div class="region-grid">{casos_prov_html}</div>
+  <div class="region-grid casos-lista">{casos_prov_html}</div>
   <div style="margin:-6px 0 24px"><a href="/casos" class="btn-ver">{_t("Ver todos los casos →")}</a></div>
   <div class="section-title">{_t("Municipios")} · {esc(label)}</div>
   <div class="muni-grid">{tiles}</div>
