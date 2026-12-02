@@ -3,7 +3,7 @@
   - cada pieza publicada, en castellano, catalán, gallego y euskera (en castellano y, con I18N_CASOS_PUBLICADOS, con
     las traducciones que hay), lleva arriba, justo bajo el título, su imagen /casos/<slug>/imagen.png|.jpg a todo el
     ancho, con su texto alternativo, sin loading="lazy", y la imagen responde 200;
-  - la lista de /casos, en los cuatro idiomas, lleva una miniatura por pieza, en su orden, con loading="lazy" y texto
+  - la lista de /casos y el bloque «Casos de investigación» de la portada, en los cuatro idiomas, lleva una miniatura por pieza, en su orden, con loading="lazy" y texto
     alternativo, antes del título de la pieza;
   - una página que no es de /casos no lleva ninguna;
   - el control de cifras de las traducciones sigue cuadrando (el texto alternativo no cuenta).
@@ -78,24 +78,25 @@ def main():
         code, _h, _b = app._route_get_i18n(app._caso_imagen_ruta("/casos/" + slug), {}, gzip_ok=False)
         comprobar(code == 200, f"{slug}: su imagen responde {code}")
 
-    # la lista de /casos, en los cuatro idiomas
-    for lang in IDIOMAS:
+    # la lista de /casos y el bloque «Casos de investigación» de la portada (02-12-2026), en los cuatro idiomas
+    for lang, donde in [(l, d) for d in ("/casos", "/") for l in IDIOMAS]:
         pref = "" if lang == "es" else f"/{lang}"
-        code, pagina = get(f"{pref}/casos")
-        comprobar(code == 200, f"/casos [{lang}] responde {code}")
-        comprobar('class="region-grid casos-lista"' in pagina, f"/casos [{lang}]: lista de casos")
+        code, pagina = get(f"{pref}{donde}" if donde != "/" else f"{pref}/")
+        etq = f"{donde} [{lang}]"
+        comprobar(code == 200, f"{etq} responde {code}")
+        comprobar(pagina.count('class="region-grid casos-lista"') == 1, f"{etq}: lista de casos")
         tarjetas = re.findall(r'<a class="region-card caso-tarjeta" href="([^"]+)">\s*(<img [^>]*>)\s*'
                               r'<div class="caso-tarjeta-texto">\s*<h3>', pagina)
         comprobar([h.rsplit("/", 1)[-1] for h, _i in tarjetas] == publicados,
-                  f"/casos [{lang}]: una tarjeta con miniatura por pieza y en orden ({len(tarjetas)})")
+                  f"{etq}: una tarjeta con miniatura por pieza y en orden ({len(tarjetas)})")
         for href, img in tarjetas:
             slug = href.rsplit("/", 1)[-1]
-            comprobar(href == f"{pref}/casos/{slug}", f"/casos [{lang}]: enlace con su prefijo ({href})")
+            comprobar(href == f"{pref}/casos/{slug}", f"{etq}: enlace con su prefijo ({href})")
             comprobar('class="caso-miniatura"' in img and f'src="{app._caso_imagen_ruta("/casos/" + slug)}"' in img,
-                      f"/casos [{lang}] {slug}: miniatura con su imagen")
-            comprobar('loading="lazy"' in img, f"/casos [{lang}] {slug}: miniatura con loading=lazy")
-            comprobar(f'alt="{html.escape(app._caso_imagen_alt(slug))}"' in img, f"/casos [{lang}] {slug}: texto alternativo")
-        comprobar(f'href="{app._pwa_asset("/static/style.css")}"' in pagina, f"/casos [{lang}]: con la hoja de estilo nueva")
+                      f"{etq} {slug}: miniatura con su imagen")
+            comprobar('loading="lazy"' in img, f"{etq} {slug}: miniatura con loading=lazy")
+            comprobar(f'alt="{html.escape(app._caso_imagen_alt(slug))}"' in img, f"{etq} {slug}: texto alternativo")
+        comprobar(f'href="{app._pwa_asset("/static/style.css")}"' in pagina, f"{etq}: con la hoja de estilo nueva")
     # en el móvil (max-width:700px) la tarjeta pasa a columna: la imagen encima del título; en escritorio, a la izquierda
     _c, css = get("/static/style.css")
     p_fila = css.find(".casos-lista .caso-tarjeta{flex-direction:row")
