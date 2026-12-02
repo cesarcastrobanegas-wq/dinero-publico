@@ -200,7 +200,12 @@ def main():
     I.informe_pdf(pdf5, A, "murcia", "2024-10-10", "2026-10-10", ahora)
     ok("Hoy no hay subvenciones abiertas" in " ".join(texto_pdf(pdf5).split()), "subvenciones: sin ninguna, lo dice")
     del A["subvenciones"]
-    ok(I.sector_por_cpv("45") == "Construcción y obra civil" and I.sector_por_cpv("9091") == "Limpieza"
+    ok(I.titulo_subvencion("Resolución de 6 de mayo de 2026, del Director del Instituto de Prueba, por delegación, de "
+                           "convocatoria de ayudas a la exportación") == "Convocatoria de ayudas a la exportación"
+       and I.titulo_subvencion("Ayudas al comercio") == "Ayudas al comercio",
+       "subvenciones: el título va a lo que importa (sin «Resolución de … del Director …»)")
+    ok(I.corto("uno dos tres cuatro", 12) == "uno dos…", "subvenciones: el detalle se corta por palabra entera")
+    ok(I.sector_por_cpv("45") =="Construcción y obra civil" and I.sector_por_cpv("9091") == "Limpieza"
        and I.sector_por_cpv("72") == "Informática y telecomunicaciones", "--cpv: sector por código CPV")
     try:
         I.main(["--db", ruta_db, "--cpv", "99", "--salida", os.path.join(d, "x.pdf"), "--sin-subvenciones"])

@@ -391,6 +391,28 @@ def leer_subvenciones_html(pagina):
     return res
 
 
+_RX_RESOLUCION = re.compile(r"^(?:extracto de la )?(?:resoluci[oó]n|orden|decreto|acuerdo)\b.{0,220}?\b(?:de |por la que se aprueba la |por la que se convoca[n]? )?"
+                            r"(convocatoria\b.*)$", re.I | re.S)
+
+
+def titulo_subvencion(t):
+    """«Resolución de 6 de mayo de 2026, del Director del …, de convocatoria plurianual de ayudas a …» ->
+    «Convocatoria plurianual de ayudas a …»: lo que dice de qué va, que es lo que cabe en la tabla."""
+    t = " ".join((t or "").split())
+    m = _RX_RESOLUCION.match(t)
+    if m:
+        t = m.group(1)
+        t = t[0].upper() + t[1:]
+    return t
+
+
+def corto(t, maximo):
+    t = " ".join((t or "").split())
+    if len(t) <= maximo:
+        return t
+    return t[:maximo].rsplit(" ", 1)[0].rstrip(" ,.;:·-") + "…"
+
+
 def cargar_subvenciones(provincia, division, base=WEB_SUBVENCIONES, max_paginas=5):
     """Subvenciones con plazo abierto para pymes y autónomos de la provincia y el sector (división CPV), tal como las
     enseña la web pública. [] si la web no contesta (el informe sale igual, sin ese apartado)."""
@@ -863,7 +885,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                            f"autónomos, del sector o de cualquier sector. Ordenadas por fecha de cierre.", "pc"))
                 filas = [[P("Cierra", "th"), P("Convocatoria", "th"), P("Presupuesto", "thr")]]
                 for x in subv[:n_subv]:
-                    obj = f"<b>{E(bonito(x['titulo'], 130))}</b><br/>{E(x['detalle'][:110])}"
+                    obj = f"<b>{E(bonito(titulo_subvencion(x['titulo']), 130))}</b><br/>{E(corto(x['detalle'], 110))}"
                     if x["url"]:
                         obj += f' · <link href="{E(x["url"])}"><u>ver convocatoria</u></link>'
                     filas.append([P(fecha_corta(x["fin"]) if x["fin"] else E(x["plazo"][:20])), P(obj),
