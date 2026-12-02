@@ -26141,9 +26141,12 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
     # vea sin teclear la URL a mano. Reutiliza _CASOS (misma lista que
     # render_casos_index_html) y las clases .region-grid/.region-card ya
     # existentes -- mismo patrón que "Cobertura" más arriba, sin CSS nuevo.
-    casos_home_html = "".join(f"""<a class="region-card" href="/casos/{esc(c['slug'])}">
+    # 02-12-2026: cada pieza con su miniatura, igual que en /casos (mismas clases y loading="lazy").
+    casos_home_html = "".join(f"""<a class="region-card caso-tarjeta" href="/casos/{esc(c['slug'])}">
+      {_caso_imagen_html(c['slug'], miniatura=True)}<div class="caso-tarjeta-texto">
       <h3>{esc(c['titulo'])}</h3>
       <div class="region-stats">{esc(c['resumen'])}</div>
+      </div>
     </a>""" for c in _CASOS)
 
     # Columna de noticias UE (presupuesto/fondos/subvenciones) -- ver
@@ -26228,7 +26231,7 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
   </div>
   <div class="section-title">{_t("Casos de investigación")}</div>
   {_peticion_cta_html(_peticion_cta_texto_portada())}
-  <div class="region-grid">{casos_home_html}</div>
+  <div class="region-grid casos-lista">{casos_home_html}</div>
   <div style="margin:-6px 0 24px"><a href="/casos" class="btn-ver">{_t("Ver todos los casos →")}</a></div>
   <div class="home-grid">
     <div class="home-sidebar-stack">
