@@ -17045,6 +17045,8 @@ def _revision_cola_html(qs, cookie):
               f'{comentarios_pendientes}</b></a> (en spam: {comentarios_spam}) · '
               f'<a href="/admin/revision/alertas">Alertas por correo</a> · '
               + (f'<a href="/admin/revision/socios">Perfiles del filtro</a> · ' if FILTRO_FORMULARIO else '') +
+              (f'<a href="/admin/revision/lista-espera">Lista de espera de empresas</a> · '
+               if LISTA_ESPERA_ACTIVA or ALERTAS_PILOTOS else '') +
               f'<a href="/admin/revision/visitas">Visitas</a> · <a href="/admin/revision/redes">Redes sociales</a> · '
               f'<a href="/admin/revision/plazos">Plazos</a></p>'
               f'<p class="sub">Uso interno. Un indicador NO es una irregularidad: solo señala dónde mirar. Nada de esta '
@@ -17397,6 +17399,15 @@ def _revision_wsgi(method, path, qs, environ):
             elif p("s").isdigit() and p("accion") == "baja":
                 hecho = "baja" if _alertas_almacen().baja(int(p("s")), motivo="panel") else ""
             return 303, {"Location": f"/admin/revision/alertas?hecho={hecho}", "Content-Length": "0"}, b""
+        if path == "/admin/revision/lista-espera/accion":
+            hecho = ""
+            if (LISTA_ESPERA_ACTIVA or ALERTAS_PILOTOS) and p("s").isdigit():
+                alm = _lista_espera_almacen()
+                if p("accion") in ("piloto", "espera"):
+                    hecho = p("accion") if alm.poner_estado(int(p("s")), p("accion")) else ""
+                elif p("accion") == "borrar":
+                    hecho = "borrada" if alm.borrar(int(p("s"))) else ""
+            return 303, {"Location": f"/admin/revision/lista-espera?hecho={hecho}", "Content-Length": "0"}, b""
         if path == "/admin/revision/socios/accion":
             hecho = ""
             if FILTRO_FORMULARIO and p("p").isdigit() and p("accion") == "baja":
@@ -17455,6 +17466,8 @@ def _revision_wsgi(method, path, qs, environ):
         return _alertas_panel_html(cookie, qs.get("hecho", [""])[0])
     if path == "/admin/revision/socios":
         return _socios_panel_html(cookie, qs.get("hecho", [""])[0])
+    if path == "/admin/revision/lista-espera":
+        return _lista_espera_panel_html(cookie, qs.get("hecho", [""])[0])
     if path == "/admin/revision/socios/vista" and FILTRO_FORMULARIO:
         return _socios_vista_html(qs.get("p", [""])[0])
     if path == "/admin/revision/visitas":
@@ -30832,7 +30845,14 @@ def _error_resp(msg, code=500):
 # El envío lo dispara el flujo alertas-envio.yml (POST /admin/alertas-enviar), por tandas.
 ALERTAS_ACTIVAS = os.environ.get("ALERTAS_ACTIVAS", "") == "1"
 ALERTAS_SOLO_CORREOS = frozenset(c for c in (ALR.correo_valido(x) for x in os.environ.get("ALERTAS_SOLO_CORREOS", "").split(",")) if c)
-ALERTAS_PUBLICAS = ALERTAS_ACTIVAS and not ALERTAS_SOLO_CORREOS     # enlaces y formularios a la vista de todos
+#   ALERTAS_PILOTOS=1        (02-12-2026) las alertas funcionan SOLO para las empresas piloto: las de la lista de espera
+#                            (lista_espera.db) que César ha pasado a piloto en /admin/revision/lista-espera, más las
+#                            de ALERTAS_SOLO_CORREOS si está puesta. Igual que esa variable: sin enlaces ni formularios
+#                            en la web (a la empresa se le manda la dirección de /alertas), las altas de cualquier otro
+#                            correo no guardan ni envían nada y la pasada solo escribe a los pilotos. Pasar una empresa
+#                            a piloto (o devolverla a la espera) vale en el acto, sin tocar Render.
+ALERTAS_PILOTOS = os.environ.get("ALERTAS_PILOTOS", "") == "1"
+ALERTAS_PUBLICAS = ALERTAS_ACTIVAS and not ALERTAS_SOLO_CORREOS and not ALERTAS_PILOTOS   # enlaces y formularios para todos
 # Formulario del filtro de licitaciones por empresa (BORRADOR, 2026-10-27; ver filtro_formulario.py). Apagado salvo
 # FILTRO_FORMULARIO=1: sin ella, /filtro-licitaciones y sus páginas no existen (404), no se abre ni se crea socios.db
 # y no se guarda nada. No lo enlaza ninguna página. Con ella, los perfiles se guardan en socios.db (ver socios.py).
@@ -30934,7 +30954,8 @@ def _lista_espera_avisar(sol, como):
               f"Empresa: {sol['empresa']}\nSector: {sector}\nProvincia: {sol['provincia']}\n"
               f"Correo: {sol['correo']}\nCuándo: {cuando}\n"
               f"Consentimiento: sí (texto del {LESP.CONSENTIMIENTO_VERSION})\n\n"
-              f"Si respondes a este correo, le escribes a la empresa.\n")
+              f"Si respondes a este correo, le escribes a la empresa.\n"
+              f"Pasarla a piloto o borrarla: {SITE_URL}/admin/revision/lista-espera\n")
     payload = {"from": _avisos_remitente(), "to": [destino], "reply_to": sol["correo"],
                "subject": f"Lista de espera: {sol['empresa']} · {sector} · {sol['provincia']}"[:150], "text": cuerpo}
     threading.Thread(target=_aviso_comentarios_enviar, args=(payload, api_key, "lista-espera"), daemon=True).start()
@@ -31016,6 +31037,62 @@ def _lista_espera_resp(metodo, params):
     else:
         _lista_espera_avisar(dict(datos, id=sid), como)
     return _filtro_html(_lista_espera_gracias_html())
+
+
+def _lista_espera_panel_html(cookie, hecho=""):
+    """Panel /admin/revision/lista-espera (con la sesión del panel, 02-12-2026): quién se ha apuntado a la lista de
+    espera y botones para pasar cada empresa a piloto (con ALERTAS_PILOTOS=1 puede usar las alertas en el acto),
+    devolverla a la espera o borrarla (derecho de supresión)."""
+    titulo = "Lista de espera de empresas"
+    cab = f'<h1>{titulo}</h1><p class="sub"><a href="/admin/revision">← Cola de revisión</a> · horas en UTC</p>'
+    if not (LISTA_ESPERA_ACTIVA or ALERTAS_PILOTOS):
+        return _revision_pagina(titulo, cab + '<div class="aviso"><b>APAGADA.</b> Falta LISTA_ESPERA_ACTIVA=1 en '
+                                'Render: no hay formulario ni se guarda nada, y lista_espera.db no se abre.</div>')
+    f_ts = lambda ts: time.strftime("%d/%m/%Y %H:%M", time.gmtime(ts)) if ts else "—"       # noqa: E731
+    alm = _lista_espera_almacen()
+    r = alm.resumen()
+    csrf = f'<input type="hidden" name="csrf" value="{_revision_csrf(cookie)}">'
+    if not ALERTAS_ACTIVAS:
+        alertas = ("Las alertas están APAGADAS (falta ALERTAS_ACTIVAS=1): pasar una empresa a piloto la marca, pero "
+                   "todavía no puede usar las alertas.")
+    elif ALERTAS_PILOTOS:
+        alertas = (f"Alertas SOLO PARA PILOTOS (ALERTAS_PILOTOS=1): cada piloto puede darse de alta en "
+                   f"{esc(SITE_URL)}/alertas con su correo; las demás direcciones no guardan ni reciben nada.")
+    elif ALERTAS_SOLO_CORREOS:
+        alertas = ("Las alertas están en prueba solo para ALERTAS_SOLO_CORREOS: para que los pilotos las usen, falta "
+                   "ALERTAS_PILOTOS=1.")
+    else:
+        alertas = "Las alertas están abiertas a todos: ser piloto no cambia nada en ellas."
+    estado = ('<div class="aviso">' + ("<b>Formulario encendido</b> (LISTA_ESPERA_ACTIVA=1). " if LISTA_ESPERA_ACTIVA
+                                       else "<b>Formulario apagado</b> (falta LISTA_ESPERA_ACTIVA=1). ")
+              + alertas + "</div>")
+    aviso = {"piloto": "Empresa pasada a piloto.", "espera": "Empresa devuelta a la lista de espera.",
+             "borrada": "Solicitud borrada."}.get(hecho, "")
+    aviso = f'<div class="aviso">{aviso}</div>' if aviso else ""
+    resumen = (f'<p>En espera: <b>{r.get("espera", 0)}</b> · Piloto: <b>{r.get("piloto", 0)}</b> · Las que siguen en '
+               f'espera se borran solas a los 12 meses.</p>')
+
+    def boton(sid, accion, texto, confirmar=""):
+        js = f' onclick="return confirm(\'{confirmar}\')"' if confirmar else ""
+        return (f'<form method="post" action="/admin/revision/lista-espera/accion" style="display:inline">{csrf}'
+                f'<input type="hidden" name="s" value="{sid}"><input type="hidden" name="accion" value="{accion}">'
+                f'<button type="submit"{js}>{texto}</button></form>')
+    filas = ""
+    for x in alm.lista():
+        acciones = (boton(x["id"], "piloto", "Pasar a piloto") if x["estado"] == "espera"
+                    else boton(x["id"], "espera", "Devolver a la espera"))
+        acciones += " " + boton(x["id"], "borrar", "Borrar", "¿Borrar esta solicitud? No se puede deshacer.")
+        filas += (f'<tr><td>{f_ts(x["alta"])}</td><td>{esc(x["empresa"])}</td>'
+                  f'<td>{esc(LESP.SECTOR_ETIQUETA.get(x["sector"], x["sector"]))}</td><td>{esc(x["provincia"])}</td>'
+                  f'<td>{esc(x["correo"])}</td><td><b>{esc(x["estado"])}</b>'
+                  f'{"<br>desde " + f_ts(x["piloto_desde"]) if x["piloto_desde"] else ""}</td>'
+                  f'<td>{esc(x["consentimiento"])}</td><td>{acciones}</td></tr>')
+    if not filas:
+        filas = '<tr><td colspan="8">Nadie se ha apuntado todavía.</td></tr>'
+    return _revision_pagina(titulo, f"""<style>.t{{border-collapse:collapse;width:100%;background:#fff;font-size:13px;margin:8px 0 22px}}
+.t th,.t td{{border:1px solid #dde1e7;padding:6px 8px;text-align:left;vertical-align:top}}.t th{{background:#eef1f6}}</style>
+{cab}{estado}{aviso}{resumen}
+<table class="t"><tr><th>Alta</th><th>Empresa</th><th>Sector</th><th>Provincia</th><th>Correo</th><th>Estado</th><th>Consentimiento</th><th></th></tr>{filas}</table>""")
 
 
 # ── perfiles del filtro (socios.db, 2026-10-28) ──────────────────────────────────────────────────────────────────
@@ -31320,7 +31397,14 @@ def _socios_panel_html(cookie, hecho=""):
 
 
 def _alertas_correo_permitido(correo):
-    return not ALERTAS_SOLO_CORREOS or ALR.correo_valido(correo) in ALERTAS_SOLO_CORREOS
+    if not ALERTAS_SOLO_CORREOS and not ALERTAS_PILOTOS:
+        return True
+    correo = ALR.correo_valido(correo)
+    if not correo:
+        return False
+    if correo in ALERTAS_SOLO_CORREOS:
+        return True
+    return ALERTAS_PILOTOS and _lista_espera_almacen().es_piloto(correo)
 _ALERTAS_ALMACEN = None
 _alertas_almacen_lock = threading.Lock()
 _ALERTAS_ITEMS_POR_CORREO = 15
@@ -31834,6 +31918,13 @@ def _alertas_panel_html(cookie, hecho=""):
     f_ts = lambda ts: time.strftime("%d/%m/%Y %H:%M", time.gmtime(ts)) if ts else "—"
     if not ALERTAS_ACTIVAS:
         estado = '<div class="aviso"><b>APAGADAS.</b> Falta ALERTAS_ACTIVAS=1 en Render: la web no enseña nada de esto y no se envía ningún correo.</div>'
+    elif ALERTAS_PILOTOS:
+        n_pilotos = len(_lista_espera_almacen().correos_piloto())
+        extra = (f' y {esc(", ".join(sorted(ALR.correo_tapado(c) for c in ALERTAS_SOLO_CORREOS)))} (ALERTAS_SOLO_CORREOS)'
+                 if ALERTAS_SOLO_CORREOS else "")
+        estado = (f'<div class="aviso"><b>Encendidas SOLO PARA PILOTOS</b> (ALERTAS_PILOTOS=1): {n_pilotos} correo(s) '
+                  f'de empresas piloto (<a href="/admin/revision/lista-espera">lista de espera</a>){extra}. La web no '
+                  f'enseña enlaces ni formularios; a cada piloto se le manda la dirección {esc(SITE_URL)}/alertas.</div>')
     elif ALERTAS_SOLO_CORREOS:
         estado = (f'<div class="aviso"><b>Encendidas EN PRUEBA</b> (ALERTAS_SOLO_CORREOS): solo para '
                   f'{esc(", ".join(sorted(ALR.correo_tapado(c) for c in ALERTAS_SOLO_CORREOS)))}. La web no enseña '
