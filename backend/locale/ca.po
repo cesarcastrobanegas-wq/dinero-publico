@@ -3688,3 +3688,6 @@ msgstr "Foto de la imatge d’aquesta peça"
 #: app.py (30-11-2026, crédito de la foto de los casos)
 msgid "Recortada, oscurecida y con texto añadido."
 msgstr "Retallada, enfosquida i amb text afegit."
+
+msgid "Sus contratos de la Plataforma de Contratación están en Sector público"
+msgstr "Els seus contractes de la Plataforma de Contractació són a Sector públic"

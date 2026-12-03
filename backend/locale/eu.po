@@ -3685,3 +3685,6 @@ msgstr "Pieza honen irudiko argazkia"
 #: app.py (30-11-2026, crédito de la foto de los casos)
 msgid "Recortada, oscurecida y con texto añadido."
 msgstr "Moztua, ilundua eta testua gehituta."
+
+msgid "Sus contratos de la Plataforma de Contratación están en Sector público"
+msgstr "Kontratazio Plataformako bere kontratuak Sektore publikoan daude"

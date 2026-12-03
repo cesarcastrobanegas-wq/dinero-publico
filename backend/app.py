@@ -3173,6 +3173,16 @@ def _db_set_municipio(municipio, resultado, provincia="murcia"):
         except Exception as e:
             print(f"[entidades_locales] desvío de '{municipio}': ERROR, la ficha se guarda tal cual ({type(e).__name__}: {e})",
                   flush=True)
+    # Decisión 03-12-2026: con el sector público encendido, los formales de PLACE de órganos que no son ayuntamientos
+    # (fichas especiales de Murcia, UNED, FMRM...) salen de aquí y quedan solo en /sector-publico. Ver
+    # _desviar_a_sector_publico.
+    _desviar_sp = globals().get("_desviar_a_sector_publico")
+    if _desviar_sp:
+        try:
+            _desviar_sp(municipio, provincia, resultado)
+        except Exception as e:
+            print(f"[formales-sector-publico] desvío de '{municipio}': ERROR, la ficha se guarda tal cual "
+                  f"({type(e).__name__}: {e})", flush=True)
     enmascarar_nombres_dni(resultado)      # 07-11-2026: ningún DNI/NIE como nombre del adjudicatario (ver nombre_sin_dni)
     with _db_lock:
         _db.execute(
@@ -11269,6 +11279,112 @@ def _desviar_contratos_de_entidades(municipio, provincia, resultado):
     return len(contratos) - len(quedan)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Formales de órganos NO municipales: solo en el sector público (decisión de César, 03-12-2026, bloque a)
+#
+# Con el sector público no municipal encendido (SECTOR_PUBLICO_ACTIVO=1, la misma variable que enciende /sector-publico),
+# los contratos FORMALES de PLACE de órganos que no son ayuntamientos salen de las fichas municipales y quedan solo en
+# la ficha de su órgano en /sector-publico (que los trae con su jerarquía oficial). Así no salen dos veces.
+#   - Fichas especiales (Región de Murcia, Administración General del Estado, Universidad de Murcia, UPCT...): salen
+#     TODOS sus formales de PLACE. Medido en la copia de producción del 16-11: 5.985 (no tienen formales de otra fuente).
+#   - Fichas de municipios de verdad: solo los de órganos claramente no municipales (_RE_ORGANO_NO_MUNICIPAL) que no
+#     llevan ninguna palabra municipal (Zaragoza llama «Consejería ... del Ayuntamiento» a sus áreas). Medido: 24
+#     (UNED de Cartagena y Federación de Municipios de la Región de Murcia).
+#   - Ceuta y Melilla NO se tocan: son a la vez ciudad y comunidad.
+#   - Solo fuente PLACE: lo del BORM, Navarra, etc. no está en el sector público y se queda donde está.
+# Nada se borra: lo que sale va a contratos_formales_archivo (ver _archivar_contratos_formales) con
+# motivo_archivo="sector_publico". Con la variable apagada no se hace nada (sin sector público, no desaparecen).
+# ---------------------------------------------------------------------------------------------------------------------
+FORMALES_SOLO_SECTOR_PUBLICO = os.environ.get("SECTOR_PUBLICO_ACTIVO", "") == "1"
+_PROVINCIAS_CIUDAD_AUTONOMA = ("ceuta", "melilla")
+_RE_ORGANO_NO_MUNICIPAL = re.compile(
+    r"consejeria|rectorado|universidad (?!popular)|\buned\b|federacion de municipios|guardia civil|"
+    r"autoridad portuaria|agencia estatal|agencia tributaria|delegacion (especial )?del gobierno|"
+    r"subdelegacion del gobierno|ministerio|tesoreria general|seguridad social|\binss\b|\btgss\b|"
+    r"centro penitenciario|base aerea|intendente|asamblea regional|servicio publico de empleo estatal|"
+    r"confederacion hidrografica")
+_RE_ORGANO_PALABRA_MUNICIPAL = re.compile(
+    r"ayuntamiento|ajuntament|concello|\budal|municipal|distrito|alcald|concejal|pedania|junta vecinal")
+
+
+def _formal_solo_sector_publico(c, municipio, provincia):
+    """True si este contrato formal debe salir de la ficha `municipio` y quedar solo en el sector público."""
+    if (provincia or "") in _PROVINCIAS_CIUDAD_AUTONOMA or c.get("fuente") != "PLACE":
+        return False
+    if es_pseudo_municipio(municipio):
+        return True
+    organo = normalizar(c.get("organo") or "")
+    if "federacion de municipios" in organo:
+        return True                                   # asociación de ayuntamientos, no un ayuntamiento
+    return bool(_RE_ORGANO_NO_MUNICIPAL.search(organo)) and not _RE_ORGANO_PALABRA_MUNICIPAL.search(organo)
+
+
+def _desviar_a_sector_publico(municipio, provincia, resultado):
+    """Saca de `resultado["contratos"]` (en el sitio) los formales que van solo al sector público y los archiva.
+    Devuelve cuántos ha sacado. Lo llama _db_set_municipio; no hace nada con el sector público apagado."""
+    if not FORMALES_SOLO_SECTOR_PUBLICO:
+        return 0
+    contratos = resultado.get("contratos") or []
+    fuera = [c for c in contratos if _formal_solo_sector_publico(c, municipio, provincia)]
+    if not fuera:
+        return 0
+    _archivar_contratos_formales(municipio, provincia or "", [dict(c, motivo_archivo="sector_publico") for c in fuera])
+    ids = {id(c) for c in fuera}
+    quedan = [c for c in contratos if id(c) not in ids]
+    resultado["contratos"] = quedan
+    resultado["total_contratos"] = len(quedan)
+    resultado["alertas"] = analizar_riesgo(quedan)
+    return len(fuera)
+
+
+_FORMALES_SP_CLAVE = "formales_solo_sector_publico_version"
+_FORMALES_SP_VERSION = "2026-12-03"
+
+
+def _depurar_formales_sector_publico():
+    """Aplica _desviar_a_sector_publico a lo que YA está guardado. Las fichas de Murcia (donde están las especiales, que
+    el refresco vuelve a llenar) se miran en cada arranque; el resto, una vez por versión de la regla. Con el sector
+    público apagado no hace nada. Devuelve {ficha: contratos sacados}."""
+    if not FORMALES_SOLO_SECTOR_PUBLICO or not _DISCO_CONFIABLE:
+        return {}
+    tocadas = {}
+    try:
+        with _db_lock:
+            fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (_FORMALES_SP_CLAVE,)).fetchone()
+            todas = not (fila and fila[0] == _FORMALES_SP_VERSION)
+            sql = ("SELECT municipio FROM municipios WHERE provincia NOT IN ('ceuta', 'melilla')" if todas
+                   else "SELECT municipio FROM municipios WHERE provincia = 'murcia'")
+            claves = [r[0] for r in _db.execute(sql)]
+        for k in claves:
+            with _db_lock:
+                r = _db.execute("SELECT data, provincia FROM municipios WHERE municipio=?", (k,)).fetchone()
+            if not r:
+                continue
+            try:
+                d = json.loads(r[0])
+            except Exception:
+                continue
+            nombre = d.get("municipio") or k
+            n = _desviar_a_sector_publico(nombre, r[1], d)
+            if n:
+                with _db_lock:
+                    _db.execute("UPDATE municipios SET data=? WHERE municipio=?", (json.dumps(d, ensure_ascii=False), k))
+                    _db.commit()
+                tocadas[nombre] = n
+        if todas:
+            with _db_lock:
+                _db.execute("INSERT INTO settings (clave, valor) VALUES (?, ?) "
+                            "ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor",
+                            (_FORMALES_SP_CLAVE, _FORMALES_SP_VERSION))
+                _db.commit()
+        print(f"[startup] formales_solo_sector_publico: {sum(tocadas.values())} formales de órganos no municipales "
+              f"archivados (quedan solo en /sector-publico) en {len(tocadas)} fichas "
+              f"({'todas' if todas else 'solo Murcia'}): {tocadas}", flush=True)
+    except Exception as e:
+        print(f"[startup] formales_solo_sector_publico: ERROR, no se aplicó ({type(e).__name__}: {e})", flush=True)
+    return tocadas
+
+
 def _desviar_entidades_fichas_existentes():
     """Una sola vez (marca en `settings`): pasa _desviar_contratos_de_entidades por las fichas ya guardadas que
     mencionan alguna de estas entidades. El filtro LIKE solo preselecciona; decide _entidad_de_organo."""
@@ -18421,6 +18537,7 @@ def _inicializar_datos():
     _aplicar_fechas_formales()            # después de los backfills: rellena la fecha de lo que haya guardado
     _aplicar_fondos_ue_place()            # marca de fondos europeos (PLACE) y resumen de /fondos-ue
     _depurar_asignacion_place_por_nombre()
+    _depurar_formales_sector_publico()    # decisión 03-12-2026: con el sector público encendido, no salen dos veces
     corte = time.time() - RESULT_CACHE_TTL
     with _db_lock:
         recientes = _db.execute("SELECT municipio FROM municipios WHERE ts > ? ORDER BY ts DESC LIMIT ?",
@@ -24855,6 +24972,10 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                                         f'👥 {_t("{n} hab.").format(n=fmt_num(pob_info["poblacion"]))} ↗</a>')
 
         cuentas_html = ""
+        if es_pseudo_municipio(muni_name) and FORMALES_SOLO_SECTOR_PUBLICO \
+                and d.get("provincia", provincia) not in _PROVINCIAS_CIUDAD_AUTONOMA:
+            cuentas_html = (f'<a href="/sector-publico" class="cuentas-link">'
+                            f'🏛️ {_t("Sus contratos de la Plataforma de Contratación están en Sector público")} ›</a>')
         if not es_pseudo_municipio(muni_name):
             cuentas_url = rendicion_cuentas_url(muni_name, d.get("provincia", provincia))
             _cu_info = CUENTAS_ANUALES.get(clave_municipio(muni_name, d.get("provincia", provincia))) or {}
