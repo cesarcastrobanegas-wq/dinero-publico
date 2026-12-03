@@ -61,6 +61,10 @@ try:
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
 try:
+    from . import sector_publico as SPUB
+except ImportError:
+    import sector_publico as SPUB
+try:
     from .alcance import ARCHIVO_HASTA, alcance_anio, alcance_desde, dentro_del_alcance
 except ImportError:
     from alcance import ARCHIVO_HASTA, alcance_anio, alcance_desde, dentro_del_alcance
@@ -18691,6 +18695,8 @@ def _arrancar_hilos_de_fondo():
         threading.Thread(target=_redes_al_arrancar, name="redes-arranque", daemon=True).start()
     if FILTRO_FORMULARIO:                    # borrado automático de perfiles del filtro (ver _socios_limpieza_bg)
         threading.Thread(target=_socios_limpieza_bg, name="socios-limpieza", daemon=True).start()
+    if SECTOR_PUBLICO_ACTIVO:                # sector público no municipal (ver _sp_sincronizar)
+        threading.Thread(target=_sp_sincronizar, args=(hilo_feed,), name="sector-publico", daemon=True).start()
     # Noticias UE (2026-10-01): desde que solo se muestran las de España, si no hay al menos 3 guardadas se piden ya
     # al RSS (búsqueda text=España) en vez de esperar al cron diario.
     if len(_db_noticias_ue(limit=3)) < 3:
@@ -26972,6 +26978,7 @@ def _diagnostico_arranque_publico():
         "cache_db": _info(DB_FILE),
         "disco_inicializado_marker": _info(_DISK_INIT_MARKER),
         "portadas": _paginas_portadas_estado(),
+        "sector_publico": dict(_SP_ESTADO) if SECTOR_PUBLICO_ACTIVO else {"estado": "apagado"},
         "completo": "solo con la cabecera X-Admin-Token o en /admin/revision/diagnostico",
     }
 
@@ -32747,6 +32754,314 @@ def _sitemap_empresas(parte=None):
 
 
 
+# ─── SECTOR PÚBLICO NO MUNICIPAL (bloque a del informe de viabilidad, 03-12-2026, rama wip/sector-publico) ─────────
+# Contratos menores y formales de PLACE de los órganos que NO son ayuntamientos (Estado, comunidades, universidades,
+# servicios de salud, empresas públicas, fundaciones, consorcios, diputaciones...). Ver sector_publico.py (reglas: qué
+# entra, órganos, personas físicas) y generar_sector_publico_place.py (los ficheros se generan en local).
+#  - Base APARTE: DATA_DIR/sector_publico.db. No toca cache.db, ni las fichas de municipio, ni el Índice, ni los
+#    rankings, ni el buscador.
+#  - Ficheros: DATA_DIR/sector_publico/sector_publico_*.json.gz. Al arrancar, un hilo carga los que hayan cambiado
+#    (un mes cada vez: la memoria es la de un mes, no la de cinco años).
+#  - Páginas: /sector-publico (por comunidad, provincia y nivel) y /sector-publico/organo?id=... Mientras sea una
+#    prueba, con «noindex» (_SP_NOINDEX).
+#  - Apagado por defecto: SECTOR_PUBLICO_ACTIVO=1 lo enciende (sin él, esas direcciones dan 404 y no se carga nada).
+SECTOR_PUBLICO_ACTIVO = os.environ.get("SECTOR_PUBLICO_ACTIVO", "") == "1"
+SECTOR_PUBLICO_DIR = os.path.join(DATA_DIR, "sector_publico")
+SECTOR_PUBLICO_DB = os.path.join(DATA_DIR, "sector_publico.db")
+SP_RUTA = "/sector-publico"
+_SP_POR_PAGINA = 50
+_SP_NOINDEX = True
+_SP_ESTADO = {"estado": "sin_arrancar"}
+_sp_lock = threading.Lock()
+_sp_conexion = {"con": None}
+
+
+def _sp_consulta(sql, args=()):
+    with _sp_lock:
+        if _sp_conexion["con"] is None:
+            con = SPUB.abrir(SECTOR_PUBLICO_DB)
+            con.execute("PRAGMA journal_mode=WAL")
+            _sp_conexion["con"] = con
+        return _sp_conexion["con"].execute(sql, args).fetchall()
+
+
+def _sp_sincronizar(esperar_a=None):
+    """Carga en sector_publico.db los ficheros de SECTOR_PUBLICO_DIR que hayan cambiado y quita los que ya no estén.
+    `esperar_a`: un hilo al que se espera antes (la carga de menores municipales, que es la que manda al arrancar)."""
+    if esperar_a is not None:
+        esperar_a.join()
+    t0 = time.time()
+    _SP_ESTADO.update(estado="cargando", desde=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()))
+    con = None
+    try:
+        presentes = (sorted(f for f in os.listdir(SECTOR_PUBLICO_DIR)
+                            if f.startswith("sector_publico_") and f.endswith(".json.gz"))
+                     if os.path.isdir(SECTOR_PUBLICO_DIR) else [])
+        con = SPUB.abrir(SECTOR_PUBLICO_DB)
+        con.execute("PRAGMA journal_mode=WAL")
+        hechos = dict(con.execute("SELECT nombre, firma FROM ficheros").fetchall())
+        cambiados = 0
+        for nombre in sorted(presentes, key=lambda n: (0 if n == "sector_publico_organos.json.gz" else 1, n)):
+            ruta = os.path.join(SECTOR_PUBLICO_DIR, nombre)
+            st = os.stat(ruta)
+            firma = f"{st.st_size}:{int(st.st_mtime)}"
+            if hechos.get(nombre) == firma:
+                continue
+            with _gzip.open(ruta, "rt", encoding="utf-8") as f:
+                datos = json.load(f)
+            SPUB.cargar_fichero(con, ruta, nombre, firma, datos)
+            con.commit()
+            del datos
+            cambiados += 1
+        for nombre in set(hechos) - set(presentes):
+            con.execute("DELETE FROM contratos WHERE fichero = ?", (nombre,))
+            con.execute("DELETE FROM ficheros WHERE nombre = ?", (nombre,))
+            cambiados += 1
+        if cambiados:
+            SPUB.recalcular_totales(con)
+            con.commit()
+        n_org = con.execute("SELECT count(*) FROM organos WHERE n_menores + n_formales > 0").fetchone()[0]
+        n_con = con.execute("SELECT count(*) FROM contratos").fetchone()[0]
+        _SP_ESTADO.update(estado="listo", ficheros=len(presentes), cambiados=cambiados, organos=n_org,
+                          contratos=n_con, segundos=round(time.time() - t0, 1))
+    except Exception as e:
+        _SP_ESTADO.update(estado="error", error=f"{type(e).__name__}: {e}")
+        print(f"[sector-publico] no se pudo cargar: {type(e).__name__}: {e}", flush=True)
+    finally:
+        if con is not None:
+            con.close()
+        _liberar_memoria()
+    print(f"[sector-publico] {_SP_ESTADO}", flush=True)
+
+
+def _sp_pagina(titulo, body, descripcion=""):
+    extra = '<meta name="robots" content="noindex">' if _SP_NOINDEX else ""
+    return _page_shell(titulo, body, description=descripcion, extra_head=extra, show_ad_banner=False,
+                       og_path=SP_RUTA)
+
+
+def _sp_url(**params):
+    q = urlencode([(k, v) for k, v in params.items() if v not in (None, "") and not (k == "pag" and v == 1)])
+    return SP_RUTA + (f"?{q}" if q else "")
+
+
+def _sp_eur(v):
+    return fmt_eur(v or 0).replace(",00 €", " €")
+
+
+def _sp_nivel_txt(nivel):
+    return _t(SPUB.NIVEL_LABEL.get(nivel or "", SPUB.NIVEL_LABEL[""]))
+
+
+def _sp_lugar_txt(comunidad, provincia):
+    partes = [SPUB.PROVINCIA_LABEL.get(provincia, ""), SPUB.COMUNIDAD_LABEL.get(comunidad, "")]
+    partes = [p for i, p in enumerate(partes) if p and p not in partes[:i]]
+    return " · ".join(partes) or _t("Sin localizar")
+
+
+def _sp_get(path, qs, gzip_ok=False):
+    ruta = path.rstrip("/")
+    if ruta == SP_RUTA:
+        return _resp(_sp_portada_html(qs), headers={"Cache-Control": "no-cache"}, gzip_ok=gzip_ok)
+    if ruta == SP_RUTA + "/organo":
+        html_ = _sp_organo_html(qs)
+        if html_ is None:
+            return _resp(render_404_html(), code=404, gzip_ok=gzip_ok)
+        return _resp(html_, headers={"Cache-Control": "no-cache"}, gzip_ok=gzip_ok)
+    return None
+
+
+_SP_AVISO = ("Contratos de los órganos que no son ayuntamientos (Estado, comunidades autónomas, universidades, "
+             "servicios de salud, empresas públicas, fundaciones, consorcios, diputaciones...) publicados en la "
+             "Plataforma de Contratación del Sector Público en los últimos cinco años. Cada órgano cuelga de la "
+             "jerarquía oficial que trae cada contrato. Importes sin IVA. Los adjudicatarios que son personas "
+             "físicas no se identifican.")
+
+
+def _sp_portada_html(qs):
+    comunidad = qs.get("comunidad", [""])[0]
+    comunidad = comunidad if comunidad in SPUB.COMUNIDAD_LABEL or comunidad == "-" else ""
+    provincia = qs.get("provincia", [""])[0]
+    provincia = provincia if provincia in SPUB.PROVINCIA_LABEL else ""
+    nivel = qs.get("nivel", [""])[0]
+    nivel = nivel if nivel in SPUB.NIVEL_LABEL and nivel else ""
+    q = qs.get("q", [""])[0].strip()[:80]
+    pag = _pag_entero(qs.get("pag", ["1"])[0])
+    estado = "" if _SP_ESTADO.get("estado") == "listo" else (
+        f'<p class="noloc-nota">{_t("Cargando los datos del sector público; vuelve en unos minutos.")}</p>'
+        if _SP_ESTADO.get("estado") in ("cargando", "sin_arrancar") else "")
+    niveles_sel = "".join(
+        f'<option value="{k}"{" selected" if k == nivel else ""}>{esc(_sp_nivel_txt(k))}</option>'
+        for k in ("estado", "comunidad", "local", "otras"))
+    filtros = f"""<form method="GET" action="{SP_RUTA}" class="as-row" style="margin:14px 0;flex-wrap:wrap;gap:8px">
+    {f'<input type="hidden" name="comunidad" value="{esc(comunidad)}">' if comunidad else ""}
+    {f'<input type="hidden" name="provincia" value="{esc(provincia)}">' if provincia else ""}
+    <select name="nivel" aria-label="{_t("Nivel")}"><option value="">{_t("Todos los niveles")}</option>{niveles_sel}</select>
+    <input type="text" name="q" value="{esc(q)}" maxlength="80" placeholder="{_t("Nombre del órgano…")}" aria-label="{_t("Buscar órgano")}">
+    <button type="submit" class="btn btn-primary">{_t("Filtrar")}</button>
+  </form>"""
+    cond, args = ["n_menores + n_formales > 0"], []
+    if nivel:
+        cond.append("nivel = ?")
+        args.append(nivel)
+    if not comunidad and not provincia and not q:
+        filas = _sp_consulta(
+            "SELECT comunidad, count(*), sum(n_menores), sum(imp_menores), sum(n_formales), sum(imp_formales) "
+            "FROM organos WHERE " + " AND ".join(cond) + " GROUP BY comunidad ORDER BY sum(imp_menores + imp_formales) DESC",
+            args)
+        trs = "".join(
+            f'<tr><td><a href="{esc(_sp_url(comunidad=c or "-", nivel=nivel))}">'
+            f'{esc(SPUB.COMUNIDAD_LABEL.get(c, _t("Sin localizar")))}</a></td>'
+            f'<td class="rk-valor">{fmt_num(no)}</td><td class="rk-valor">{fmt_num(nm)}</td>'
+            f'<td class="rk-valor">{_sp_eur(im)}</td><td class="rk-valor">{fmt_num(nf)}</td>'
+            f'<td class="rk-valor">{_sp_eur(imf)}</td></tr>' for c, no, nm, im, nf, imf in filas)
+        tot = [sum(f[i] or 0 for f in filas) for i in range(1, 6)]
+        cuerpo = f"""<div class="section-title">{_t("Por comunidad autónoma")}</div>
+  <div class="tabla-scroll"><table class="t">
+    <tr><th>{_t("Comunidad")}</th><th>{_t("Órganos")}</th><th>{_t("Contratos menores")}</th><th>{_t("Importe menores")}</th>
+    <th>{_t("Contratos formales")}</th><th>{_t("Importe formales")}</th></tr>{trs}
+    <tr><th>{_t("Total")}</th><th class="rk-valor">{fmt_num(tot[0])}</th><th class="rk-valor">{fmt_num(tot[1])}</th>
+    <th class="rk-valor">{_sp_eur(tot[2])}</th><th class="rk-valor">{fmt_num(tot[3])}</th><th class="rk-valor">{_sp_eur(tot[4])}</th></tr>
+  </table></div>"""
+        titulo = _t("Sector público")
+    else:
+        if comunidad:
+            cond.append("comunidad = ?")
+            args.append("" if comunidad == "-" else comunidad)
+        if provincia:
+            cond.append("provincia = ?")
+            args.append(provincia)
+        if q:
+            cond.append("nombre LIKE ?")
+            args.append(f"%{q}%")
+        donde = " AND ".join(cond)
+        n_total = _sp_consulta("SELECT count(*) FROM organos WHERE " + donde, args)[0][0]
+        provs = ""
+        if comunidad and not provincia:
+            pr = _sp_consulta("SELECT provincia, count(*) FROM organos WHERE " + donde + " GROUP BY provincia "
+                              "ORDER BY count(*) DESC", args)
+            if len(pr) > 1:
+                provs = '<p class="sp-provincias">' + " · ".join(
+                    f'<a href="{esc(_sp_url(comunidad=comunidad, provincia=p, nivel=nivel))}">'
+                    f'{esc(SPUB.PROVINCIA_LABEL.get(p) or _t("Sin provincia"))}</a> ({fmt_num(n)})'
+                    for p, n in pr if p) + "</p>"
+        filas = _sp_consulta(
+            "SELECT clave, nombre, nivel, provincia, comunidad, n_menores, imp_menores, n_formales, imp_formales "
+            "FROM organos WHERE " + donde + " ORDER BY imp_menores + imp_formales DESC, nombre LIMIT ? OFFSET ?",
+            args + [_SP_POR_PAGINA, (pag - 1) * _SP_POR_PAGINA])
+        trs = "".join(
+            f'<tr><td><a href="{SP_RUTA}/organo?{urlencode({"id": k})}">{esc(nom)}</a>'
+            f'<div class="noloc-nota">{esc(_sp_nivel_txt(nv))} · {esc(_sp_lugar_txt(com, pv))}</div></td>'
+            f'<td class="rk-valor">{fmt_num(nm)}</td><td class="rk-valor">{_sp_eur(im)}</td>'
+            f'<td class="rk-valor">{fmt_num(nf)}</td><td class="rk-valor">{_sp_eur(imf)}</td></tr>'
+            for k, nom, nv, pv, com, nm, im, nf, imf in filas)
+        paginas = max(1, -(-n_total // _SP_POR_PAGINA))
+        nav = "" if paginas == 1 else (
+            '<p class="sp-paginas">'
+            + (f'<a href="{esc(_sp_url(comunidad=comunidad, provincia=provincia, nivel=nivel, q=q, pag=pag - 1))}">← {_t("Anterior")}</a> ' if pag > 1 else "")
+            + f'{_t("Página {n} de {m}").format(n=pag, m=paginas)}'
+            + (f' <a href="{esc(_sp_url(comunidad=comunidad, provincia=provincia, nivel=nivel, q=q, pag=pag + 1))}">{_t("Siguiente")} →</a>' if pag < paginas else "")
+            + "</p>")
+        lugar = (SPUB.PROVINCIA_LABEL.get(provincia) if provincia else
+                 SPUB.COMUNIDAD_LABEL.get(comunidad, _t("Sin localizar")) if comunidad else _t("Búsqueda"))
+        titulo = _t("Sector público") + " · " + lugar
+        cuerpo = f"""<p><a href="{SP_RUTA}">← {_t("Todas las comunidades")}</a></p>
+  {provs}
+  <div class="section-title">{_t("{n} órganos de contratación").format(n=fmt_num(n_total))}</div>
+  <div class="tabla-scroll"><table class="t">
+    <tr><th>{_t("Órgano")}</th><th>{_t("Contratos menores")}</th><th>{_t("Importe menores")}</th>
+    <th>{_t("Contratos formales")}</th><th>{_t("Importe formales")}</th></tr>{trs}
+  </table></div>{nav}"""
+    body = f"""<div class="static-page sector-publico">
+  <h1>{esc(titulo)}</h1>
+  <p>{_t(_SP_AVISO)}</p>{estado}
+  {filtros}
+  {cuerpo}
+</div>"""
+    return _sp_pagina(titulo, body, _t(_SP_AVISO))
+
+
+def _sp_organo_html(qs):
+    clave = qs.get("id", [""])[0].strip()[:40]
+    if not clave:
+        return None
+    fila = _sp_consulta("SELECT clave, nombre, dir3, nif, nivel, comunidad, provincia, ciudad, jerarquia, n_menores, "
+                        "imp_menores, n_formales, imp_formales, ultimo FROM organos WHERE clave = ?", (clave,))
+    if not fila:
+        return None
+    (clave, nombre, dir3, nif, nivel, comunidad, provincia, ciudad, jerarquia, n_men, imp_men, n_for, imp_for,
+     ultimo) = fila[0]
+    try:
+        padres = json.loads(jerarquia or "[]")
+    except ValueError:
+        padres = []
+    clase = qs.get("clase", ["menor"])[0]
+    clase = clase if clase in ("menor", "formal") else "menor"
+    pag = _pag_entero(qs.get("pag", ["1"])[0])
+    camino = " › ".join(esc(p) for p in reversed(padres)) + (" › " if padres else "") + f"<strong>{esc(nombre)}</strong>"
+    ident = " · ".join(x for x in (f"DIR3 {esc(dir3)}" if dir3 else "", f"NIF {esc(nif)}" if nif else "",
+                                   esc(ciudad) if ciudad else "") if x)
+    top = _sp_consulta(
+        "SELECT adj, nif_adj, count(*), sum(sin_iva) FROM contratos WHERE organo = ? AND pf = 0 AND adj <> '' "
+        "GROUP BY coalesce(nullif(nif_adj, ''), adj) ORDER BY sum(sin_iva) DESC LIMIT 10", (clave,))
+    pf = _sp_consulta("SELECT count(*), coalesce(sum(sin_iva), 0) FROM contratos WHERE organo = ? AND pf = 1", (clave,))[0]
+    top_trs = "".join(f'<tr><td>{_empresa_nombre_html(a, n)}</td><td class="rk-valor">{fmt_num(c)}</td>'
+                      f'<td class="rk-valor">{_sp_eur(s)}</td></tr>' for a, n, c, s in top)
+    if pf[0]:
+        top_trs += (f'<tr><td>{_t("Personas físicas (no se identifican)")}</td><td class="rk-valor">{fmt_num(pf[0])}</td>'
+                    f'<td class="rk-valor">{_sp_eur(pf[1])}</td></tr>')
+    n_clase = n_men if clase == "menor" else n_for
+    filas = _sp_consulta(
+        "SELECT fecha, titulo, url, exp, adj, nif_adj, pf, sin_iva, tipo, cpv, lote FROM contratos "
+        "WHERE organo = ? AND clase = ? ORDER BY fecha DESC, id LIMIT ? OFFSET ?",
+        (clave, clase, _SP_POR_PAGINA, (pag - 1) * _SP_POR_PAGINA))
+
+    def _adj(a, n, es_pf):
+        if es_pf:
+            return f'<span class="noloc-nota">{_t("Persona física")}</span>'
+        return _empresa_nombre_html(a, n) if a else "—"
+
+    trs = "".join(
+        f'<tr><td class="cm-fecha">{esc(f)}</td><td>'
+        + (f'<a href="{esc(u)}" target="_blank" rel="noopener">{esc(ti[:160])}</a>' if u.startswith("https://") else esc(ti[:160]))
+        + f'<div class="noloc-nota">{esc(ex)}{(" · " + _t("lote") + " " + esc(lo)) if lo else ""}{(" · CPV " + esc(cp)) if cp else ""}</div></td>'
+        f'<td>{_adj(a, n, es_pf)}</td><td class="cm-importe">{_sp_eur(s) if s is not None else "—"}</td>'
+        f'<td>{esc(_t(tp)) if tp else ""}</td></tr>'
+        for f, ti, u, ex, a, n, es_pf, s, tp, cp, lo in filas)
+    paginas = max(1, -(-(n_clase or 0) // _SP_POR_PAGINA))
+
+    def _u(**kw):
+        return f"{SP_RUTA}/organo?" + urlencode([("id", clave)] + [(k, v) for k, v in kw.items() if v])
+
+    nav = "" if paginas == 1 else (
+        '<p class="sp-paginas">'
+        + (f'<a href="{esc(_u(clase=clase, pag=pag - 1))}">← {_t("Anterior")}</a> ' if pag > 1 else "")
+        + _t("Página {n} de {m}").format(n=pag, m=paginas)
+        + (f' <a href="{esc(_u(clase=clase, pag=pag + 1))}">{_t("Siguiente")} →</a>' if pag < paginas else "") + "</p>")
+    pestanas = " · ".join(
+        (f"<strong>{etq} ({fmt_num(n)})</strong>" if c == clase else f'<a href="{esc(_u(clase=c))}">{etq} ({fmt_num(n)})</a>')
+        for c, etq, n in (("menor", _t("Contratos menores"), n_men), ("formal", _t("Contratos formales"), n_for)))
+    volver = _sp_url(comunidad=comunidad or "-", provincia=provincia)
+    body = f"""<div class="static-page sector-publico">
+  <p><a href="{SP_RUTA}">{_t("Sector público")}</a> › <a href="{esc(volver)}">{esc(_sp_lugar_txt(comunidad, provincia))}</a></p>
+  <h1>{esc(nombre)}</h1>
+  <p class="noloc-nota">{esc(_sp_nivel_txt(nivel))}{(" · " + ident) if ident else ""}</p>
+  <p class="sp-jerarquia"><span class="noloc-nota">{_t("Jerarquía oficial (Plataforma de Contratación):")}</span><br>{camino}</p>
+  <div class="stats-bar">
+    <div class="stat"><span>{fmt_num(n_men)}</span>{_t("contratos menores")} · {_sp_eur(imp_men)}</div>
+    <div class="stat"><span>{fmt_num(n_for)}</span>{_t("contratos formales")} · {_sp_eur(imp_for)}</div>
+  </div>
+  <div class="section-title">{_t("A quién contrata más")}</div>
+  <div class="tabla-scroll"><table class="t"><tr><th>{_t("Adjudicatario")}</th><th>{_t("Contratos")}</th><th>{_t("Importe sin IVA")}</th></tr>{top_trs}</table></div>
+  <div class="section-title">{pestanas}</div>
+  <div class="tabla-scroll"><table class="t t-menores">
+    <tr><th>{_t("Fecha")}</th><th>{_t("Objeto")}</th><th>{_t("Adjudicatario")}</th><th>{_t("Importe sin IVA")}</th><th>{_t("Tipo")}</th></tr>{trs}
+  </table></div>{nav}
+  <p class="noloc-nota">{_t(_SP_AVISO)}</p>
+</div>"""
+    return _sp_pagina(nombre, body, _t(_SP_AVISO))
+
+
 def _route_get(path, qs, gzip_ok=False):
     if FILTRO_EMBUDO and path.rstrip("/") == FEMB.RUTA:
         return _filtro_embudo_resp("GET", {})          # lo que venga en la dirección se ignora: nada en los registros
@@ -32765,6 +33080,10 @@ def _route_get(path, qs, gzip_ok=False):
         return 301, {"Location": "/convocatorias" + (f"?{query}" if query else ""), "Content-Length": "0"}, b""
     if ALERTAS_ACTIVAS and (path == "/alertas" or path.startswith("/alertas/")):
         respuesta = _alertas_get(path, qs)
+        if respuesta:
+            return respuesta
+    if SECTOR_PUBLICO_ACTIVO and (path.rstrip("/") == SP_RUTA or path.startswith(SP_RUTA + "/")):
+        respuesta = _sp_get(path, qs, gzip_ok)
         if respuesta:
             return respuesta
     if path == "/":
