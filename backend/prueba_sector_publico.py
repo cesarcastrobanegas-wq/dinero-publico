@@ -18,12 +18,14 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import zipfile
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 
 DNI_FALSO = "00000000A"            # forma de DNI con la letra mal: no es un DNI real
+TOKEN = "clave-de-prueba-" + "0" * 40
 PERSONA_FALSA = "Nombre Inventado Prueba"
 EMPRESA = "PRUEBAS OBRAS EJEMPLO, S.L."
 NIF_EMPRESA = "B00000011"
@@ -75,7 +77,8 @@ UNIV = ["Universidad de Prueba", "Región de Murcia", "UNIVERSIDADES", "OTRAS EN
 def main():
     tmp = tempfile.mkdtemp(prefix="sector_publico_prueba_")
     os.environ.update(DATA_DIR=os.path.join(tmp, "datos"), HTTP_PROXY="http://127.0.0.1:9",
-                      HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1", SECTOR_PUBLICO_ACTIVO="1")
+                      HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1", SECTOR_PUBLICO_ACTIVO="1",
+                      ADMIN_TOKEN=TOKEN)
     os.makedirs(os.environ["DATA_DIR"])
     os.environ.pop("EXCLUSION_CLAVE", None)
     mal, bien = [], [0]
@@ -224,8 +227,133 @@ def main():
     comprobar(c2.execute("SELECT adj, nif_adj, pf FROM contratos").fetchone() == ("", "", 1),
               "al cargar, una persona física sin marcar se guarda sin nombre ni NIF")
 
-    # interruptor apagado: 404
+    # ── subida al disco (POST /admin/sector-publico) y script del PC ─────────────────────────────────────────────
+    import io
+    import subir_sector_publico as SUB
+
+    class _Resp:
+        def __init__(self, estado, cuerpo):
+            self.status_code, self._c = int(estado[:3]), cuerpo
+
+        def json(self):
+            return json.loads(self._c.decode("utf-8"))
+
+        @property
+        def text(self):
+            return self._c.decode("utf-8", "replace")
+
+    class FakeRQ:                                   # «requests» que llama a la web en el mismo proceso
+        class RequestException(Exception):
+            pass
+
+        @staticmethod
+        def post(url, data=b"", timeout=None, headers=None):
+            ruta = url.split("dinero-publico.com", 1)[-1]
+            path, _, query = ruta.partition("?")
+            env = {"REQUEST_METHOD": "POST", "PATH_INFO": path, "QUERY_STRING": query, "HTTP_USER_AGENT": "prueba",
+                   "REMOTE_ADDR": "127.0.0.1", "wsgi.input": io.BytesIO(data), "CONTENT_LENGTH": str(len(data))}
+            if headers and headers.get("X-Admin-Token"):
+                env["HTTP_X_ADMIN_TOKEN"] = headers["X-Admin-Token"]
+            res = {}
+
+            def sr(estado, cab, exc=None):
+                res["estado"] = estado
+            cuerpo = b"".join(app.app(env, sr))
+            return _Resp(res["estado"], cuerpo)
+
+    def subir(fichero, datos, token=TOKEN, extra=""):
+        r = FakeRQ.post(f"https://dinero-publico.com/admin/sector-publico?fichero={fichero}{extra}", data=datos,
+                        headers={"X-Admin-Token": token} if token else {})
+        try:
+            return r.status_code, r.json()
+        except ValueError:
+            return r.status_code, {}
+
+    def esperar_carga():
+        for _ in range(600):
+            if not app._SP_MUTEX.locked() and not app._SP_PENDIENTE.is_set() and app._SP_ESTADO.get("estado") == "listo":
+                return True
+            time.sleep(0.05)
+        return False
+
+    def gz(obj):
+        return gzip.compress(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+    def contratos_db():
+        return app._sp_consulta("SELECT count(*) FROM contratos")[0][0]
+
+    nuevo_mes = {"tipo": "contratos", "clase": "menor", "mes": "2026-11", "registros": [
+        {"id": "subida::1", "clase": "menor", "organo": clave_univ, "fecha": "2026-11-03", "sin_iva": 900.0,
+         "adj": EMPRESA, "nif_adj": "B00000002", "pf": False},
+        {"id": "subida::2", "clase": "menor", "organo": clave_univ, "fecha": "2026-11-04", "sin_iva": 100.0,
+         "adj": "", "nif_adj": "", "pf": True}]}
+    nombre_nuevo = "sector_publico_menores_2026-11.json.gz"
+    en_disco = os.path.join(app.SECTOR_PUBLICO_DIR, nombre_nuevo)
+    code, cuerpo = subir(nombre_nuevo, gz(nuevo_mes), token="")
+    comprobar(code == 403, f"subida sin token: {code}")
+    code, cuerpo = subir(nombre_nuevo, gz(nuevo_mes), token="otra-clave")
+    comprobar(code == 403, f"subida con otra clave: {code}")
+    code, cuerpo = subir("../cache.db", gz(nuevo_mes))
+    comprobar(code == 400, f"nombre con ruta: {code}")
+    code, cuerpo = subir(nombre_nuevo, json.dumps(nuevo_mes).encode())
+    comprobar(code == 400, f"sin gzip: {code}")
+    code, cuerpo = subir("sector_publico_menores_2026-10.json.gz", gz(nuevo_mes))
+    comprobar(code == 400 and "otro mes" in cuerpo.get("error", ""), f"registros de otro mes: {code} {cuerpo}")
+    con_persona = json.loads(json.dumps(nuevo_mes))
+    con_persona["registros"][0].update(adj=PERSONA_FALSA, nif_adj=DNI_FALSO)
+    code, cuerpo = subir(nombre_nuevo, gz(con_persona))
+    comprobar(code == 400 and "persona física" in cuerpo.get("error", "") and not os.path.exists(en_disco),
+              f"fichero con una persona física: rechazado y nada en el disco ({code})")
+    con_persona["registros"][0].update(adj="", nif_adj="")
+    con_persona["registros"][1].update(adj=PERSONA_FALSA)
+    code, cuerpo = subir(nombre_nuevo, gz(con_persona))
+    comprobar(code == 400 and not os.path.exists(en_disco), f"marcada como persona física pero con nombre: {code}")
+    comprobar(PERSONA_FALSA not in json.dumps(cuerpo, ensure_ascii=False), "la respuesta no repite el nombre")
+
+    n0 = contratos_db()
+    code, cuerpo = subir(nombre_nuevo, gz(nuevo_mes))
+    comprobar(code == 200 and cuerpo.get("registros") == 2 and os.path.exists(en_disco), f"subida buena: {code} {cuerpo}")
+    comprobar(esperar_carga() and contratos_db() == n0 + 2, f"se carga sola: {n0} -> {contratos_db()}")
+
+    # protección: un fichero con muchos menos registros que el que hay no entra (salvo &forzar=si)
+    minimo = app.SUBIDA_MINIMO_PARA_COMPARAR
+    app.SUBIDA_MINIMO_PARA_COMPARAR = 1
+    uno = dict(nuevo_mes, registros=nuevo_mes["registros"][:1])
+    code, cuerpo = subir(nombre_nuevo, gz(uno))
+    comprobar(code == 409, f"protección: {code} {cuerpo}")
+    comprobar(json.load(gzip.open(en_disco))["registros"] == nuevo_mes["registros"], "tras el 409 el fichero no cambia")
+    code, cuerpo = subir(nombre_nuevo, gz(uno), extra="&forzar=si")
+    comprobar(code == 200 and esperar_carga() and contratos_db() == n0 + 1, f"con forzar=si entra: {code}")
+    app.SUBIDA_MINIMO_PARA_COMPARAR = minimo
+    code, cuerpo = subir(nombre_nuevo, b"", extra="&borrar=si")
+    comprobar(code == 200 and not os.path.exists(en_disco), f"borrar: {code}")
+    comprobar(esperar_carga() and contratos_db() == n0, "al borrar, se quitan sus contratos")
+    code, cuerpo = subir(nombre_nuevo, b"", extra="&borrar=si")
+    comprobar(code == 404, f"borrar lo que no está: {code}")
+
+    # script del PC: sube lo que cambia, una sola vez, y quita lo que ya no se genera
+    carpeta = os.path.join(salida, "sector_publico")
+    with open(os.path.join(carpeta, nombre_nuevo), "wb") as f:
+        f.write(gz(nuevo_mes))
+    subir_, quitar_, _r, _h = SUB.plan(carpeta)
+    comprobar(subir_[0] == "sector_publico_organos.json.gz" and len(subir_) == len(os.listdir(carpeta)) and not quitar_,
+              f"plan: primero los órganos ({subir_[:2]})")
+    SUB.main(["--carpeta", carpeta, "--token", TOKEN], requests_mod=FakeRQ)
+    comprobar(esperar_carga() and contratos_db() == n0 + 2 and os.path.exists(en_disco), "el script sube el mes nuevo")
+    comprobar(SUB.plan(carpeta)[:2] == ([], []), "la segunda vez no hay nada que subir")
+    os.remove(os.path.join(carpeta, nombre_nuevo))
+    comprobar(SUB.plan(carpeta)[1] == [nombre_nuevo], "un mes que ya no se genera se quita")
+    SUB.main(["--carpeta", carpeta, "--token", TOKEN], requests_mod=FakeRQ)
+    comprobar(not os.path.exists(en_disco) and esperar_carga() and contratos_db() == n0, "el script lo quita de la web")
+    reg = open(os.path.join(carpeta, SUB.REGISTRO), encoding="utf-8").read()
+    comprobar(PERSONA_FALSA not in reg and EMPRESA not in reg, "el registro del script solo tiene nombres de fichero")
+    comprobar(SUB.problema_token("abc\x16") is not None and SUB.problema_token(TOKEN) is None, "token con Ctrl+V")
+
+    # interruptor apagado: 404 (la subida sigue funcionando: se guarda y se cargará al encenderlo)
     app.SECTOR_PUBLICO_ACTIVO = False
+    code, cuerpo = subir(nombre_nuevo, gz(nuevo_mes))
+    comprobar(code == 200 and "apagado" in cuerpo.get("carga", "") and os.path.exists(en_disco),
+              f"apagado: la subida se guarda sin cargar ({code} {cuerpo})")
     code, html = pedir("/sector-publico", {})
     comprobar(code == 404, f"con SECTOR_PUBLICO_ACTIVO apagado, /sector-publico da 404 ({code})")
     est = app._diagnostico_arranque_publico() if hasattr(app, "_diagnostico_arranque_publico") else None

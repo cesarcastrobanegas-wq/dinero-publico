@@ -32760,7 +32760,9 @@ def _sitemap_empresas(parte=None):
 # entra, órganos, personas físicas) y generar_sector_publico_place.py (los ficheros se generan en local).
 #  - Base APARTE: DATA_DIR/sector_publico.db. No toca cache.db, ni las fichas de municipio, ni el Índice, ni los
 #    rankings, ni el buscador.
-#  - Ficheros: DATA_DIR/sector_publico/sector_publico_*.json.gz. Al arrancar, un hilo carga los que hayan cambiado
+#  - Ficheros: DATA_DIR/sector_publico/sector_publico_*.json.gz, en el DISCO de Render y nunca en el repositorio
+#    (decisión de César del 03-12-2026). Se suben desde el PC con subir_sector_publico.py a POST /admin/sector-publico
+#    (clave en la cabecera, ver _sp_subir_fichero). Al arrancar y tras cada subida, un hilo carga los que hayan cambiado
 #    (un mes cada vez: la memoria es la de un mes, no la de cinco años).
 #  - Páginas: /sector-publico (por comunidad, provincia y nivel) y /sector-publico/organo?id=... Mientras sea una
 #    prueba, con «noindex» (_SP_NOINDEX).
@@ -32785,11 +32787,34 @@ def _sp_consulta(sql, args=()):
         return _sp_conexion["con"].execute(sql, args).fetchall()
 
 
+_SP_MUTEX = threading.Lock()          # una sola carga a la vez (la del arranque y las de las subidas)
+_SP_PENDIENTE = threading.Event()     # ha llegado una subida: volver a mirar los ficheros al acabar
+
+
 def _sp_sincronizar(esperar_a=None):
     """Carga en sector_publico.db los ficheros de SECTOR_PUBLICO_DIR que hayan cambiado y quita los que ya no estén.
-    `esperar_a`: un hilo al que se espera antes (la carga de menores municipales, que es la que manda al arrancar)."""
+    `esperar_a`: un hilo al que se espera antes (la carga de menores municipales, que es la que manda al arrancar).
+    De una en una; si mientras carga llega una subida, vuelve a pasar al acabar."""
     if esperar_a is not None:
         esperar_a.join()
+    while True:
+        with _SP_MUTEX:
+            _SP_PENDIENTE.clear()
+            _sp_sincronizar_una()
+        if not _SP_PENDIENTE.is_set():
+            return
+
+
+def _sp_lanzar_sincronizacion():
+    """Tras una subida: recarga en segundo plano. Si ya hay una carga en marcha, esa vuelve a pasar al acabar."""
+    _SP_PENDIENTE.set()
+    if _SP_MUTEX.locked():
+        return "en cola: hay una carga en marcha y volverá a pasar al acabar"
+    threading.Thread(target=_sp_sincronizar, name="sector-publico-subida", daemon=True).start()
+    return "lanzada"
+
+
+def _sp_sincronizar_una():
     t0 = time.time()
     _SP_ESTADO.update(estado="cargando", desde=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()))
     con = None
@@ -32832,6 +32857,95 @@ def _sp_sincronizar(esperar_a=None):
             con.close()
         _liberar_memoria()
     print(f"[sector-publico] {_SP_ESTADO}", flush=True)
+
+
+# ── Subida de los ficheros al disco (decisión de César del 03-12-2026: viven en el disco de Render, no en el repositorio)
+# POST /admin/sector-publico?fichero=sector_publico_menores_2026-10.json.gz con el .json.gz en el cuerpo y la clave en la
+# cabecera X-Admin-Token (como /admin/administradores-borme). Lo genera generar_sector_publico_place.py en el PC y lo sube
+# subir_sector_publico.py. &borrar=si quita un fichero; &forzar=si acepta uno con muchos menos registros que el que hay.
+# Funciona también con SECTOR_PUBLICO_ACTIVO apagado (se guarda en el disco y se carga al encenderlo).
+SP_SUBIDA_MAX_BYTES = 80 * 1024 * 1024
+_SP_RE_FICHERO = re.compile(r"^sector_publico_(organos|(menores|formales)_(\d{4})-(\d{2}))\.json\.gz$")
+
+
+def _sp_filas_cargadas(nombre):
+    """Registros que hay hoy cargados de ese fichero (0 si no hay base o no está)."""
+    if not os.path.exists(SECTOR_PUBLICO_DB):
+        return 0
+    try:
+        con = sqlite3.connect(f"file:{SECTOR_PUBLICO_DB}?mode=ro", uri=True, timeout=10)
+        try:
+            fila = con.execute("SELECT filas FROM ficheros WHERE nombre = ?", (nombre,)).fetchone()
+        finally:
+            con.close()
+        return int(fila[0] or 0) if fila else 0
+    except sqlite3.Error:
+        return 0
+
+
+def _sp_validar(nombre, datos):
+    """Texto con el problema del fichero, o None si vale. Solo recuentos, nunca nombres."""
+    m = _SP_RE_FICHERO.match(nombre)
+    regs = datos.get("registros") if isinstance(datos, dict) else None
+    if not isinstance(regs, list) or not regs:
+        return "falta 'registros' o está vacío"
+    if m.group(1) == "organos":
+        if datos.get("tipo") != "organos" or not all(isinstance(o, dict) and o.get("clave") and o.get("nombre")
+                                                     for o in regs):
+            return "no es una lista de órganos (tipo 'organos', cada uno con clave y nombre)"
+        return None
+    clase = "menor" if m.group(2) == "menores" else "formal"
+    mes = f"{m.group(3)}-{m.group(4)}"
+    raros = sum(1 for r in regs if not (isinstance(r, dict) and r.get("id") and r.get("organo") and r.get("clase") == clase
+                                        and str(r.get("fecha") or "")[:7] == mes))
+    if raros:
+        return f"{raros} registros sin id u órgano, de otra clase (se esperaba '{clase}') o de otro mes (se esperaba {mes})"
+    # Ningún dato de persona física en el disco (misma regla que al generar y al cargar, ver adjudicatario_publicable)
+    personas = sum(1 for r in regs if (r.get("pf") and (r.get("adj") or r.get("nif_adj")))
+                   or (not r.get("pf") and SPUB.adjudicatario_publicable(r.get("adj", ""), r.get("nif_adj", ""))[2]))
+    if personas:
+        return (f"{personas} registros con datos de una persona física (nombre o NIF): no se guarda nada. Hay que "
+                f"generarlo otra vez con generar_sector_publico_place.py")
+    return None
+
+
+def _sp_subir_fichero(token, nombre, crudo, borrar=False, forzar=False):
+    """Guarda (o quita) un fichero del sector público en el disco y lanza la recarga. Devuelve (código, cuerpo JSON)."""
+    if not _token_admin_valido(token):
+        return 403, {"error": "No autorizado."}
+    nombre = (nombre or "").strip()
+    if not _SP_RE_FICHERO.match(nombre):
+        return 400, {"error": "Nombre de fichero no válido (sector_publico_organos.json.gz o "
+                              "sector_publico_{menores|formales}_AAAA-MM.json.gz)."}
+    destino = os.path.join(SECTOR_PUBLICO_DIR, nombre)
+    if borrar:
+        if not os.path.exists(destino):
+            return 404, {"error": "Ese fichero no está en el disco."}
+        os.remove(destino)
+        carga = _sp_lanzar_sincronizacion() if SECTOR_PUBLICO_ACTIVO else "apagado: se aplicará al encenderlo"
+        print(f"[admin] sector-publico: borrado {nombre}", flush=True)
+        return 200, {"borrado": nombre, "carga": carga}
+    if crudo[:2] != bytes([0x1F, 0x8B]):
+        return 400, {"error": "El fichero tiene que ir en gzip (.json.gz)."}
+    try:
+        datos = json.loads(_gzip.decompress(crudo).decode("utf-8"))
+    except (ValueError, OSError, EOFError) as e:
+        return 400, {"error": f"Fichero no válido ({type(e).__name__})."}
+    problema = _sp_validar(nombre, datos)
+    if problema:
+        return 400, {"error": f"Fichero no válido: {problema}."}
+    recibidos, antes = len(datos["registros"]), _sp_filas_cargadas(nombre)
+    if not forzar and _subida_demasiado_pequena(antes, recibidos):
+        return _rechazar_subida("/admin/sector-publico", f"registros de {nombre}", antes, recibidos)
+    del datos
+    os.makedirs(SECTOR_PUBLICO_DIR, exist_ok=True)
+    tmp = destino + ".nuevo"
+    with open(tmp, "wb") as f:
+        f.write(crudo)
+    os.replace(tmp, destino)
+    carga = _sp_lanzar_sincronizacion() if SECTOR_PUBLICO_ACTIVO else "apagado: se cargará al encenderlo"
+    print(f"[admin] sector-publico: {nombre} guardado ({recibidos} registros, antes {antes})", flush=True)
+    return 200, {"fichero": nombre, "registros": recibidos, "antes": antes, "bytes": len(crudo), "carga": carga}
 
 
 def _sp_pagina(titulo, body, descripcion=""):
@@ -35237,6 +35351,24 @@ def _app_wsgi(environ, start_response):
         else:
             crudo = environ["wsgi.input"].read(length) if length else b""
             code, cuerpo = _subir_entidades_locales(token, qs.get("provincia", [""])[0], crudo)
+        code, headers, body = _resp(json.dumps(cuerpo, ensure_ascii=False), content_type="application/json; charset=utf-8",
+                                    code=code)
+    elif method == "POST" and path == "/admin/sector-publico":
+        # cuerpo binario (.json.gz de un mes o de los órganos): ver _sp_subir_fichero
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            length = 0
+        token = _TOKEN_CABECERA.get()          # solo la cabecera X-Admin-Token; un ?token= da 403
+        if not _token_admin_valido(token):
+            code, cuerpo = 403, {"error": "No autorizado."}       # antes de leer el cuerpo: nada en memoria
+        elif length > SP_SUBIDA_MAX_BYTES:
+            code, cuerpo = 413, {"error": "Fichero demasiado grande."}
+        else:
+            crudo = environ["wsgi.input"].read(length) if length else b""
+            code, cuerpo = _sp_subir_fichero(token, qs.get("fichero", [""])[0], crudo,
+                                             borrar=qs.get("borrar", [""])[0] == "si",
+                                             forzar=qs.get("forzar", [""])[0] == "si")
         code, headers, body = _resp(json.dumps(cuerpo, ensure_ascii=False), content_type="application/json; charset=utf-8",
                                     code=code)
     elif method == "POST" and path == "/admin/administradores-borme":
