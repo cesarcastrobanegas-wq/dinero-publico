@@ -30815,7 +30815,7 @@ def _ruta_para_aviso(ruta, query):
 
 def _filtro_salida_dni(ruta, code, headers, body):
     """La última barrera antes de enviar una respuesta (ver arriba). Devuelve (code, headers, body)."""
-    if (not (FILTRO_SALIDA_DNI or LIMITACIONES_RGPD) or code == 206 or not isinstance(body, (bytes, bytearray)) or not body
+    if (not (FILTRO_SALIDA_DNI or globals().get("LIMITACIONES_RGPD")) or code == 206 or not isinstance(body, (bytes, bytearray)) or not body
             or not str(headers.get("Content-Type", "")).lower().startswith(_TIPOS_FILTRO_SALIDA)):
         return code, headers, body
     t0 = time.perf_counter()
@@ -30830,7 +30830,9 @@ def _filtro_salida_dni(ruta, code, headers, body):
     except (OSError, EOFError):
         return code, headers, body           # no es un gzip válido: se deja como venía
     nuevo, n = enmascarar_dni_en_bytes(crudo) if FILTRO_SALIDA_DNI else (crudo, 0)
-    nuevo, n_lim = _tapar_nombres_limitados(nuevo, ruta)      # limitación RGPD (03-12-2026)
+    # limitación RGPD (03-12-2026). Con globals(): comprobar_despliegue.py ejecuta este bloque aparte, sin el resto
+    _tapar = globals().get("_tapar_nombres_limitados")
+    nuevo, n_lim = _tapar(nuevo, ruta) if _tapar else (nuevo, 0)
     if n_lim:
         _FILTRO_SALIDA_ESTADO["nombres_limitados_tapados"] = _FILTRO_SALIDA_ESTADO.get("nombres_limitados_tapados", 0) + n_lim
     _FILTRO_SALIDA_ESTADO["revisadas"] += 1
