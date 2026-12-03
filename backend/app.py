@@ -14587,6 +14587,18 @@ def enriquecer_directivos_contratos_menores(job_id=None, presupuesto_minutos=30)
             "SELECT adjudicatari, SUM(import_num) FROM contratos_menors_locales "
             "WHERE adjudicatari IS NOT NULL AND adjudicatari <> '' GROUP BY adjudicatari"
         ).fetchall()
+        # 03-12-2026: un NIF de sociedad por nombre (si lo hay), para que buscar_directivo no lo tome por un autónomo
+        # por la forma del nombre (ver _directivo_menor)
+        nifs = _db.execute(
+            "SELECT adjudicatari, nif FROM contratos_menors_locales "
+            "WHERE adjudicatari IS NOT NULL AND adjudicatari <> '' AND nif IS NOT NULL AND nif <> ''"
+        ).fetchall()
+    nif_sociedad = {}
+    for a, nif in nifs:
+        n = re.sub(r"[\s.\-]", "", (nif or "").upper())
+        if a not in nif_sociedad and _RE_NIF_SOCIEDAD.match(n):
+            nif_sociedad[a] = n
+    del nifs
     pesos = {a: max(float(t or 0.0), 1.0) for a, t in filas}
     pendientes = [a for a in pesos
                   if _dir_cache_get(a, "")[0] is None
@@ -14630,7 +14642,7 @@ def enriquecer_directivos_contratos_menores(job_id=None, presupuesto_minutos=30)
                          f"{procesados}/{total} procesados, se retoma en el próximo refresco.")
             break
         procesados += 1
-        nombre, cargo = buscar_directivo(adjudicatari, "")
+        nombre, cargo = buscar_directivo(adjudicatari, nif_sociedad.get(adjudicatari, ""))
         if nombre:
             encontrados += 1
         if not _borme_historico_cargado():
@@ -23826,6 +23838,26 @@ def _nota_fecha_futura_txt(fecha, fuente, hoy=None):
     return _t("Fecha según la fuente, posible error: es posterior a hoy.")
 
 
+# Revisión diaria del 03-12-2026: en la ficha de Madrid, COPISA INTEGRA (NIF A...) salía como «Autónomo / Persona
+# física». La fila de un contrato menor buscaba el administrador SOLO por el nombre (_dir_cache_get(nombre, "")), y el
+# enriquecimiento de menores había guardado con esa etiqueta los nombres de 2-4 palabras sin forma social
+# (buscar_directivo sin NIF). En la copia de producción del 16-11 eran 40.474 contratos de 10.615 NIF de sociedad.
+# Regla: un NIF de persona jurídica (_RE_NIF_SOCIEDAD: A, B, C, D, E, F, G, H, J, N, P, Q, R, S, U, V, W) nunca es
+# un autónomo; con NIF, el administrador del BORME se busca primero por el NIF.
+def _directivo_menor(adjudicatari, nif=""):
+    """(nombre, cargo) a mostrar en la fila de un contrato menor. Lo guardado en `directores` va por el nombre (así lo
+    guarda el enriquecimiento de menores), pero una «persona física» con NIF de sociedad no se enseña."""
+    n = (nif or "").upper().strip()
+    if n and "*" not in n:
+        b = _administrador_borme(adjudicatari, n)
+        if b:
+            return b
+    nombre, cargo = _dir_cache_get(adjudicatari, "")
+    if cargo == _CARGO_PERSONA_FISICA and _parece_sociedad(adjudicatari, n):
+        return "", ""
+    return nombre, cargo
+
+
 def _render_fila_contrato_menor(r):
     """Fila de la tabla de contratos menores locales -- compartida por todas
     las fuentes (Girona/RPC, Fuente Álamo, Mula, Molina de Segura...). No
@@ -23851,7 +23883,7 @@ def _render_fila_contrato_menor(r):
     # que fondos UE (ver _render_fila_fondo_ue) -- lectura de caché aquí,
     # nunca se lanza la búsqueda en el hilo de render (la busca aparte
     # enriquecer_directivos_contratos_menores).
-    dir_nombre, dir_cargo = _dir_cache_get(adjudicatari, "")
+    dir_nombre, dir_cargo = _directivo_menor(adjudicatari, r.get("nif", ""))
 
     # Mismo detector que ya usan contratos públicos y fondos UE, pero probando
     # también variantes de orden de nombre (ver _variantes_nombre_para_detector)
@@ -26248,7 +26280,8 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
     </div>
   </div>
   <script>window.__PROVINCIA__ = "";</script>
-  <script>{_ADV_SEARCH_JS}</script>"""
+  <script>{_ADV_SEARCH_JS}</script>
+  <script>{_PORTADA_VIEJA_JS}</script>"""
 
     return _page_shell("Dinero Público | " + _t("Contratación pública en España"), body,
                         description=_t("Consulta los contratos públicos adjudicados en España con los directivos "
@@ -26976,6 +27009,15 @@ def _diagnostico_arranque_publico():
     }
 
 
+def _portada_version_fecha(v):
+    """La fecha «Datos actualizados el ...» de una versión de la cabecera de la portada, en texto, o ""."""
+    try:
+        f = v[-1] if v else None
+        return f.strftime("%Y-%m-%d") if hasattr(f, "strftime") else str(f or "")
+    except Exception:
+        return ""
+
+
 def _paginas_portadas_estado():
     """Revisión diaria del 27-11-2026: de cada idioma, cuándo se montó la portada guardada (hora UTC, la misma del
     <meta name="dp-montada"> de la página), qué día peninsular y si viene de la copia de arranque. Nada interno."""
@@ -26985,8 +27027,11 @@ def _paginas_portadas_estado():
             for k, e in _paginas_cache.items():
                 if len(k) == 2 and k[1] == "/":
                     ts = e.get("ts_copia") if e.get("de_copia") else e["ts"]
+                    v = e.get("version")
                     out[k[0]] = {"montada_utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(ts)),
-                                 "dia": e.get("dia") or "", "de_copia": bool(e.get("de_copia"))}
+                                 "dia": e.get("dia") or "", "de_copia": bool(e.get("de_copia")),
+                                 # 03-12-2026: fecha «Datos actualizados el» y municipios con que se montó
+                                 "datos_del": _portada_version_fecha(v), "municipios": v[0] if v else None}
     except Exception as ex:
         out = {"error": type(ex).__name__}
     return out
@@ -31797,8 +31842,10 @@ def _paginas_cambio_de_dia(hoy):
 def _pagina_guardar(clave, html_txt, grupo=None):
     ts = time.time()
     gz = _gzip.compress(_paginas_sello(html_txt, ts).encode("utf-8"), compresslevel=6, mtime=0)
+    version = _portada_version_actual() if _es_portada(clave) else None
     with _paginas_lock:
-        _paginas_cache[clave] = {"gz": gz, "ts": ts, "refrescando": False, "grupo": grupo, "dia": _paginas_dia(ts)}
+        _paginas_cache[clave] = {"gz": gz, "ts": ts, "refrescando": False, "grupo": grupo, "dia": _paginas_dia(ts),
+                                 "version": version}
         _paginas_cache.move_to_end(clave)
         if grupo in _PAGINAS_CUPO:
             del_grupo = [k for k, e in _paginas_cache.items() if e.get("grupo") == grupo]
@@ -31941,6 +31988,50 @@ def _portada_cabecera(calcular, ahora_s=None):
     return nuevo
 
 
+# Revisión diaria del 03-12-2026: /ca/ decía «Dades actualitzades el 29-11-2026» y 3.582 municipis (montada el 30-11)
+# y /gl/ el 01-12, mientras / y /eu/ ya decían 03-12 y 3.571. Nuestra caché no puede servir a una persona una portada
+# de otro día (27-11, PR #78) y el diagnóstico público daba las cuatro montadas el 03-12: esas copias venían de fuera
+# (una pestaña abierta desde entonces, que el navegador restaura sin volver a pedirla, o la caché de un proxy). Además,
+# dentro del mismo día una portada solo se volvía a montar si alguien pedía otra y veía cambiar las cifras. Ahora:
+#  1. cada portada guardada lleva la «versión de los datos» con que se montó (la cabecera común: fecha «Datos
+#     actualizados el...» y cifras) y, si la de cualquier idioma cambia, una portada de otra versión deja de servirse a
+#     las personas (se vuelve a montar en la misma petición, como una de otro día) y las demás se montan en segundo
+#     plano (_portada_cabecera, ya existía);
+#  2. la portada va con «Cache-Control: no-cache, private»: ningún proxy ni servicio intermedio la guarda (el
+#     navegador sí, pero la vuelve a validar con el ETag);
+#  3. la propia página mira su <meta name="dp-montada">: si la pestaña enseña una portada de más de
+#     _PORTADA_VIEJA_HORAS horas (vuelta a la pestaña, página restaurada), se vuelve a pedir una vez.
+_PORTADA_CACHE_CONTROL = "no-cache, private"
+_PORTADA_VIEJA_HORAS = 4          # la caché sirve como mucho 3 h (_PAGINAS_MAX_VIEJA) a las personas
+_PORTADA_VIEJA_JS = (
+    "(function(){var H=%d*36e5;function v(){var m=document.querySelector('meta[name=\"dp-montada\"]');"
+    "if(!m)return;var t=Date.parse(m.getAttribute('content'));if(!t||Date.now()-t<H)return;"
+    "var k='dp-recarga:'+location.pathname,u=0;try{u=+sessionStorage.getItem(k)||0;"
+    "if(Date.now()-u<36e5)return;sessionStorage.setItem(k,String(Date.now()))}catch(e){return}"
+    "location.reload()}window.addEventListener('pageshow',v);"
+    "document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')v()})})();"
+    % _PORTADA_VIEJA_HORAS)
+
+
+def _es_portada(clave):
+    """La portada nacional sin parámetros, en cualquier idioma."""
+    return len(clave) == 2 and clave[1] == "/"
+
+
+def _portada_version_actual():
+    """La cabecera común de las portadas (fecha de los datos y cifras), o None si aún no se ha calculado."""
+    with _portada_cabecera_lock:
+        return _portada_cabecera_memo["valor"]
+
+
+def _portada_version_igual(e, version):
+    """¿La entrada `e` se montó con la versión de datos `version`? Sin versión conocida de alguna de las dos (no es una
+    portada, la cuenta aún no se ha hecho, viene de la copia de arranque) no se puede comparar: sí."""
+    if version is None or e is None or e.get("version") is None:
+        return True
+    return e["version"] == version
+
+
 def _pagina_remontar(clave, montar, grupo=None):
     with _paginas_fondo:
         try:
@@ -31979,10 +32070,12 @@ def _pagina_cacheada(ruta, params, montar, headers=None, gzip_ok=False, grupo=No
     cerrojo = None
     otro_dia = False
     bot = _BOT_PREFIERE_CACHE.get()
+    version = _portada_version_actual() if _es_portada(clave) else None
     with _paginas_lock:
         e = _paginas_cache.get(clave)
         edad = ahora - e["ts"] if e else None
-        de_hoy = bool(e) and e.get("dia") == hoy
+        # 03-12-2026: una portada montada con datos de antes de la última actualización cuenta como de otro día
+        de_hoy = bool(e) and e.get("dia") == hoy and _portada_version_igual(e, version)
         if e and not de_hoy:
             _paginas_stats["de_otro_dia"] += 1
             otro_dia = True
@@ -32014,7 +32107,7 @@ def _pagina_cacheada(ruta, params, montar, headers=None, gzip_ok=False, grupo=No
             with _paginas_lock:
                 e = _paginas_cache.get(clave)
                 gz = (e["gz"] if e and time.time() - e["ts"] < _PAGINAS_TTL and e.get("dia") == _paginas_dia()
-                      else None)
+                      and _portada_version_igual(e, version) else None)
             if gz is None:
                 gz = _pagina_guardar(clave, _montar(), grupo)
                 with _paginas_lock:
@@ -32845,7 +32938,7 @@ def _route_get(path, qs, gzip_ok=False):
             return _pagina_cacheada(
                 "/", [("rk_comunidad", rk_comunidad)] if rk_comunidad != "todas" else [],
                 lambda: render_landing_nacional_html(_db_municipios_ligeros(), rk_comunidad=rk_comunidad),
-                headers={"Cache-Control": "no-cache"}, gzip_ok=gzip_ok)
+                headers={"Cache-Control": _PORTADA_CACHE_CONTROL}, gzip_ok=gzip_ok)
 
         datos_snap = _db_municipios_ligeros(provincia=provincia_filtro)
         return _resp(render_landing_html(datos_snap, provincia=provincia_filtro), gzip_ok=gzip_ok)
