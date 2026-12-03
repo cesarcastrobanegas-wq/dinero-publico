@@ -2801,6 +2801,14 @@ try:
 except ImportError:
     import cargos_suprimidos as _cargos_suprimidos                # python backend/app.py y scripts con "import app"
 CARGOS_SUPRIMIDOS = _cargos_suprimidos.cargar()
+# Limitación del tratamiento (art. 18 RGPD, 03-12-2026) de administradores del BORME: el nombre no se ve en la web
+# pública (filtro de salida), sin borrarlo de los datos. Solo huellas HMAC -- ver backend/limitaciones_rgpd.py.
+try:
+    from backend import limitaciones_rgpd as _limitaciones_rgpd
+except ImportError:
+    import limitaciones_rgpd as _limitaciones_rgpd
+LIMITACIONES_RGPD = _limitaciones_rgpd.cargar()
+_ETAG_SAL_LIMITACIONES = ("|".join(sorted(LIMITACIONES_RGPD)).encode() if LIMITACIONES_RGPD else b"")
 
 
 def _cargar_alcaldes_concejales():
@@ -3533,6 +3541,51 @@ def _cargar_administradores_borme():
 
 ADMINISTRADORES_BORME = _cargar_administradores_borme()
 
+_LIM_RGPD = {"base": None, "nombres": frozenset(), "rx": None, "rapida": None}
+_lim_rgpd_lock = threading.Lock()
+
+
+def _lim_rgpd_estado():
+    """Nombres con limitación (normalizados) y sus expresiones, calculados del fichero del BORME cargado. Se rehace
+    solo cuando cambia el fichero (una subida nueva). Nunca registra nombres: solo cuántos."""
+    base = ADMINISTRADORES_BORME
+    if not LIMITACIONES_RGPD or _LIM_RGPD["base"] is base:
+        return _LIM_RGPD
+    with _lim_rgpd_lock:
+        if _LIM_RGPD["base"] is not base:
+            t0 = time.time()
+            nombres = _limitaciones_rgpd.nombres_limitados(
+                (v.get("nombre", "") for v in base.values() if isinstance(v, dict)), LIMITACIONES_RGPD)
+            rx = _limitaciones_rgpd.compilar(nombres)
+            # comprobación rápida antes de la expresión entera: la palabra más larga de cada nombre
+            largas = {max(_cargos_suprimidos._norm(n).replace(",", " ").split(), key=len) for n in nombres}
+            rapida = _limitaciones_rgpd.compilar(largas)
+            _LIM_RGPD.update(base=base, nombres=frozenset(_cargos_suprimidos._norm(n) for n in nombres), rx=rx,
+                             rapida=rapida)
+            _FILTRO_SALIDA_LIMPIOS.clear()      # lo ya revisado sin nombres puede tenerlos ahora
+            print(f"[limitacion] {len(nombres)} nombre(s) del BORME con limitación (de {len(LIMITACIONES_RGPD)} "
+                  f"entradas), {time.time() - t0:.1f} s", flush=True)
+    return _LIM_RGPD
+
+
+def _lim_rgpd_es_limitado(nombre):
+    return bool(LIMITACIONES_RGPD and nombre) and _cargos_suprimidos._norm(nombre) in _lim_rgpd_estado()["nombres"]
+
+
+def _tapar_nombres_limitados(crudo, ruta):
+    """(bytes, cuántos): cambia los nombres con limitación por «Nombre no mostrado» en el idioma de la ruta."""
+    if not LIMITACIONES_RGPD:
+        return crudo, 0
+    est = _lim_rgpd_estado()
+    if est["rx"] is None:
+        return crudo, 0
+    texto = crudo.decode("utf-8", "surrogateescape")
+    if not est["rapida"].search(texto):
+        return crudo, 0
+    lang = next((l for l in ("ca", "gl", "eu") if ruta == f"/{l}" or ruta.startswith(f"/{l}/")), "es")
+    texto, n = _limitaciones_rgpd.tapar(texto, est["rx"], lang)
+    return (texto.encode("utf-8", "surrogateescape"), n) if n else (crudo, 0)
+
 # ─── Solo el órgano de administración (decisiones de César, 2026-10-09) ───────────────────────────────────────────
 # 1. Apoderados y socios NO se muestran nunca: no son órgano de administración. Siguen en la tabla `directores` (no
 #    se borra nada), pero ninguna página los enseña y el extractor de la búsqueda empresa a empresa ya no los acepta.
@@ -3900,7 +3953,7 @@ def _borme_fuente_html(empresa, nif="", b=None):
         return ""
     desde = b.get("desde") or ""
     fecha = f"{desde[6:8]}/{desde[4:6]}/{desde[:4]}" if len(desde) == 8 else ""
-    doc = b.get("fuente") or ""
+    doc = "" if _lim_rgpd_es_limitado(b.get("nombre")) else (b.get("fuente") or "")    # limitación RGPD: sin anuncio
     enlace = (f' <a href="https://www.boe.es/diario_borme/txt.php?id={quote_plus(doc)}" target="_blank" rel="noopener">'
               f'{_t("anuncio")} ↗</a>') if doc else ""
     asunto = quote_plus(f"Rectificación: administrador de {empresa}")
@@ -3914,6 +3967,8 @@ def _borme_fuente_api(empresa, nif=""):
     if not b:
         return {}
     desde, doc = b.get("desde") or "", b.get("fuente") or ""
+    if _lim_rgpd_es_limitado(b.get("nombre")):
+        doc = ""                                        # limitación RGPD: sin enlace al anuncio con el nombre
     return {"directivo_fuente": "BORME",
             "directivo_desde": f"{desde[:4]}-{desde[4:6]}-{desde[6:8]}" if len(desde) == 8 else "",
             "directivo_anuncio": f"https://www.boe.es/diario_borme/txt.php?id={quote_plus(doc)}" if doc else "",
@@ -30651,7 +30706,9 @@ def _con_etag(path, si_no_coincide, code, headers, body):
             or "no-store" in headers.get("Cache-Control", "") or "Set-Cookie" in headers or "ETag" in headers):
         return code, headers, body
     cod = headers.get("Content-Encoding", "")
-    etag = 'W/"' + hashlib.sha1(bytes(body)).hexdigest()[:20] + ("-gz" if cod == "gzip" else "") + '"'
+    # 03-12-2026: con limitaciones RGPD, la lista entra en la etiqueta: el filtro de salida cambia el cuerpo DESPUÉS de
+    # calcularla, y sin esto un navegador con la copia de antes (con el nombre) recibiría un 304 y la seguiría viendo.
+    etag = 'W/"' + hashlib.sha1(bytes(body) + _ETAG_SAL_LIMITACIONES).hexdigest()[:20] + ("-gz" if cod == "gzip" else "") + '"'
     headers = dict(headers)
     headers["ETag"] = etag
     vary = headers.get("Vary", "")
@@ -30758,7 +30815,7 @@ def _ruta_para_aviso(ruta, query):
 
 def _filtro_salida_dni(ruta, code, headers, body):
     """La última barrera antes de enviar una respuesta (ver arriba). Devuelve (code, headers, body)."""
-    if (not FILTRO_SALIDA_DNI or code == 206 or not isinstance(body, (bytes, bytearray)) or not body
+    if (not (FILTRO_SALIDA_DNI or LIMITACIONES_RGPD) or code == 206 or not isinstance(body, (bytes, bytearray)) or not body
             or not str(headers.get("Content-Type", "")).lower().startswith(_TIPOS_FILTRO_SALIDA)):
         return code, headers, body
     t0 = time.perf_counter()
@@ -30772,9 +30829,12 @@ def _filtro_salida_dni(ruta, code, headers, body):
         crudo = _gzip.decompress(body) if comprimido else body
     except (OSError, EOFError):
         return code, headers, body           # no es un gzip válido: se deja como venía
-    nuevo, n = enmascarar_dni_en_bytes(crudo)
+    nuevo, n = enmascarar_dni_en_bytes(crudo) if FILTRO_SALIDA_DNI else (crudo, 0)
+    nuevo, n_lim = _tapar_nombres_limitados(nuevo, ruta)      # limitación RGPD (03-12-2026)
+    if n_lim:
+        _FILTRO_SALIDA_ESTADO["nombres_limitados_tapados"] = _FILTRO_SALIDA_ESTADO.get("nombres_limitados_tapados", 0) + n_lim
     _FILTRO_SALIDA_ESTADO["revisadas"] += 1
-    if not n:
+    if not n and not n_lim:
         if len(_FILTRO_SALIDA_LIMPIOS) >= _FILTRO_SALIDA_LIMPIOS_MAX:
             _FILTRO_SALIDA_LIMPIOS.clear()
         _FILTRO_SALIDA_LIMPIOS[clave] = True
@@ -30784,6 +30844,9 @@ def _filtro_salida_dni(ruta, code, headers, body):
     headers = dict(headers)
     headers["Content-Length"] = str(len(body))
     headers.pop("ETag", None)                # el cuerpo ya no es el de esa etiqueta
+    if not n:                                # solo nombres con limitación: sin el aviso de DNI
+        _FILTRO_SALIDA_ESTADO["segundos"] += time.perf_counter() - t0
+        return code, headers, body
     _FILTRO_SALIDA_ESTADO["con_dni"] += 1
     _FILTRO_SALIDA_ESTADO["dni_tapados"] += n
     _FILTRO_SALIDA_ESTADO["segundos"] += time.perf_counter() - t0
