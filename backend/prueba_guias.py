@@ -164,6 +164,16 @@ def parte_b():
         comprobar(enlace_acceso not in t, "ficha con contratos: sin enlace a la guía del derecho de acceso")
         code, _, gl = get(f"/gl/?muni={app.quote_plus('Villaprueba Con Todo')}&provincia=burgos")
         comprobar('href="/gl/guias/contrato-menor"' in gl, "ficha en /gl/: el enlace lleva el prefijo del idioma")
+        comprobar("Que é un contrato menor e cales son os seus límites (en castelán)" in gl,
+                  "ficha en /gl/: el enlace al contrato menor traducido")
+        code, _, ca = get(f"/ca/?muni={app.quote_plus('Villaprueba Vacía')}&provincia=burgos")
+        comprobar("Com demanar-ne els contractes a l'ajuntament (en castellà)" in H.unescape(ca)
+                  and "Com demanar informació al teu ajuntament, pas a pas (en castellà)" in H.unescape(ca),
+                  "ficha sin contratos en /ca/: los dos enlaces al derecho de acceso traducidos")
+        code, _, ca = get("/ca/guias/contrato-menor")
+        comprobar("<b>Altres guies</b>" in ca, "/ca/guias: «Otras guías» traducido")
+        code, _, gl = get("/gl/guias/contrato-menor")
+        comprobar("<b>Outras guías</b>" in gl, "/gl/guias: «Otras guías» traducido")
 
         code, _, t = get(f"/?muni={app.quote_plus('Villaprueba Vacía')}&provincia=burgos")
         vacia = t.split("Sin contratos adjudicados encontrados")[1].split("</tr>")[0] if "Sin contratos adjudicados" in t else ""
