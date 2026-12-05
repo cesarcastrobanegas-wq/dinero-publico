@@ -11458,7 +11458,7 @@ def render_entidad_html(qs):
 </div>"""
     return _page_shell(f'{d["nombre"]} — {_tipo_entidad_txt(d["tipo"])}', body,
                        description=_t("Contratos públicos de {nombre}.").format(nombre=d["nombre"]),
-                       og_path=f"/entidad?id={q_id}"), 200
+                       og_path=f"/entidad?id={q_id}", show_ad_banner=_ficha_de_datos_con_anuncio(len(contratos))), 200
 
 
 def render_entidades_html(qs):
@@ -20817,10 +20817,12 @@ def _footer_html(provincia="todas"):
 </footer>"""
 
 
-def _page_shell(title, body_html, description="", extra_head="", provincia="todas", show_ad_banner=True,
+def _page_shell(title, body_html, description="", extra_head="", provincia="todas", show_ad_banner=False,
                  og_path="/", indexar=True):
     """indexar=False (05-12-2026): <meta name="robots" content="noindex, follow"> (p. ej. fichas de municipio con
-    menos de FICHA_MIN_CONTRATOS_INDEXAR contratos)."""
+    menos de FICHA_MIN_CONTRATOS_INDEXAR contratos).
+    show_ad_banner (05-12-2026, punto (e)): por defecto SIN bloque de anuncio; solo lo piden las páginas editoriales y,
+    con ANUNCIOS_EN_FICHAS, las fichas de datos grandes (ver ANUNCIOS_EN_FICHAS). El script de AdSense va siempre."""
     full_title = title if "|" in title else f"{title} | Dinero Público"
     # Google Noticias (29-11-2026): toda pieza PUBLICADA de /casos con fechas en _CASOS_FECHAS lleva, debajo del título,
     # cuándo se publicó y se actualizó y quién firma, y en la cabecera su NewsArticle. Va aquí y no en _caso_pagina
@@ -22146,6 +22148,22 @@ def _indice_muestra_pequena(f):
 # municipios fuera del padrón), la ficha se indexa como hasta ahora y no lleva anuncios. Nunca espera al cálculo.
 FICHA_MIN_CONTRATOS_INDEXAR = 5
 FICHA_MIN_CONTRATOS_ANUNCIOS = _INDICE_MIN_CONTRATOS_RANKING
+# ─── Anuncios solo en páginas editoriales (05-12-2026, INFORME ADSENSE, punto (e)) ─────────────────────────────────────
+# Hasta que AdSense apruebe el sitio, los bloques de anuncio (_ad_banner_html) solo salen en las páginas editoriales:
+# casos (índice, cada caso y su traducción), guías, política editorial y quién soy. Ninguna página de datos lleva
+# anuncio: fichas de municipio, empresa y entidad, rankings, portadas, buscador, convocatorias... (_page_shell ya no
+# pinta el bloque salvo que se le pida con show_ad_banner=True). El script de AdSense sigue en la cabecera de TODAS las
+# páginas: lo necesita la revisión.
+# Para volver a abrirlos en las fichas con FICHA_MIN_CONTRATOS_ANUNCIOS contratos o más (municipio, empresa indexada y
+# entidad, solo en castellano), poner ANUNCIOS_EN_FICHAS a True aquí o la variable de entorno ANUNCIOS_EN_FICHAS=1.
+ANUNCIOS_EN_FICHAS = os.environ.get("ANUNCIOS_EN_FICHAS", "").strip() == "1"
+
+
+def _ficha_de_datos_con_anuncio(n_contratos):
+    """¿Lleva bloque de anuncio una ficha de datos (municipio, empresa, entidad) con n_contratos? Solo si
+    ANUNCIOS_EN_FICHAS, desde FICHA_MIN_CONTRATOS_ANUNCIOS y en castellano (las copias gl/ca/eu llevan noindex)."""
+    return (ANUNCIOS_EN_FICHAS and n_contratos is not None and n_contratos >= FICHA_MIN_CONTRATOS_ANUNCIOS
+            and _I18N_IDIOMA.get() == "es")
 _FICHA_CONTRATOS_MAPA = {"filas": None, "mapa": {}}
 
 
@@ -25302,12 +25320,14 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
   {compartir_html}"""
 
     # 05-12-2026 (INFORME ADSENSE, punto (b)): ficha de UN municipio con pocos contratos -> noindex; anuncios solo con
-    # FICHA_MIN_CONTRATOS_ANUNCIOS o más (ver _contratos_ficha). El resto de usos de render_html, como siempre.
-    indexar, anuncios = True, True
+    # FICHA_MIN_CONTRATOS_ANUNCIOS o más (ver _contratos_ficha). Punto (e): y solo con ANUNCIOS_EN_FICHAS. El resto de
+    # usos de render_html (portadas, listas) son páginas de datos: sin anuncio.
+    indexar, anuncios = True, False
     if muni_filter and len(datos) == 1:
         prov_ficha = datos[0].get("provincia", provincia)
         indexar = _ficha_indexable(muni_display, prov_ficha)
-        anuncios = _ficha_con_anuncios(muni_display, prov_ficha)
+        anuncios = _ficha_con_anuncios(muni_display, prov_ficha) and _ficha_de_datos_con_anuncio(
+            _contratos_ficha(muni_display, prov_ficha))
     return _page_shell(titulo, body, description=descripcion, provincia=provincia, og_path=og_path,
                        indexar=indexar, show_ad_banner=anuncios)
 
@@ -27719,7 +27739,8 @@ def render_casos_index_html():
 </div>"""
     return _page_shell("Casos", body,
                         description="Investigaciones y casos concretos detrás de los datos de "
-                                     "Dinero Público: cómo verificamos lo que mostramos.", og_path="/casos")
+                                     "Dinero Público: cómo verificamos lo que mostramos.", og_path="/casos",
+                        show_ad_banner=True)
 
 
 # ─── Casos del 2026-09-30 (encargo de César: 4 piezas cortas de 200-400 palabras) + página de metodología ─────────
@@ -27983,7 +28004,8 @@ def render_politica_editorial_html():
 </div>"""
     return _page_shell("Política editorial", body,
                        description="Cómo elige, comprueba y corrige Dinero Público sus piezas: fuentes oficiales, "
-                                   "derecho de réplica y correcciones.", og_path="/politica-editorial")
+                                   "derecho de réplica y correcciones.", og_path="/politica-editorial",
+                       show_ad_banner=True)
 
 
 def _caso_pagina(og_path, titulo, cuerpo_html, description):
@@ -27993,7 +28015,7 @@ def _caso_pagina(og_path, titulo, cuerpo_html, description):
   {_share_buttons_html(og_path, titulo)}
   <p><a href="/casos">← Volver a Casos</a></p>
 </div>"""
-    return _page_shell(f"Caso: {titulo}", body, description=description, og_path=og_path)
+    return _page_shell(f"Caso: {titulo}", body, description=description, og_path=og_path, show_ad_banner=True)
 
 
 def render_caso_menores_imposibles_html():
@@ -29405,7 +29427,7 @@ def _caso_traducido_html(slug, qs):
   {_share_buttons_html(og_path, titulo)}
   <p><a href="/casos">{esc(tx["volver"])}</a></p>
 </div>"""
-    return _page_shell(f'{tx["prefijo"]}: {titulo}', body, description=desc, og_path=og_path)
+    return _page_shell(f'{tx["prefijo"]}: {titulo}', body, description=desc, og_path=og_path, show_ad_banner=True)
 
 
 def render_metodologia_html():
@@ -29662,7 +29684,7 @@ def render_caso_archena_dyntra_html():
     body = body.replace('<p><a href="/casos">← Volver a Casos</a></p>',
                          _share_buttons_html(_og_path, _titulo) + '\n  <p><a href="/casos">← Volver a Casos</a></p>')
     return _page_shell("Caso: Archena, primera en transparencia según Dyntra — qué mide y qué no",
-                        body,
+                        body, show_ad_banner=True,
                         description="Archena encabeza el ranking regional de Dyntra con el 75% de los "
                                      "indicadores. Verificamos el dato, lo contrastamos con lo que Dyntra "
                                      "mide de verdad, y lo cruzamos con lo que tenemos indexado nosotros.",
@@ -29760,7 +29782,7 @@ def render_caso_contratos_menores_html():
     body = body.replace('<p><a href="/casos">← Volver a Casos</a></p>',
                          _share_buttons_html(_og_path, _titulo) + '\n  <p><a href="/casos">← Volver a Casos</a></p>')
     return _page_shell("Caso: lo que una empresa que no aparecía nos enseñó sobre los contratos menores",
-                        body,
+                        body, show_ad_banner=True,
                         description="Por qué una empresa activa en el sector local puede no tener "
                                      "ninguna adjudicación indexada, y cómo eso nos llevó a construir "
                                      "la sección de contratos menores de Dinero Público.",
@@ -29823,7 +29845,7 @@ def render_caso_contratos_menores_coladero_html():
     body = body.replace('<p><a href="/casos">← Volver a Casos</a></p>',
                          _share_buttons_html(_og_path, _titulo) + '\n  <p><a href="/casos">← Volver a Casos</a></p>')
     return _page_shell("Caso: el coladero de los contratos menores — auditoría de 29 grandes ciudades",
-                        body,
+                        body, show_ad_banner=True,
                         description="1.069.237 contratos menores en cinco años y cada administración decide "
                                      "si los publica y cómo. Auditamos las 29 ciudades de más de 100.000 "
                                      "habitantes que nos faltaban. Firma la petición para cambiarlo por ley.",
@@ -29890,7 +29912,7 @@ def render_caso_sueldo_cero_html():
     body = body.replace('<p><a href="/casos">← Volver a Casos</a></p>',
                          _share_buttons_html(_og_path, _titulo) + '\n  <p><a href="/casos">← Volver a Casos</a></p>')
     return _page_shell("Caso: el sueldo de alcaldesa en 0€ que no es un error",
-                        body,
+                        body, show_ad_banner=True,
                         description="Por qué tres alcaldesas de la provincia de Barcelona figuran sin "
                                      "sueldo municipal: qué dice la fuente oficial y qué no dice.",
                         og_path=_og_path)
@@ -29968,7 +29990,7 @@ def render_caso_quiebras_vitoria_html():
     body = body.replace('<p><a href="/casos">← Volver a Casos</a></p>',
                          _share_buttons_html(_og_path, _titulo) + '\n  <p><a href="/casos">← Volver a Casos</a></p>')
     return _page_shell("Caso: el patrón de quiebras en los servicios deportivos de Vitoria-Gasteiz",
-                        body,
+                        body, show_ad_banner=True,
                         description="Disport Eki y Prismaglobal, dos empresas subcontratadas por el "
                                      "Ayuntamiento de Vitoria-Gasteiz para gestionar instalaciones "
                                      "deportivas municipales, entraron en concurso de acreedores con "
@@ -30542,7 +30564,7 @@ def render_guia_licitaciones_html():
     titulo = html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip() if m else _t("Licitaciones")
     body = (f'<span class="back-link"><a href="/convocatorias">← {_t("Convocatorias abiertas")}</a></span>\n'
             f'<div class="static-page">\n{cuerpo.strip()}\n</div>')
-    return _page_shell(titulo, body, description=desc, extra_head=_GUIA_LICITACIONES_CSS, show_ad_banner=False,
+    return _page_shell(titulo, body, description=desc, extra_head=_GUIA_LICITACIONES_CSS, show_ad_banner=True,
                        og_path=_LIC_GUIA.GUIA_RUTA)
 
 
@@ -30703,7 +30725,8 @@ def render_quienes_somos_html():
 </div>"""
     return _page_shell(_t("Quién soy"), body,
                         description=_t("Dinero Público lo hace una sola persona, sin equipo ni presupuesto: quién soy, "
-                                       "qué hago con los datos públicos y cómo puedes colaborar."), og_path="/quien-soy")
+                                       "qué hago con los datos públicos y cómo puedes colaborar."), og_path="/quien-soy",
+                        show_ad_banner=True)
 
 
 _REDIRECCIONES_LEGALES = {"/privacidad": "/aviso-legal", "/cookies": "/aviso-legal#cookies",
@@ -33090,7 +33113,8 @@ def _render_empresa(con, ident, qs):
     titulo = _t("{nombre}: contratos públicos").format(nombre=nombre)
     desc = _t("Contratos públicos adjudicados a {nombre} en España: {n} contratos, por órgano y por año, con enlace a la fuente oficial.").format(
         nombre=nombre, n=fmt_num(n_total))
-    html_ = _page_shell(titulo, body, description=desc, og_path=url_propia)
+    html_ = _page_shell(titulo, body, description=desc, og_path=url_propia,
+                        show_ad_banner=indexable and _ficha_de_datos_con_anuncio(n_total))
     if indexable:
         return html_, 200, {}
     return _empresa_noindex(html_), 200, {"X-Robots-Tag": "noindex"}
