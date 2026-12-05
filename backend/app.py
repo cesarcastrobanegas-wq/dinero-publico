@@ -121,6 +121,21 @@ def _i18n_ruta_editorial(ruta):
     return any(ruta == r or ruta.startswith(r + "/") for r in _I18N_RUTAS_EDITORIALES)
 
 
+def _i18n_ficha_de_datos(ruta, query=""):
+    """Fichas de municipio (/?muni=...) y de entidad local (/entidad?id=...). 05-12-2026 (INFORME ADSENSE, punto (c)):
+    bajo /gl/, /ca/ y /eu/ solo cambia la interfaz; los datos y el título son los mismos que en castellano, así que
+    para Google eran casi duplicados (28.776 URL en el mapa). Se tratan como las editoriales: se siguen viendo en cada
+    idioma, pero con canonical al castellano, noindex, sin hreflang y fuera del mapa por idioma."""
+    if ruta.rstrip("/") == "/entidad":
+        return True
+    return ruta == "/" and bool(parse_qs(query or "").get("muni"))
+
+
+def _i18n_sin_traduccion(ruta, query=""):
+    """Páginas sin versión propia en otro idioma: las editoriales y las fichas de datos."""
+    return _i18n_ruta_editorial(ruta) or _i18n_ficha_de_datos(ruta, query)
+
+
 def _i18n_publicados():
     return [x for x in (s.strip() for s in os.environ.get("I18N_PUBLICADOS", "").split(",")) if x in I18N_IDIOMAS]
 
@@ -281,7 +296,7 @@ def _i18n_reescribir_html(texto, lang):
     texto = texto.replace('<html lang="es">', f'<html lang="{lang}">', 1)
     texto = texto.replace('content="es_ES"', f'content="{I18N_IDIOMAS[lang][1]}"', 1)
     site = re.escape(SITE_URL)
-    editorial = _i18n_ruta_editorial(_I18N_RUTA.get()[0])
+    editorial = _i18n_sin_traduccion(*_I18N_RUTA.get())   # editoriales y, desde el 05-12-2026, fichas de datos
     if not editorial:   # editorial: canonical y og:url se quedan en la página en castellano
         texto = re.sub(rf'(<link rel="canonical" href="){site}/', rf"\g<1>{SITE_URL}{pref}/", texto, count=1)
         texto = re.sub(rf'(<meta property="og:url" content="){site}/', rf"\g<1>{SITE_URL}{pref}/", texto, count=1)
@@ -295,7 +310,7 @@ def _i18n_hreflang_html(og_path=None):
     """<link rel="alternate" hreflang> de la página actual en castellano y en cada idioma publicado (+ x-default).
     Vacío si no hay idiomas publicados o si la página es editorial (no tiene versión traducida)."""
     ruta, query = _I18N_RUTA.get()
-    if not _i18n_publicados() or _i18n_ruta_editorial(ruta):
+    if not _i18n_publicados() or _i18n_sin_traduccion(ruta, query):
         return ""
     if og_path:   # la misma URL que el canonical de la página (Google pide que hreflang apunte a las canónicas)
         ruta, _, query = og_path.partition("?")
@@ -315,7 +330,7 @@ def _i18n_ajustar_respuesta(resp, lang, gzip_ok):
     ctype = headers.get("Content-Type", "")
     if body and ctype.startswith("text/html") and headers.get("Content-Encoding") != "gzip":
         body = _i18n_reescribir_html(body.decode("utf-8"), lang).encode("utf-8")
-    if (lang not in _i18n_publicados() or _i18n_ruta_editorial(_I18N_RUTA.get()[0])) and ctype.startswith("text/html"):
+    if (lang not in _i18n_publicados() or _i18n_sin_traduccion(*_I18N_RUTA.get())) and ctype.startswith("text/html"):
         headers["X-Robots-Tag"] = "noindex"
     if (gzip_ok and body and headers.get("Content-Encoding") != "gzip"
             and ctype.startswith(("text/", "application/json", "application/xml", "application/javascript"))):
@@ -20803,7 +20818,9 @@ def _footer_html(provincia="todas"):
 
 
 def _page_shell(title, body_html, description="", extra_head="", provincia="todas", show_ad_banner=True,
-                 og_path="/"):
+                 og_path="/", indexar=True):
+    """indexar=False (05-12-2026): <meta name="robots" content="noindex, follow"> (p. ej. fichas de municipio con
+    menos de FICHA_MIN_CONTRATOS_INDEXAR contratos)."""
     full_title = title if "|" in title else f"{title} | Dinero Público"
     # Google Noticias (29-11-2026): toda pieza PUBLICADA de /casos con fechas en _CASOS_FECHAS lleva, debajo del título,
     # cuándo se publicó y se actualizó y quién firma, y en la cabecera su NewsArticle. Va aquí y no en _caso_pagina
@@ -20848,7 +20865,8 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
         og_img_alt = esc(_caso_imagen_alt(og_path[len("/casos/"):].strip("/")))
     else:
         og_img_alt = esc(full_title) if og_img else "Dinero Público"
-    aviso_cookies = _t("Usamos cookies propias y de terceros (Google Analytics y, en el futuro, publicidad de Google "
+    # 05-12-2026 (INFORME ADSENSE, punto (a)): fuera el «en el futuro»; el script de AdSense ya va en todas las páginas.
+    aviso_cookies = _t("Usamos cookies propias y de terceros (Google Analytics y publicidad de Google "
                        "AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}.").format(
         enlace=f'<a href="/aviso-legal">{_t("más información")}</a>')
     return f"""<!DOCTYPE html>
@@ -20862,7 +20880,7 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
 <title>{esc(full_title)}</title>
 <script>{_i18n_js_head()}</script>{_i18n_hreflang_html(og_path)}
 <meta name="description" content="{desc}">
-<meta name="robots" content="index, follow">
+<meta name="robots" content="{"index, follow" if indexar else "noindex, follow"}">
 <link rel="canonical" href="{esc(og_url)}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22117,6 +22135,41 @@ def _indice_filas_ranking(filas=None):
 
 def _indice_muestra_pequena(f):
     return f["indice"] is not None and not f["en_ranking"]
+
+
+# ─── Fichas de municipio con pocos datos: noindex y sin anuncios (05-12-2026, INFORME ADSENSE, punto (b)) ──────────
+# AdSense rechazó el sitio por «contenido de bajo valor»: ~2.000 fichas de municipio sin ningún contrato y ~1.200 con
+# 1-4, todas indexadas. Por debajo de FICHA_MIN_CONTRATOS_INDEXAR la ficha se sigue viendo igual, pero lleva noindex y
+# sale de /sitemap.xml; los anuncios, solo desde FICHA_MIN_CONTRATOS_ANUNCIOS (el mismo 20 del ranking). La cuenta es
+# la del Índice (n_contratos: formales de los últimos 5 años + menores), la que la ficha enseña como «Tenemos N
+# contratos de este municipio». Si no se sabe (Índice aún sin calcular al arrancar, pseudo-municipios como la AGE,
+# municipios fuera del padrón), la ficha se indexa como hasta ahora y no lleva anuncios. Nunca espera al cálculo.
+FICHA_MIN_CONTRATOS_INDEXAR = 5
+FICHA_MIN_CONTRATOS_ANUNCIOS = _INDICE_MIN_CONTRATOS_RANKING
+_FICHA_CONTRATOS_MAPA = {"filas": None, "mapa": {}}
+
+
+def _contratos_ficha(municipio, provincia):
+    """n_contratos del Índice para la ficha, o None si no se sabe. Lee el Índice ya calculado, sin esperar a nadie."""
+    with _indice_transparencia_cache_lock:
+        filas = _INDICE_TRANSPARENCIA_CACHE["filas"]
+    if not filas or not municipio:
+        return None
+    if _FICHA_CONTRATOS_MAPA["filas"] is not filas:      # el Índice se ha recalculado: se rehace el mapa (~8.000)
+        _FICHA_CONTRATOS_MAPA["mapa"] = {clave_municipio(f["municipio"], f.get("provincia")): f.get("n_contratos")
+                                         for f in filas}
+        _FICHA_CONTRATOS_MAPA["filas"] = filas
+    return _FICHA_CONTRATOS_MAPA["mapa"].get(clave_municipio(municipio, provincia))
+
+
+def _ficha_indexable(municipio, provincia):
+    n = _contratos_ficha(municipio, provincia)
+    return n is None or n >= FICHA_MIN_CONTRATOS_INDEXAR
+
+
+def _ficha_con_anuncios(municipio, provincia):
+    n = _contratos_ficha(municipio, provincia)
+    return n is not None and n >= FICHA_MIN_CONTRATOS_ANUNCIOS
 
 
 
@@ -25248,7 +25301,15 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
   {cards}
   {compartir_html}"""
 
-    return _page_shell(titulo, body, description=descripcion, provincia=provincia, og_path=og_path)
+    # 05-12-2026 (INFORME ADSENSE, punto (b)): ficha de UN municipio con pocos contratos -> noindex; anuncios solo con
+    # FICHA_MIN_CONTRATOS_ANUNCIOS o más (ver _contratos_ficha). El resto de usos de render_html, como siempre.
+    indexar, anuncios = True, True
+    if muni_filter and len(datos) == 1:
+        prov_ficha = datos[0].get("provincia", provincia)
+        indexar = _ficha_indexable(muni_display, prov_ficha)
+        anuncios = _ficha_con_anuncios(muni_display, prov_ficha)
+    return _page_shell(titulo, body, description=descripcion, provincia=provincia, og_path=og_path,
+                       indexar=indexar, show_ad_banner=anuncios)
 
 
 def _personalizacion_html():
@@ -30645,6 +30706,10 @@ def render_quienes_somos_html():
                                        "qué hago con los datos públicos y cómo puedes colaborar."), og_path="/quien-soy")
 
 
+_REDIRECCIONES_LEGALES = {"/privacidad": "/aviso-legal", "/cookies": "/aviso-legal#cookies",
+                          "/contacto": "/aviso-legal#contacto"}
+
+
 def render_aviso_legal_html():
     # Nota bajo el título (2026-10-07). En las versiones traducidas: es texto jurídico y la traducción no la ha
     # revisado un jurista ni un hablante nativo, así que prevalece el castellano y se pide ayuda para mejorarla. El
@@ -30697,17 +30762,17 @@ def render_aviso_legal_html():
   <p>{_t('Para ejercer tus derechos de acceso, rectificación, supresión, oposición o limitación del tratamiento, escribe a <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>.')}</p>
 
   {alertas_legal}
-  <h2>{_t("Cookies y publicidad")}</h2>
+  <h2 id="cookies">{_t("Cookies y publicidad")}</h2>
   <p>{_t("Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:")}</p>
   <ul>
     <li>{_t("<b>Google Analytics</b> — estadísticas de uso agregadas del sitio.")}</li>
-    <li>{_t("<b>Google AdSense</b> — cuando esté activo, para mostrar publicidad, en algunos casos personalizada según tus intereses.")}</li>
+    <li>{_t("<b>Google AdSense</b> — para mostrar publicidad, en algunos casos personalizada según tus intereses.")}</li>
   </ul>
   <p>{_t("Puedes aceptar o rechazar estas cookies en cualquier momento desde el enlace <b>«Preferencias de cookies»</b> en el pie de página de cualquier página del sitio — rechazarlas no impide usar la web con normalidad, solo desactiva las estadísticas y la publicidad.")}</p>
   <p>{_t('Más información sobre cómo Google usa los datos en sitios que utilizan sus servicios de publicidad: <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">Cómo usa Google los datos de los sitios o las apps que utilizan sus servicios</a>.')}</p>
   <p>{_t("Aparte de lo anterior, el sitio lleva un recuento propio de visitas que no usa cookies ni guarda direcciones IP completas. Para detectar rastreadores abusivos se guarda, sumada por día, la red de cada visita: la dirección IP recortada a su bloque (por ejemplo, 192.0.2.0/24). De los días ya cerrados solo se conservan las 100 redes con más tráfico, durante 30 días. Para no contar dos veces al mismo visitante se calcula una huella a partir de la dirección IP y del navegador, mezclada con una clave aleatoria que se destruye cada semana junto con las huellas. Del resto solo se conservan sumas (visitas por día y por semana).")}</p>
 
-  <h2>{_t("Contacto")}</h2>
+  <h2 id="contacto">{_t("Contacto")}</h2>
   <a class="contact-btn" href="mailto:contacto@dinero-publico.com">✉ contacto@dinero-publico.com</a>
 </div>"""
     return _page_shell(_t("Aviso Legal"), body,
@@ -33287,6 +33352,12 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/aviso-legal":
         return _resp(render_aviso_legal_html(), gzip_ok=gzip_ok)
 
+    # 05-12-2026 (INFORME ADSENSE, punto (a)): privacidad, cookies y contacto viven dentro de /aviso-legal; estas tres
+    # direcciones, que la revisión de AdSense suele probar, daban 404. Bajo /gl/, /ca/ y /eu/ la redirección se
+    # prefija sola (_i18n_ajustar_respuesta).
+    if path.rstrip("/") in _REDIRECCIONES_LEGALES:
+        return 301, {"Location": _REDIRECCIONES_LEGALES[path.rstrip("/")], "Content-Length": "0"}, b""
+
     if path == "/ads.txt":
         # Autorización de vendedores de AdSense (estándar IAB ads.txt): texto plano en la raíz del dominio.
         body = f"google.com, {ADSENSE_CLIENT_ID.removeprefix('ca-')}, DIRECT, f08c47fec0942fa0\n"
@@ -33361,6 +33432,8 @@ def _route_get(path, qs, gzip_ok=False):
         # /rankings con parámetros (provincia, comunidad...) ya no va en el sitemap: robots.txt lo bloquea desde el
         # 2026-10-03 (ver /robots.txt); solo /rankings a secas, arriba.
         for m, prov in entradas:
+            if not _ficha_indexable(m, prov):     # 05-12-2026: fichas con noindex fuera del mapa (ver _contratos_ficha)
+                continue
             # 2026-10-16: con esc(): el "&provincia=" sin escapar dejaba el sitemap entero como XML no válido
             urls.append(f"  <url><loc>{esc(SITE_URL)}/{esc('?muni=' + quote_plus(m) + _q_prov(prov))}</loc><changefreq>daily</changefreq></url>")
         # Idiomas publicados (I18N_PUBLICADOS): la misma URL con su prefijo, salvo las páginas editoriales, que no
@@ -33373,7 +33446,8 @@ def _route_get(path, qs, gzip_ok=False):
         por_idioma = []
         for i, u in enumerate(urls):
             resto = u.split(base_loc, 1)[1].split("</loc>", 1)[0]
-            if not publicados or _i18n_ruta_editorial(("/" + resto).split("?", 1)[0]):
+            ruta_u, _, query_u = html.unescape("/" + resto).partition("?")
+            if not publicados or _i18n_sin_traduccion(ruta_u, query_u):
                 continue
             alternos = [("es", "")] + [(lang, f"{lang}/") for lang in publicados] + [("x-default", "")]
             enlaces = "".join(f'<xhtml:link rel="alternate" hreflang="{lang}" href="{esc(SITE_URL)}/{pref}{resto}"/>'

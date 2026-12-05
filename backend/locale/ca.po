@@ -579,8 +579,8 @@ msgid "Enlaces de interés:"
 msgstr "Enllaços d'interès:"
 
 #: app.py:19414
-msgid "Usamos cookies propias y de terceros (Google Analytics y, en el futuro, publicidad de Google AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}."
-msgstr "Fem servir galetes pròpies i de tercers (Google Analytics i, en el futur, publicitat de Google AdSense) per analitzar l'ús del lloc i, si les acceptes, mostrar anuncis — {enlace}."
+msgid "Usamos cookies propias y de terceros (Google Analytics y publicidad de Google AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}."
+msgstr "Fem servir galetes pròpies i de tercers (Google Analytics i publicitat de Google AdSense) per analitzar l'ús del lloc i, si les acceptes, mostrar anuncis — {enlace}."
 
 #: app.py:19416
 msgid "más información"
@@ -3053,8 +3053,8 @@ msgid "<b>Google Analytics</b> — estadísticas de uso agregadas del sitio."
 msgstr "<b>Google Analytics</b> — estadístiques d'ús agregades del lloc."
 
 #: app.py:27319
-msgid "<b>Google AdSense</b> — cuando esté activo, para mostrar publicidad, en algunos casos personalizada según tus intereses."
-msgstr "<b>Google AdSense</b> — quan estigui actiu, per mostrar publicitat, en alguns casos personalitzada segons els teus interessos."
+msgid "<b>Google AdSense</b> — para mostrar publicidad, en algunos casos personalizada según tus intereses."
+msgstr "<b>Google AdSense</b> — per mostrar publicitat, en alguns casos personalitzada segons els teus interessos."
 
 #: app.py:27321
 msgid "Puedes aceptar o rechazar estas cookies en cualquier momento desde el enlace <b>«Preferencias de cookies»</b> en el pie de página de cualquier página del sitio — rechazarlas no impide usar la web con normalidad, solo desactiva las estadísticas y la publicidad."
