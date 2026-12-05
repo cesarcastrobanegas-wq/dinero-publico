@@ -85,6 +85,16 @@ def parte_a():
         for palabra in ("fraude", "corrupto", "ilegal", "delito"):
             comprobar(palabra not in plano.lower(), f"{slug}: lenguaje neutral (sin «{palabra}»)")
 
+    # Correcciones de César (05-12-2026) a «Cómo leer una ficha de municipio»
+    plano = texto(leer("como-leer-ficha-municipio"))
+    for frase in ("quiere decir que no hemos encontrado sus contratos en las fuentes que leemos",
+                  "se indica como tal y no se muestra su DNI",
+                  "Si la persona ha ejercido sus derechos de protección de datos, aparece como «Nombre no mostrado»",
+                  "en la ficha puedes dejar un comentario"):
+        comprobar(frase in plano, f"ficha: dice «{frase}»")
+    for frase in ("no publica sus contratos donde podemos leerlos", "nunca se muestra su DNI"):
+        comprobar(frase not in plano, f"ficha: ya no dice «{frase}»")
+
 
 def parte_b():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="guias_"), HTTP_PROXY="http://127.0.0.1:9",
@@ -162,6 +172,11 @@ def parte_b():
         cm = t.split('class="cm-card"')[1].split("</details>")[0] if 'class="cm-card"' in t else ""
         comprobar(enlace_cm in cm, "ficha con menores: la sección de menores enlaza a la guía del contrato menor")
         comprobar(enlace_acceso not in t, "ficha con contratos: sin enlace a la guía del derecho de acceso")
+        # lo que la guía promete existe en la ficha: el formulario de comentarios y el texto «Nombre no mostrado»
+        comprobar('class="comentarios-card"' in t and 'action="/comentario"' in t,
+                  "ficha: tiene el formulario para dejar un comentario (lo dice la guía)")
+        with open(os.path.join(BASE_DIR, "app.py"), encoding="utf-8") as f:
+            comprobar('_t("Nombre no mostrado")' in f.read(), "la web usa «Nombre no mostrado» (lo dice la guía)")
         code, _, gl = get(f"/gl/?muni={app.quote_plus('Villaprueba Con Todo')}&provincia=burgos")
         comprobar('href="/gl/guias/contrato-menor"' in gl, "ficha en /gl/: el enlace lleva el prefijo del idioma")
         comprobar("Que é un contrato menor e cales son os seus límites (en castelán)" in gl,
