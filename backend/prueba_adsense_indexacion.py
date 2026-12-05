@@ -80,6 +80,9 @@ def main():
              for n, k in FICHAS.items() if k is not None]
     app._INDICE_TRANSPARENCIA_CACHE.update(ts=time.time(), filas=filas)
     app.ADSENSE_SLOT_ID = "1234567890"     # para que _ad_banner_html pinte el <ins> y se vea dónde sale
+    # Punto (e): los anuncios en fichas van tras ANUNCIOS_EN_FICHAS (apagado hasta la aprobación). Aquí se enciende para
+    # probar el umbral de 20 del punto (b); apagado, ninguna ficha lleva anuncio (ver prueba_adsense_anuncios.py).
+    app.ANUNCIOS_EN_FICHAS = True
 
     esperado = {  # nombre: (indexar, anuncios)
         "Villaprueba del Vacío": (False, False), "Villaprueba de Pocos": (False, False),
@@ -91,6 +94,10 @@ def main():
         comprobar(robots(t) == ("index, follow" if indexar else "noindex, follow"), f"{nombre}: robots {robots(t)}")
         comprobar(('class="adsbygoogle"' in t) == anuncios, f"{nombre}: anuncios {anuncios}")
         comprobar(app._ficha_indexable(nombre, "burgos") == indexar, f"{nombre}: _ficha_indexable")
+    app.ANUNCIOS_EN_FICHAS = False
+    code, _, t = get(f"/?muni={app.quote_plus('Villaprueba de Muchos')}&provincia=burgos")
+    comprobar('class="adsbygoogle"' not in t, "ANUNCIOS_EN_FICHAS apagado: la ficha de 25 contratos sin anuncio")
+    app.ANUNCIOS_EN_FICHAS = True
     code, _, portada = get("/")
     comprobar(code == 200 and robots(portada) == "index, follow" and 'class="adsbygoogle"' not in portada,
               "portada: indexada y sin anuncio, como antes (ya llevaba show_ad_banner=False)")
