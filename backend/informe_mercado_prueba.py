@@ -55,6 +55,21 @@ def base(ruta):
                          importe_num=300000, fecha="2025-04-01",
                          organo="Gerencia de la Empresa Municipal de Aguas y Saneamiento de Murcia S.A.",
                          licitacion_id="O1", cargo=""))
+    # 06-12-2026: licitaciones sin contrato (desistida y desierta), un contrato repetido y una consejería renombrada
+    formales.append(dict(titulo="Concesión del servicio de limpieza viaria y alcantarillado", empresa="No localizada",
+                         nif="", importe_num=200000000, fecha="2025-10-31", organo="Pleno del Ayuntamiento de Villaprueba",
+                         licitacion_id="D1", cargo="", resultado_code="4", importe_tipo="presupuesto"))
+    formales.append(dict(titulo="Limpieza de la piscina municipal", empresa="No localizada", nif="", importe_num=10000,
+                         fecha="2025-09-01", organo="Ayuntamiento de Villaprueba", licitacion_id="D2", cargo="",
+                         resultado_code="3", importe_tipo="presupuesto"))
+    for f, url in (("2025-08-01", "https://ejemplo.test/l?id=1"), ("2025-08-05", "https://ejemplo.test/l?id=1#adj-2")):
+        formales.append(dict(titulo="Limpieza de edificios, lote 2", empresa="DUPLICADA SA", nif="A00000007",
+                             importe_num=70000, fecha=f, organo="Ayuntamiento de Villaprueba", licitacion_id="DUP1",
+                             cargo="", lotes=["2"], resultado_code="9", url=url))
+    for org, exp in (("Consejería de Fomento e Infraestructuras de la Región de Murcia", "C1"),
+                     ("Consejería de Infraestructuras y Desarrollo Territorial de la Región de Murcia", "C2")):
+        formales.append(dict(titulo="Limpieza de oficinas", empresa="BRILLO COMPETIDOR SA", nif="A00000002",
+                             importe_num=25000, fecha="2025-11-11", organo=org, licitacion_id=exp, cargo=""))
     db.execute("INSERT INTO municipios VALUES (?,?,?)", ("villaprueba", "murcia", json.dumps({"contratos": formales})))
     menores = [("m1", "PERSONA AUTONOMA", 3000, "2025-02-02", "90910000", "00000001R", "propia"),
                ("m2", "LIMPIEZAS PRUEBA SL", 4000, "2025-05-05", "90911200", "B00000001", "propia"),
@@ -212,6 +227,65 @@ def main():
         ok(False, "--cpv sin sector: error")
     except SystemExit as e:
         ok(e.code == 2, "--cpv sin sector: error")
+    # ── 06-12-2026: revisión de las muestras de Murcia ──
+    # 2 y 3) desiertas/desistidas fuera de los contratos (San Javier: 224 M€ de una concesión desistida)
+    ok(not any(r["exp"] in ("D1", "D2") for r in A["contratos"]), "desistida y desierta no cuentan como contratos")
+    ok(A["fallidas"]["n"] == 2 and A["fallidas"]["presupuesto"] == 200010000
+       and A["fallidas"]["motivos"] == {"desistida": 1, "desierta": 1}, "desistida y desierta, contadas aparte")
+    ok(A["sin_adj"]["n"] == 1, "«Adjudicatario no publicado» solo con el que sí se adjudicó (X1)")
+    vp = next(o for o in A["organismos"] if o["nombre"] == "Ayuntamiento de Villaprueba")
+    ok(vp["importe"] < 10000000, "el presupuesto de la desistida no infla el importe del organismo")
+    ok("1 desierta y 1 desistida" in tt or "1 desistida y 1 desierta" in tt,
+       "el PDF explica las licitaciones que quedaron sin contrato")
+    ok("no hubo adjudicatario porque no hubo contrato" in tt and "sin decir a quién" in tt,
+       "el PDF explica «Adjudicatario no publicado» y las que no están en la tabla")
+    ok(I.motivos_txt(__import__("collections").Counter({"desierta": 3, "desistida": 1, "renuncia": 1}))
+       == "3 desiertas, 1 desistida y 1 con renuncia", "motivos en texto")
+    # contrato repetido (fila por licitación y fila por adjudicación, mismo lote): una vez
+    ok(len([r for r in cs if r["exp"] == "DUP1"]) == 1, "contrato repetido (mismo expediente, lote e importe) una vez")
+    # 5) consejería renombrada: un solo organismo, con el nombre actual
+    cons = {r["organismo"] for r in cs if r["exp"] in ("C1", "C2")}
+    ok(cons == {"Consejería de Infraestructuras y Desarrollo Territorial de la Región de Murcia"},
+       "consejería renombrada agrupada con el nombre actual")
+    ok("Consejería de Fomento" not in tt, "el nombre antiguo de la consejería no sale")
+    # 4) limpieza = CPV 909 (el 90900000 a secas también)
+    ok(all(I.sector_por_cpv(c) == "Limpieza" for c in ("909", "90900000", "9091", "90919200", "90920000"))
+       and I.sector_por_cpv("90500000") == "Medio ambiente y residuos", "limpieza = CPV 909; 905 sigue en residuos")
+    # «Alcantarilla» (municipio) no es obra; «alcantarillado» sí
+    ok(I.sector_por_texto("Suministro de material de oficina para el Ayuntamiento de Alcantarilla")
+       != "Construcción y obra civil" and I.sector_por_texto("Renovación de la red de alcantarillado")
+       == "Construcción y obra civil", "«Alcantarilla» no hace obra a un contrato; «alcantarillado» sí")
+    # 1) licitaciones: margen de días y fecha de los datos
+    zips_falsos = {"a.zip": {
+        "V1": dict(id="V1", actualizado="2026-12-02T20:00:00", estado="PUB", provincia="murcia",
+                   fin_plazo="2026-12-02 10:00"),
+        "V2": dict(id="V2", actualizado="2026-12-01T09:00:00", estado="PUB", provincia="murcia",
+                   fin_plazo="2026-12-02 23:59"),
+        "V3": dict(id="V3", actualizado="2026-12-01T09:00:00", estado="PUB", provincia="murcia",
+                   fin_plazo="2026-12-03 14:00"),
+        "V4": dict(id="V4", actualizado="2026-11-20T09:00:00", estado="PUB", provincia="murcia",
+                   fin_plazo="2026-12-10 23:59"),
+        "V5": dict(id="V5", actualizado="2026-11-20T09:00:00", estado="ADJ", provincia="murcia",
+                   fin_plazo="2026-12-20 23:59")}}
+    leer_original = I._leer_zip
+    I._leer_zip = lambda ruta: zips_falsos[os.path.basename(ruta)]
+    try:
+        ahora2 = datetime(2026, 12, 2, 23, 55)
+        info = {}
+        sin_margen = I.cargar_licitaciones(["a.zip"], "murcia", ahora2, cache=False)
+        con_margen = I.cargar_licitaciones(["a.zip"], "murcia", ahora2, cache=False, margen_dias=2, info=info)
+    finally:
+        I._leer_zip = leer_original
+    ok(sorted(x["id"] for x in sin_margen) == ["V2", "V3", "V4"], "licitaciones: fuera las ya cerradas y las no PUB")
+    ok([x["id"] for x in con_margen] == ["V4"], "licitaciones: con margen de 2 días, fuera las que cierran ya")
+    ok(info["datos_hasta"][:10] == "2026-12-02" and info["cierran_ya"] == 2, "licitaciones: fecha de los datos")
+    A["lic_info"] = {"datos_hasta": "2026-11-01T10:00:00", "corte": "2026-11-06 10:00"}
+    pdf6 = os.path.join(d, "datos_lic.pdf")
+    I.informe_pdf(pdf6, A, "murcia", "2024-10-10", "2026-10-10", ahora)
+    t6 = " ".join(texto_pdf(pdf6).split())
+    ok("(datos de PLACE del 01/11/2026)" in t6 and "Solo las que cierran a partir del 06/11/2026" in t6,
+       "el PDF dice de qué día son los datos de PLACE y desde cuándo cierran las que enseña")
+    del A["lic_info"]
     print(f"\n{'TODO BIEN' if not FALLOS else str(len(FALLOS)) + ' FALLOS'} (ficheros en {d})")
     sys.exit(1 if FALLOS else 0)
 

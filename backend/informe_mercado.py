@@ -36,7 +36,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,7 +52,9 @@ FORMA_JURIDICA = re.compile(r"\b(S\.?\s?L\.?\s?U?\.?|S\.?\s?A\.?\s?U?\.?|S\.?\s?
 # (nombre, división CPV de referencia, prefijos CPV, palabras del objeto). Un contrato con CPV va al sector del prefijo
 # más largo que encaje; sin CPV (los formales de la base no lo guardan), por las palabras del objeto.
 SECTORES = [
-    ("Limpieza", "90", ("9091", "9092"), r"LIMPIEZA|LIMPIAR|DESINFECC|DESRATIZ|FUMIGA"),
+    # 909 (06-12-2026, antes 9091 y 9092): el 90900000 «servicios de limpieza e higienización» a secas también es
+    # limpieza, y con 9091/9092 se iba a «Medio ambiente y residuos» (prefijo 90)
+    ("Limpieza", "90", ("909",), r"LIMPIEZA|LIMPIAR|DESINFECC|DESRATIZ|FUMIGA"),
     ("Medio ambiente y residuos", "90", ("905", "90"), r"RESIDUO|BASURA|RECOGIDA DE|VERTED|ECOPARQUE|CONTENEDOR"),
     ("Jardinería y zonas verdes", "77", ("77",), r"JARDIN|PODA|ARBOLADO|ZONAS VERDES|DESBROCE"),
     ("Eventos, cultura y espectáculos", "92", ("7995", "92"),
@@ -71,7 +73,7 @@ SECTORES = [
      r"SEMAFOR|FOTOVOLTAIC|CERRAJER|PINTURA"),
     ("Construcción y obra civil", "45", ("45", "44"),
      r"OBRA|PAVIMENT|ASFALT|URBANIZ|REHABILIT|CONSTRUC|REFORMA|ACERA|SANEAMIENTO|ABASTECIMIENTO|CAMINO|CARRETERA|"
-     r"ALCANTARILL|DEMOLIC|HORMIG|ALBANIL|CUBIERTA"),
+     r"ALCANTARILLAD|DEMOLIC|HORMIG|ALBANIL|CUBIERTA"),     # ALCANTARILLAD: «Alcantarilla» es un municipio
     ("Ingeniería y arquitectura", "71", ("71",),
      r"REDACCION DE PROYECTO|PROYECTO TECNICO|DIRECCION DE OBRA|DIRECCION FACULTATIVA|COORDINACION DE SEGURIDAD|"
      r"ARQUITECT|INGENIERI|TOPOGRAF|ESTUDIO GEOTECNICO|AUDITORIA ENERGETICA"),
@@ -184,6 +186,10 @@ def organismo_corto(o):
 
 
 SIN_ADJUDICATARIO = {"", "NO LOCALIZADA", "NO LOCALIZADO", "DESIERTO", "DESIERTA", "SIN ADJUDICATARIO"}
+# TenderResultCode de PLACE sin contrato (los mismos que _RESULTADO_SIN_ADJUDICATARIO de app.py): 3 desierto,
+# 4 desistimiento, 5 renuncia, 6 desierto provisional, 7 desierto definitivo
+RESULTADO_SIN_CONTRATO = {"3", "4", "5", "6", "7"}
+MOTIVO_SIN_CONTRATO = {"3": "desierta", "6": "desierta", "7": "desierta", "4": "desistida", "5": "renuncia"}
 # nombres largos que se repiten mucho en la Región de Murcia
 ALIAS_ORGANISMO = {
     "gerencia de la empresa municipal de aguas y saneamiento de murcia s.a.": "Aguas de Murcia (EMUASA)",
@@ -194,11 +200,32 @@ ALIAS_ORGANISMO = {
     "dirección gerente de aguas de lorca, s.a": "Aguas de Lorca",
     "sociedadmercantil servicios comunitarios de molina, s.a": "Servicios Comunitarios de Molina (SERCOMOSA)",
 }
+# Consejerías que han cambiado de nombre (06-12-2026): PLACE guarda cada contrato con el nombre que tenía el órgano al
+# publicarlo y la misma consejería salía dos veces. Se agrupan con el nombre actual (el que trae el ZIP de PLACE de
+# noviembre de 2026). Solo cambios de nombre de la misma consejería, no reparto de competencias entre dos.
+_CARM = " de la Región de Murcia"
+CONSEJERIAS_RENOMBRADAS = {
+    "Consejería de Economía, Hacienda, Fondos Europeos y Transformación Digital":
+        "Consejería de Economía, Hacienda, Portavocía, Fondos Europeos y Transformación Digital",
+    "Consejería de Fomento e Infraestructuras": "Consejería de Infraestructuras y Desarrollo Territorial",
+    "Consejería de Turismo, Cultura, Juventud y Deportes": "Consejería de Turismo, Cultura y Deportes",
+    "Consejería de Medio Ambiente, Universidades, Investigación y Mar Menor":
+        "Consejería de Medio Ambiente, Industria, Universidades, Investigación y Mar Menor",
+}
+ALIAS_ORGANISMO.update({(v + _CARM).lower(): n + _CARM for v, n in CONSEJERIAS_RENOMBRADAS.items()})
 ALIAS_ORGANISMO = {k.rstrip(". "): v for k, v in ALIAS_ORGANISMO.items()}
 
 
 def plural(n, uno, varios):
     return f"{num(n)} {uno if n == 1 else varios}"
+
+
+def motivos_txt(motivos):
+    """Counter({'desierta': 3, 'desistida': 1}) -> «3 desiertas y 1 desistida»."""
+    pl = {"desierta": "desiertas", "desistida": "desistidas", "renuncia": "con renuncia", "otra": "otras"}
+    sg = {"renuncia": "con renuncia"}
+    partes = [plural(n, sg.get(m, m), pl.get(m, m)) for m, n in motivos.most_common()]
+    return " y ".join(partes) if len(partes) <= 2 else ", ".join(partes[:-1]) + " y " + partes[-1]
 
 
 def nombre_provincia(p):
@@ -235,12 +262,28 @@ def cargar_contratos(db, provincia, desde, hasta):
             if not (desde <= f <= hasta):
                 continue
             pf = "Persona f" in (x.get("cargo") or "")
+            rc = str(x.get("resultado_code") or "")
             regs.append(dict(nombre=(x.get("empresa") or "").strip(), nif=nif_ok(x.get("nif")), persona_fisica=pf,
                              importe=float(x.get("importe_num") or 0), fecha=f,
                              organismo=organismo_corto(x.get("organo")) or muni.split("|")[0].title(),
                              cpv="", sector=sector_por_texto(x.get("titulo")) or "Otros", tipo="formal",
                              texto=(x.get("titulo") or "").strip(), exp=x.get("licitacion_id") or "",
-                             municipio=muni.split("|")[0]))
+                             municipio=muni.split("|")[0], resultado=rc,
+                             importe_tipo=x.get("importe_tipo") or "",
+                             lotes=tuple(sorted(str(lt) for lt in (x.get("lotes") or []))),
+                             # 06-12-2026: desierta, desistida o con renuncia = NO hubo contrato. Antes contaba como
+                             # contrato «sin adjudicatario» por su presupuesto (San Javier: 224 M€ de una concesión
+                             # de agua desistida). Se apartan aquí y el informe las cuenta aparte.
+                             fallida=rc in RESULTADO_SIN_CONTRATO))
+    # el mismo contrato dos veces (una fila por licitación y otra por adjudicación, o el mismo lote repetido): uno
+    vistos_f, sin_rep = set(), []
+    for r in regs:
+        k = (r["organismo"], r["exp"], norm(r["nombre"]), round(r["importe"]), r["lotes"], r["fallida"])
+        if r["exp"] and k in vistos_f:
+            continue
+        vistos_f.add(k)
+        sin_rep.append(r)
+    regs = sin_rep
     for nombre, nif, imp, fch, org, muni, cpv, desc in c.execute(
             "SELECT adjudicatari, nif, import_num, data_adjudicacio, organisme, municipio, codi_cpv, descripcio "
             "FROM contratos_menors_locales WHERE provincia=? AND data_adjudicacio >= ? AND data_adjudicacio <= ?",
@@ -250,13 +293,14 @@ def cargar_contratos(db, provincia, desde, hasta):
                          importe=float(imp or 0), fecha=(fch or "")[:10],
                          organismo=organismo_corto(org) or (muni or "").title(), cpv=cpv,
                          sector=sector_por_cpv(cpv) or sector_por_texto(desc) or "Otros", tipo="menor",
-                         texto=(desc or "").strip(), exp="", municipio=(muni or "").split("|")[0]))
+                         texto=(desc or "").strip(), exp="", municipio=(muni or "").split("|")[0], resultado="",
+                         importe_tipo="adjudicado", lotes=(), fallida=False))
     c.close()
     # Un mismo expediente adjudicado a varias empresas con el MISMO importe (acuerdos marco, lotes sin desglose): la
     # fuente repite el total en cada una; se reparte a partes iguales para no contarlo varias veces.
     grupos = collections.defaultdict(list)
     for r in regs:
-        if r["tipo"] == "formal" and r["exp"] and r["importe"] > 0:
+        if r["tipo"] == "formal" and r["exp"] and r["importe"] > 0 and not r["fallida"]:
             grupos[(r["organismo"], r["exp"], round(r["importe"]))].append(r)
     for g in grupos.values():
         if len({norm(r["nombre"]) for r in g}) > 1:
@@ -347,10 +391,15 @@ def _zip_con_cache(ruta, provincia, cache):
         con.close()
 
 
-def cargar_licitaciones(zips, provincia, ahora, cache=True):
-    """Licitaciones de PLACE en plazo (estado PUB, fin de plazo posterior a `ahora`) de la provincia.
+def cargar_licitaciones(zips, provincia, ahora, cache=True, margen_dias=0, info=None):
+    """Licitaciones de PLACE en plazo (estado PUB, fin de plazo posterior a `ahora` + `margen_dias`) de la provincia.
     cache=True: lo leído de cada ZIP se guarda en «cache_licitaciones.sqlite» junto al ZIP y solo se relee el ZIP si
-    cambia (de ~2-4 min a segundos). cache=False: sin caché. También vale la ruta de un .sqlite."""
+    cambia (de ~2-4 min a segundos). cache=False: sin caché. También vale la ruta de un .sqlite.
+    06-12-2026: las muestras del 2-12 enseñaban licitaciones que cerraban esa misma noche o al día siguiente, vencidas
+    cuando alguien leía el PDF. margen_dias deja fuera las que cierran antes de ahora + margen (en main, 2 días por
+    defecto). info (dict): se rellena con «datos_hasta» (la última actualización que traen los ZIP: lo que se sepa
+    después de esa fecha, una anulación o una ampliación de plazo, no está) y «cierran_ya» (abiertas que quedan fuera
+    por el margen)."""
     ultimas = {}
     for ruta in zips:
         if cache:
@@ -362,9 +411,15 @@ def cargar_licitaciones(zips, provincia, ahora, cache=True):
         for i, r in del_zip.items():
             if i not in ultimas or r["actualizado"] >= ultimas[i]["actualizado"]:
                 ultimas[i] = r
-    corte = ahora.strftime("%Y-%m-%d %H:%M")
-    return [r for r in ultimas.values() if r.get("estado") in LIC.ESTADOS_ABIERTOS and r.get("provincia") == provincia
-            and (r.get("fin_plazo") or "") >= corte]
+    ya = ahora.strftime("%Y-%m-%d %H:%M")
+    corte = (ahora + timedelta(days=margen_dias)).strftime("%Y-%m-%d %H:%M")
+    en_plazo = [r for r in ultimas.values() if r.get("estado") in LIC.ESTADOS_ABIERTOS
+                and r.get("provincia") == provincia and (r.get("fin_plazo") or "") >= ya]
+    if info is not None:
+        info["datos_hasta"] = max((r.get("actualizado") or "" for r in ultimas.values()), default="")
+        info["cierran_ya"] = sum(1 for r in en_plazo if r["fin_plazo"] < corte)
+        info["corte"] = corte
+    return [r for r in en_plazo if r["fin_plazo"] >= corte]
 
 
 WEB_SUBVENCIONES = "https://dinero-publico.com/convocatorias"
@@ -482,6 +537,8 @@ def requisitos_txt(lic):
 
 def analizar(contratos, licitaciones, sector=None, nif=None):
     """Devuelve un dict con todo lo que pinta el PDF."""
+    fallidas_todas = [r for r in contratos if r.get("fallida")]
+    contratos = [r for r in contratos if not r.get("fallida")]
     empresa = None
     prefijos_propios = ()
     if nif:
@@ -570,7 +627,13 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
         fin_t = f"{a}-{3 * t:02d}-{'31' if t in (1, 4) else '30'}"
         if fechas and ini_t >= fechas[0] and fin_t <= fechas[-1]:
             tri.append((k, v))
+    # licitaciones del sector que no llegaron a contrato (desiertas, desistidas, renuncia): aparte, por su presupuesto
+    fall = [r for r in fallidas_todas if r["sector"] in sectores]
+    motivos = collections.Counter(MOTIVO_SIN_CONTRATO.get(r["resultado"], "otra") for r in fall)
+    fallidas = dict(n=len(fall), presupuesto=sum(r["importe"] for r in fall), motivos=motivos,
+                    mayor=max(fall, key=lambda r: r["importe"]) if fall else None)
     return dict(sectores=sectores, empresa=empresa, contratos=del_sector, abiertas=abiertas, ranking=ranking,
+                fallidas=fallidas,
                 ranking_n=ranking_n, otros=otros, sin_adj=sin_adj, organismos=organismos, trimestres=tri,
                 tamanos=tamanos, importe=sum(r["importe"] for r in del_sector),
                 n_formales=sum(1 for r in del_sector if r["tipo"] == "formal"),
@@ -635,6 +698,9 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                                         {"tel": CONTACTO_TEL, "email": CONTACTO_EMAIL, "web": CONTACTO_WEB}).items()
                       if (v or "").strip()}
     E = escape
+    info_lic = A.get("lic_info") or {}
+    datos_lic = (info_lic.get("datos_hasta") or "")[:10]
+    corte_lic = info_lic.get("corte") or ""
     ancho = A4[0] - 3.6 * cm
     lugar = nombre_provincia(provincia)
     periodo = f"del {fecha_corta(desde)} al {fecha_corta(hasta)}"
@@ -715,8 +781,9 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                    f"{E(', '.join(A['sectores']))} · {E(lugar)}")
         else:
             sub = f"Sector: {E(A['sectores'][0])} · {E(lugar)}"
-        h.append(P(f"{sub}<br/>Contratos adjudicados {periodo} · Licitaciones abiertas a {fecha_larga(ahora)}",
-                   "sub"))
+        h.append(P(f"{sub}<br/>Contratos adjudicados {periodo} · Licitaciones abiertas a {fecha_larga(ahora)}"
+                   + (f" (datos de PLACE del {fecha_corta(datos_lic)})" if datos_lic and datos_lic < ahora.date()
+                      .isoformat() else ""), "sub"))
         ab = A["abiertas"]
         imp_ab = sum(_f(x.get("presupuesto")) for x in ab)
         h.append(kpis([
@@ -757,6 +824,11 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                 claves.append(f"Organismo que más contratos firma: {E(bonito(o2['nombre'], 80))} "
                               f"({plural(o2['n'], 'contrato', 'contratos')} con "
                               f"{plural(len(o2['empresas']), 'empresa distinta', 'empresas distintas')}).")
+        fa = A.get("fallidas") or {}
+        if fa.get("n"):
+            claves.append(f"{plural(fa['n'], 'licitación del sector quedó', 'licitaciones del sector quedaron')} sin "
+                          f"contrato ({motivos_txt(fa['motivos'])}) por {eur(fa['presupuesto'])} de presupuesto: no "
+                          f"se cuentan como contratos adjudicados.")
         tot = A["n_formales"] + A["n_menores"]
         if tot:
             claves.append(f"El {pct(A['n_menores'], tot)} de los contratos son menores (adjudicación directa, sin "
@@ -774,8 +846,10 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         if ab:
             h.append(P(f"Publicadas en la Plataforma de Contratación del Sector Público con el plazo abierto hoy, en la "
                        f"{E(lugar)}, del sector{'es' if len(A['sectores']) > 1 else ''} "
-                       f"{E(', '.join(A['sectores']))}. Ordenadas por fecha de cierre. Importe de licitación sin IVA.",
-                       "pc"))
+                       f"{E(', '.join(A['sectores']))}. Ordenadas por fecha de cierre. Importe de licitación sin IVA."
+                       + (f" Solo las que cierran a partir del {fecha_corta(corte_lic)}: las que cierran antes no dan "
+                          f"tiempo a preparar una oferta." if corte_lic and corte_lic[:10] > ahora.date().isoformat()
+                          else ""), "pc"))
             filas = [[P("Cierra", "th"), P("Objeto y organismo", "th"), P("Importe", "thr"), P("Requisitos", "th")]]
             for x in ab[:n_lic]:
                 url = (x.get("url") or "").replace("&amp;", "&")
@@ -846,6 +920,16 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         if mas:
             h.append(P("Las que más contratos firman (más presencia, aunque sean pequeños): "
                        + "; ".join(f"{E(nombre_empresa(a['nombre'], 40))} ({num(a['n'])})" for a in mas) + ".", "pc"))
+        nota = []
+        if A["sin_adj"]["n"]:
+            nota.append("«Adjudicatario no publicado por la fuente»: contratos que la fuente da por adjudicados sin "
+                        "decir a quién.")
+        if fa.get("n"):
+            nota.append(f"No están en la tabla {plural(fa['n'], 'licitación', 'licitaciones')} del sector que "
+                        f"quedaron sin contrato ({motivos_txt(fa['motivos'])}; {eur(fa['presupuesto'])} de "
+                        f"presupuesto): no hubo adjudicatario porque no hubo contrato.")
+        if nota:
+            h.append(P(" ".join(nota), "pc"))
 
         # 4. organismos
         h.append(CondPageBreak(7 * cm))
@@ -914,10 +998,14 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             "Plataforma. Contratos: los que Dinero Público tiene de organismos de la provincia "
             f"{periodo}; un contrato menor publicado en dos fuentes cuenta una vez. Importes: el adjudicado que "
             "publica cada fuente (con o sin IVA según la fuente); algunos menores se publican sin importe; si un mismo "
-            "expediente figura con el mismo importe para varias empresas (acuerdos marco), se reparte entre ellas. "
+            "expediente figura con el mismo importe para varias empresas (acuerdos marco), se reparte entre ellas; "
+            "un contrato publicado dos veces cuenta una. Las licitaciones desiertas, desistidas o con renuncia no son "
+            "contratos y no se suman. Las consejerías que han cambiado de nombre se agrupan con el nombre actual. "
             "El sector "
             "sale del código CPV y, si no lo hay, del objeto del contrato. Licitaciones abiertas: las publicadas en "
-            "la Plataforma con el plazo abierto en la fecha del informe (no incluye las que un organismo publique "
+            "la Plataforma con el plazo abierto en la fecha del informe"
+            + (f", según los datos de la Plataforma del {fecha_corta(datos_lic)}" if datos_lic else "")
+            + " (no incluye las que un organismo publique "
             "solo en su propio perfil). Solo se identifican personas jurídicas; los contratos de autónomos y "
             "personas físicas se cuentan sin nombre. Compruebe siempre los pliegos en el anuncio oficial antes de "
             "presentarse." + (" Subvenciones: las convocatorias de la Base de Datos Nacional de Subvenciones (BDNS) "
@@ -982,8 +1070,10 @@ def main(argv=None):
     ap.add_argument("--zip", action="append", default=[])
     ap.add_argument("--nif")
     ap.add_argument("--sector")
-    ap.add_argument("--cpv", help="código CPV (o su principio, p. ej. 45 o 9091): el sector es el que le corresponde")
+    ap.add_argument("--cpv", help="código CPV (o su principio, p. ej. 45 o 909): el sector es el que le corresponde")
     ap.add_argument("--sin-subvenciones", action="store_true", help="no pedir las subvenciones a la web pública")
+    ap.add_argument("--margen-dias", type=float, default=2,
+                    help="no enseñar las licitaciones que cierran antes de este número de días (por defecto 2)")
     ap.add_argument("--web-subvenciones", default=WEB_SUBVENCIONES)
     ap.add_argument("--provincia", default="murcia")
     ap.add_argument("--desde")
@@ -1008,8 +1098,15 @@ def main(argv=None):
     hasta = a.hasta or date.fromtimestamp(os.path.getmtime(a.db)).isoformat()
     desde = a.desde or f"{int(hasta[:4]) - 2}{hasta[4:]}"
     contratos = cargar_contratos(a.db, a.provincia, desde, hasta)
-    lic = cargar_licitaciones(a.zip, a.provincia, ahora) if a.zip else []
+    info = {}
+    lic = cargar_licitaciones(a.zip, a.provincia, ahora, margen_dias=a.margen_dias, info=info) if a.zip else []
     A = analizar(contratos, lic, sector=a.sector, nif=a.nif)   # con --nif, --sector fija el sector
+    if a.zip:
+        A["lic_info"] = info
+        dh = (info.get("datos_hasta") or "")[:10]
+        if dh and (ahora.date() - date.fromisoformat(dh)).days > 1:
+            print(f"  AVISO: los ZIP de PLACE llegan al {fecha_corta(dh)}; lo publicado o anulado después no sale. "
+                  f"Para enseñarlo, bajar los ZIP del día y regenerar.", flush=True)
     if not a.sin_subvenciones:
         division = next((s[1] for s in SECTORES if s[0] == A["sectores"][0]), "") if A["sectores"] else ""
         A["subvenciones"] = cargar_subvenciones(a.provincia, division, a.web_subvenciones)
