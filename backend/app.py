@@ -24956,7 +24956,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                          for c in contratos_shown)
 
         if not filas:
-            filas = f'<tr><td colspan="4" class="empty">{_t("Sin contratos adjudicados encontrados para este municipio")}</td></tr>'
+            filas = (f'<tr><td colspan="4" class="empty">{_t("Sin contratos adjudicados encontrados para este municipio")}'
+                     f'{_guia_enlace_html("derecho-de-acceso", _t("Cómo pedir sus contratos al ayuntamiento"))}</td></tr>')
 
         n_place = sum(1 for c in contratos_all if c.get("fuente", "PLACE") == "PLACE")
         n_borm  = sum(1 for c in contratos_all if c.get("fuente") == "BORM")
@@ -25174,6 +25175,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                   </span>{_aviso_historico_cm(menors_muni)}
                 </summary>
                 {nota_base_cm}
+                {_guia_enlace_html("contrato-menor", _t("Qué es un contrato menor y cuáles son sus límites"))}
                 <div class="tbl-scroll">
                   <table class="t-tarjeta t-menores">
                     <tr>
@@ -25217,6 +25219,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                           "información pública ({ley}).").format(municipio=esc(muni_name_d), ley=enlace_ley)
             contratos_menors_html = f"""<div class="cm-aviso">
                 📋 {texto_cm}
+                {_guia_enlace_html("derecho-de-acceso", _t("Cómo pedir información a tu ayuntamiento, paso a paso"))}
               </div>"""
 
         cards += f"""<div class="muni-card">
@@ -30564,10 +30567,14 @@ def _guias_otras_html(ruta_actual):
     """Lista de las guías (las cortas y la de licitaciones) menos la de esta página, con el prefijo del idioma."""
     todas = [(f"/guias/{slug}", titulo) for slug, titulo in GUIAS]
     todas.append((_LIC_GUIA.GUIA_RUTA, "Cómo presentarse a una licitación"))
-    lang = _i18n_idioma()
-    lis = "".join(f'<li><a href="{esc(_i18n_url(lang, ruta))}">{esc(titulo)}</a></li>' for ruta, titulo in todas
+    lis = "".join(f'<li><a href="{esc(ruta)}">{esc(titulo)}</a></li>' for ruta, titulo in todas
                   if ruta != ruta_actual)
     return f'<nav class="guias-otras guia-aviso"><b>{_t("Otras guías")}</b><ul>{lis}</ul></nav>\n'
+
+
+def _guia_enlace_html(slug, texto):
+    """Enlace discreto de una ficha de datos a una de las guías (sale en las fichas de municipio)."""
+    return f'<div class="cm-base-nota guia-enlace"><a href="/guias/{slug}">{texto} →</a></div>'
 
 
 def render_guia_html(slug):

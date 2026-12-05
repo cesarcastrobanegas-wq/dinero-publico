@@ -8,7 +8,8 @@
   Parte B, con la web (2-3 min, DATA_DIR temporal, sin hilos de fondo): cada guía responde, lleva el bloque de anuncio
   y el script de AdSense, su canonical, «index», la lista «Otras guías» (con la de licitaciones); la guía de
   licitaciones enlaza a las tres; van al sitemap; en /gl/ llevan canonical al castellano y noindex; un slug que no
-  existe da 404.
+  existe da 404. Las fichas de municipio enlazan a la guía del contrato menor (sección de contratos menores) y a la del
+  derecho de acceso (sin contratos licitados o sin contratos menores).
 
     python backend/prueba_guias.py      (proceso pesado: importa la web; de uno en uno)
 """
@@ -138,6 +139,45 @@ def parte_b():
         comprobar(f"{app.SITE_URL}/guias/{slug}" in locs, f"sitemap: /guias/{slug}")
         comprobar(not any(re.match(rf"{re.escape(app.SITE_URL)}/(gl|ca|eu)/guias/", u) for u in locs),
                   f"sitemap: /guias/{slug} no va en gl/ca/eu")
+
+    # ---------------------------------------------------------------- enlaces desde las fichas de municipio
+    # Municipios INVENTADOS: uno con contratos licitados y menores, uno sin nada y uno con licitados pero sin menores.
+    contrato = {"empresa": "Pruebas Treinta, S.L.", "nif": "B99000305", "importe": "20.000,00 €",
+                "importe_num": 20000.0, "fecha": "2026-01-15", "titulo": "Servicio de prueba", "organo": "Ayuntamiento",
+                "fuente": "PLACE", "licitacion_id": "prueba-1"}
+    fichas = {"Villaprueba Con Todo": [contrato], "Villaprueba Vacía": [], "Villaprueba Sin Menores": [contrato]}
+    for nombre, contratos in fichas.items():
+        app._db_set_municipio(nombre, {"municipio": nombre, "total_contratos": len(contratos), "contratos": contratos},
+                              "burgos")
+    menor = {"id": "prueba-cm-1", "municipio": "Villaprueba Con Todo", "provincia": "burgos",
+             "fuente": app.FUENTE_CM_PLACE, "organisme": "Ayuntamiento", "adjudicatari": "Pruebas Cinco, S.L.",
+             "nif": "B99000052", "import_num": 900.0, "data_adjudicacio": "2026-02-01", "tipus_contracte": "Servicios",
+             "descripcio": "Servicio menor de prueba", "codi_cpv": "", "exercici": "2026", "ts": 0.0}
+    original = app._db_contratos_menors_por_municipio
+    app._db_contratos_menors_por_municipio = lambda m, p: [dict(menor)] if m == "Villaprueba Con Todo" else []
+    try:
+        enlace_cm, enlace_acceso = 'href="/guias/contrato-menor"', 'href="/guias/derecho-de-acceso"'
+        code, _, t = get(f"/?muni={app.quote_plus('Villaprueba Con Todo')}&provincia=burgos")
+        comprobar(code == 200 and "Servicio menor de prueba" in t, f"ficha con menores: se ven los menores ({code})")
+        cm = t.split('class="cm-card"')[1].split("</details>")[0] if 'class="cm-card"' in t else ""
+        comprobar(enlace_cm in cm, "ficha con menores: la sección de menores enlaza a la guía del contrato menor")
+        comprobar(enlace_acceso not in t, "ficha con contratos: sin enlace a la guía del derecho de acceso")
+        code, _, gl = get(f"/gl/?muni={app.quote_plus('Villaprueba Con Todo')}&provincia=burgos")
+        comprobar('href="/gl/guias/contrato-menor"' in gl, "ficha en /gl/: el enlace lleva el prefijo del idioma")
+
+        code, _, t = get(f"/?muni={app.quote_plus('Villaprueba Vacía')}&provincia=burgos")
+        vacia = t.split("Sin contratos adjudicados encontrados")[1].split("</tr>")[0] if "Sin contratos adjudicados" in t else ""
+        comprobar(code == 200 and enlace_acceso in vacia, "ficha sin contratos: la fila vacía enlaza al derecho de acceso")
+        aviso = t.split('class="cm-aviso"')[1].split("</div>\n")[0] if 'class="cm-aviso"' in t else ""
+        comprobar(enlace_acceso in aviso, "ficha sin menores: el aviso enlaza al derecho de acceso")
+        comprobar(enlace_cm not in t, "ficha sin menores: sin sección de menores ni su enlace")
+
+        code, _, t = get(f"/?muni={app.quote_plus('Villaprueba Sin Menores')}&provincia=burgos")
+        comprobar(code == 200 and "Sin contratos adjudicados encontrados" not in t, "ficha con licitados: sin fila vacía")
+        comprobar(t.count(enlace_acceso) == 1 and enlace_acceso in t.split('class="cm-aviso"')[1],
+                  "ficha con licitados y sin menores: un solo enlace, en el aviso de menores")
+    finally:
+        app._db_contratos_menors_por_municipio = original
 
     for ruta in ("/guias/no-existe", "/guias/", "/guias/../app"):
         code, _, _t = get(ruta)
