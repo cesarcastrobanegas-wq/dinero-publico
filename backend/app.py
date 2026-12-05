@@ -32473,7 +32473,9 @@ EMPRESAS_REFRESCO = 12 * 3600
 EMPRESAS_VENTANA_NOCTURNA_UTC = ((4, 45), (12, 30))
 # Solo van al mapa del sitio (y se dejan indexar) las sociedades mercantiles con al menos este número de contratos; el
 # resto de fichas se ven igual, con «noindex».
-EMPRESAS_MIN_CONTRATOS_INDEXAR = 5
+# 05-12-2026 (INFORME ADSENSE, punto (d)): de 5 a 20 hasta que AdSense apruebe el sitio (las de 5 a 19 contratos eran
+# casi solo tablas). Cuando lo apruebe, se puede volver a bajar aquí: no hay que tocar nada más.
+EMPRESAS_MIN_CONTRATOS_INDEXAR = 20
 # Bases de IVA: los importes de bases distintas nunca se suman entre sí (decisión de César, 15-11)
 _EMPRESAS_BASES = ("sin", "con", "nd")
 _EMPRESAS_SQL_BASE = {"sin": "c.iva='sin'", "con": "c.iva='con'", "nd": "c.iva IS NULL"}
