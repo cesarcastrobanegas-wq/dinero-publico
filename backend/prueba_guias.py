@@ -2,7 +2,7 @@
 """Prueba SIN RED de las guías cortas del punto (g) del INFORME ADSENSE (05-12-2026): /guias/contrato-menor,
 /guias/como-leer-ficha-municipio y /guias/derecho-de-acceso.
 
-  Parte A, los textos (sin la web): descripción, un <h1>, 600-900 palabras; enlaces al BOE solo a anclas comprobadas a
+  Parte A, los textos (sin la web): descripción, un <h1>, 600-950 palabras (el objetivo es 600-900; 950 como tope, decisión de César); enlaces al BOE solo a anclas comprobadas a
   mano el 05-12-2026 en las páginas consolidadas; enlaces de fuera solo al BOE y al Consejo de Transparencia; cada guía
   enlaza a las otras dos; ningún DNI, NIF ni correo.
   Parte B, con la web (2-3 min, DATA_DIR temporal, sin hilos de fondo): cada guía responde, lleva el bloque de anuncio
@@ -37,6 +37,7 @@ ANCLAS = {LCSP + "a2-11": "art. 29", LCSP + "a6-5": "art. 63", LCSP + "a9-11": "
           TRANSPARENCIA + "a22": "art. 22", TRANSPARENCIA + "a24": "art. 24", TRANSPARENCIA + "dacuaa": "DA 4ª",
           LPAC + "a14": "art. 14", LPAC + "a16": "art. 16"}
 FUERA = ("https://www.boe.es/", "https://www.consejodetransparencia.es/")
+CORREO = "contacto@dinero-publico.com"      # el único correo que puede salir: el de contacto de la web
 INTERNOS = {"/casos", "/metodologia", "/politica-editorial"} | {f"/guias/{s}" for s in SLUGS}
 
 
@@ -62,7 +63,7 @@ def parte_a():
         comprobar(re.match(r"<!-- description: .{80,300} -->\n<h1>", s), f"{slug}: descripción y <h1> al principio")
         comprobar(s.count("<h1>") == 1, f"{slug}: un solo <h1>")
         n = len(texto(s).split())
-        comprobar(600 <= n <= 900, f"{slug}: {n} palabras (600-900)")
+        comprobar(600 <= n <= 950, f"{slug}: {n} palabras (600-950)")
         enlaces = re.findall(r'href="([^"]+)"', s)
         boe = [e for e in enlaces if e.startswith("https://www.boe.es/")]
         comprobar(boe, f"{slug}: enlaza a la ley en el BOE")
@@ -71,6 +72,8 @@ def parte_a():
         for e in enlaces:
             if e.startswith("http"):
                 comprobar(e.startswith(FUERA), f"{slug}: enlace de fuera no permitido: {e}")
+            elif e.startswith("mailto:"):
+                comprobar(e == f"mailto:{CORREO}", f"{slug}: correo no permitido: {e}")
             elif not e.startswith("#"):
                 comprobar(e in INTERNOS, f"{slug}: enlace interno desconocido: {e}")
             else:
@@ -81,7 +84,8 @@ def parte_a():
         plano = texto(s)
         comprobar(not re.search(r"\b\d{8}[A-Z]\b|\b[XYZ]\d{7}[A-Z]\b|\b[A-HJ-NP-SUVW]\d{7}[0-9A-J]\b", plano),
                   f"{slug}: ningún DNI, NIE ni NIF")
-        comprobar("@" not in plano, f"{slug}: ningún correo")
+        comprobar(re.findall(r"\S+@\S+", plano.replace(CORREO + ".", CORREO)) in ([], [CORREO]),
+                  f"{slug}: ningún correo salvo {CORREO}")
         for palabra in ("fraude", "corrupto", "ilegal", "delito"):
             comprobar(palabra not in plano.lower(), f"{slug}: lenguaje neutral (sin «{palabra}»)")
 
@@ -90,7 +94,8 @@ def parte_a():
     for frase in ("quiere decir que no hemos encontrado sus contratos en las fuentes que leemos",
                   "se indica como tal y no se muestra su DNI",
                   "Si la persona ha ejercido sus derechos de protección de datos, aparece como «Nombre no mostrado»",
-                  "en la ficha puedes dejar un comentario"):
+                  "en la ficha puedes dejar un comentario o escribirnos a contacto@dinero-publico.com",
+                  "Si un dato falta, es que no lo hemos encontrado en la fuente oficial, no que sea cero"):
         comprobar(frase in plano, f"ficha: dice «{frase}»")
     for frase in ("no publica sus contratos donde podemos leerlos", "nunca se muestra su DNI"):
         comprobar(frase not in plano, f"ficha: ya no dice «{frase}»")
