@@ -3617,6 +3617,22 @@ msgstr "% ({base})"
 msgid "Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}»."
 msgstr "Els imports amb bases diferents no se sumen entre si: van en columnes separades, i els percentatges es calculen només sobre la columna «{columna}»."
 
+#: app.py (05-12-2026, guías cortas: fichas de municipio y «Otras guías»)
+msgid "Otras guías"
+msgstr "Altres guies"
+
+#: app.py (05-12-2026, guías cortas: fichas de municipio y «Otras guías»)
+msgid "Qué es un contrato menor y cuáles son sus límites"
+msgstr "Què és un contracte menor i quins en són els límits (en castellà)"
+
+#: app.py (05-12-2026, guías cortas: fichas de municipio y «Otras guías»)
+msgid "Cómo pedir sus contratos al ayuntamiento"
+msgstr "Com demanar-ne els contractes a l'ajuntament (en castellà)"
+
+#: app.py (05-12-2026, guías cortas: fichas de municipio y «Otras guías»)
+msgid "Cómo pedir información a tu ayuntamiento, paso a paso"
+msgstr "Com demanar informació al teu ajuntament, pas a pas (en castellà)"
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Encara sense dades de fons UE per a aquesta província."
 

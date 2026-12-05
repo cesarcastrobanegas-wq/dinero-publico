@@ -98,7 +98,7 @@ _I18N_RUTA = contextvars.ContextVar("i18n_ruta", default=("/", ""))   # (ruta si
 # que esas versiones NO son una traducción: canonical a la página en castellano, noindex y sin hreflang, para que
 # Google no las trate como duplicados. Tampoco van al sitemap por idioma.
 # "Quién soy" y "Aviso legal" salieron de esta lista el 2026-10-07: ya se traducen (ver render_quienes_somos_html).
-_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial")
+_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial", "/guias")
 
 
 # Guía «Cómo presentarse a una licitación» (12-11-2026): las traducciones (backend/guia_licitaciones/gl|ca|eu.html)
@@ -24974,7 +24974,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                          for c in contratos_shown)
 
         if not filas:
-            filas = f'<tr><td colspan="4" class="empty">{_t("Sin contratos adjudicados encontrados para este municipio")}</td></tr>'
+            filas = (f'<tr><td colspan="4" class="empty">{_t("Sin contratos adjudicados encontrados para este municipio")}'
+                     f'{_guia_enlace_html("derecho-de-acceso", _t("Cómo pedir sus contratos al ayuntamiento"))}</td></tr>')
 
         n_place = sum(1 for c in contratos_all if c.get("fuente", "PLACE") == "PLACE")
         n_borm  = sum(1 for c in contratos_all if c.get("fuente") == "BORM")
@@ -25192,6 +25193,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                   </span>{_aviso_historico_cm(menors_muni)}
                 </summary>
                 {nota_base_cm}
+                {_guia_enlace_html("contrato-menor", _t("Qué es un contrato menor y cuáles son sus límites"))}
                 <div class="tbl-scroll">
                   <table class="t-tarjeta t-menores">
                     <tr>
@@ -25235,6 +25237,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                           "información pública ({ley}).").format(municipio=esc(muni_name_d), ley=enlace_ley)
             contratos_menors_html = f"""<div class="cm-aviso">
                 📋 {texto_cm}
+                {_guia_enlace_html("derecho-de-acceso", _t("Cómo pedir información a tu ayuntamiento, paso a paso"))}
               </div>"""
 
         cards += f"""<div class="muni-card">
@@ -30563,9 +30566,48 @@ def render_guia_licitaciones_html():
     m = re.search(r"<h1>(.*?)</h1>", cuerpo, re.S)
     titulo = html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip() if m else _t("Licitaciones")
     body = (f'<span class="back-link"><a href="/convocatorias">← {_t("Convocatorias abiertas")}</a></span>\n'
-            f'<div class="static-page">\n{cuerpo.strip()}\n</div>')
+            f'<div class="static-page">\n{cuerpo.strip()}\n{_guias_otras_html(_LIC_GUIA.GUIA_RUTA)}</div>')
     return _page_shell(titulo, body, description=desc, extra_head=_GUIA_LICITACIONES_CSS, show_ad_banner=True,
                        og_path=_LIC_GUIA.GUIA_RUTA)
+
+
+# Guías cortas (05-12-2026, INFORME ADSENSE, punto (g)): texto propio en lenguaje llano, solo en castellano, en
+# backend/guias/<slug>.html (primera línea "<!-- description: ... -->" y el cuerpo desde el <h1>, como la guía de
+# licitaciones). Cada apartado enlaza a la ley en el BOE. Son páginas editoriales: llevan anuncio, van al sitemap y
+# bajo /gl/, /ca/ y /eu/ se sirven en castellano con canonical al castellano y noindex (_I18N_RUTAS_EDITORIALES).
+# Al final de cada una, y de la guía de licitaciones, la lista de las demás (_guias_otras_html).
+GUIAS_DIR = os.path.join(BASE_DIR, "guias")
+GUIAS = (("contrato-menor", "Qué es un contrato menor y cuáles son sus límites"),
+         ("como-leer-ficha-municipio", "Cómo leer una ficha de municipio en Dinero Público"),
+         ("derecho-de-acceso", "Cómo pedir información a tu ayuntamiento (derecho de acceso)"))
+_GUIAS_CSS = _GUIA_LICITACIONES_CSS + ("<style>.static-page blockquote{margin:8px 0 14px;padding:4px 14px;"
+                                       "border-left:3px solid var(--border,#d9dde5)}.guias-otras ul{margin:6px 0 0 20px}"
+                                       "</style>")
+
+
+def _guias_otras_html(ruta_actual):
+    """Lista de las guías (las cortas y la de licitaciones) menos la de esta página, con el prefijo del idioma."""
+    todas = [(f"/guias/{slug}", titulo) for slug, titulo in GUIAS]
+    todas.append((_LIC_GUIA.GUIA_RUTA, "Cómo presentarse a una licitación"))
+    lis = "".join(f'<li><a href="{esc(ruta)}">{esc(titulo)}</a></li>' for ruta, titulo in todas
+                  if ruta != ruta_actual)
+    return f'<nav class="guias-otras guia-aviso"><b>{_t("Otras guías")}</b><ul>{lis}</ul></nav>\n'
+
+
+def _guia_enlace_html(slug, texto):
+    """Enlace discreto de una ficha de datos a una de las guías (sale en las fichas de municipio)."""
+    return f'<div class="cm-base-nota guia-enlace"><a href="/guias/{slug}">{texto} →</a></div>'
+
+
+def render_guia_html(slug):
+    """(html, código) de /guias/<slug>; 404 si no es una de GUIAS."""
+    if slug not in dict(GUIAS):
+        return render_404_html(), 404
+    with open(os.path.join(GUIAS_DIR, f"{slug}.html"), encoding="utf-8") as f:
+        desc, cuerpo = _caso_partes(f.read())
+    body = f'<div class="static-page">\n{cuerpo.strip()}\n{_guias_otras_html(f"/guias/{slug}")}</div>'
+    return _page_shell(dict(GUIAS)[slug], body, description=desc, extra_head=_GUIAS_CSS, show_ad_banner=True,
+                       og_path=f"/guias/{slug}"), 200
 
 
 def render_sueldos_concejales_html():
@@ -33327,6 +33369,10 @@ def _route_get(path, qs, gzip_ok=False):
     if path.rstrip("/") == _LIC_GUIA.GUIA_RUTA:
         return _resp(render_guia_licitaciones_html(), gzip_ok=gzip_ok)
 
+    if path.startswith("/guias/"):
+        html_guia, code_guia = render_guia_html(path[len("/guias/"):].strip("/"))
+        return _resp(html_guia, code=code_guia, gzip_ok=gzip_ok)
+
     if path == "/sueldos-concejales":
         return _resp(render_sueldos_concejales_html(), gzip_ok=gzip_ok)
 
@@ -33430,6 +33476,8 @@ def _route_get(path, qs, gzip_ok=False):
                 f"  <url><loc>{esc(SITE_URL)}/quien-soy</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/mapa-cobertura</loc><changefreq>weekly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}{_LIC_GUIA.GUIA_RUTA}</loc><changefreq>monthly</changefreq></url>",
+                *[f"  <url><loc>{esc(SITE_URL)}/guias/{slug}</loc><changefreq>monthly</changefreq></url>"
+                  for slug, _titulo in GUIAS],
                 f"  <url><loc>{esc(SITE_URL)}/sueldos-concejales</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/metodologia</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/politica-editorial</loc><changefreq>monthly</changefreq></url>",

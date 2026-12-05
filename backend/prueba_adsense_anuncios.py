@@ -93,6 +93,7 @@ def main():
     comprobar(len(casos) >= 5, f"hay casos publicados para probar ({len(casos)})")
 
     editoriales = (["/casos", "/politica-editorial", "/quien-soy", app._GUIA_LICITACIONES_RUTA]
+                   + [f"/guias/{slug}" for slug, _titulo in app.GUIAS]          # guías cortas (punto g)
                    + [f"/casos/{s}" for s in casos])
     datos = ["/", "/?provincia=burgos", ficha["Villaprueba de Muchos"], ficha["Villaprueba de Pocos"],
              "/empresa/B99000305", "/empresa/B99000052", "/entidad?id=prueba-mancomunidad-grande",
