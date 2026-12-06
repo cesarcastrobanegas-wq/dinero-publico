@@ -35,6 +35,121 @@ from alcance import alcance_desde             # noqa: E402
 
 ESTADOS_ADJUDICADOS = {"ADJ", "RES"}         # adjudicada, resuelta (formales)
 
+
+# ── Cero duplicados con las fichas de municipio y de entidad local (decisión de César, 06-12-2026) ─────────────────
+# Un contrato FORMAL no entra en el sector público si está o va a ir en una ficha de la web:
+#   1. el asignador de la fase 2 (generar_asignacion_place.py, carpeta reg/) lo manda a un municipio o a una entidad
+#      local propia: ayuntamientos, distritos, áreas de gobierno, organismos autónomos, empresas, fundaciones y
+#      patronatos municipales, diputaciones, mancomunidades... y la Ciudad Autónoma de Ceuta o de Melilla;
+#   2. el patrón por nombre con que la web asigna cada día los formales («Ayuntamiento de X») lo da a un municipio;
+#   3. ya está en una ficha de la copia de producción (--base), salvo lo que el PR #100 saca de las fichas para
+#      dejarlo solo aquí (fichas especiales de Murcia y órganos claramente no municipales; Ceuta y Melilla no).
+# Los menores no cambian: siguen la regla del importador municipal de menores (es_municipal).
+_PSEUDO_FICHAS = {"region de murcia", "provincia de girona", "provincia de lleida", "provincia de barcelona",
+                  "provincia de tarragona", "administracion general del estado", "universidad de murcia",
+                  "universidad politecnica de cartagena"}
+# Copia de _RE_ORGANO_NO_MUNICIPAL / _RE_ORGANO_PALABRA_MUNICIPAL del PR #100 (app.py, _formal_solo_sector_publico).
+_RE_ORGANO_NO_MUNICIPAL = re.compile(
+    r"consejeria|rectorado|universidad (?!popular)|\buned\b|federacion de municipios|guardia civil|"
+    r"autoridad portuaria|agencia estatal|agencia tributaria|delegacion (especial )?del gobierno|"
+    r"subdelegacion del gobierno|ministerio|tesoreria general|seguridad social|\binss\b|\btgss\b|"
+    r"centro penitenciario|base aerea|intendente|asamblea regional|servicio publico de empleo estatal|"
+    r"confederacion hidrografica")
+_RE_ORGANO_PALABRA_MUNICIPAL = re.compile(
+    r"ayuntamiento|ajuntament|concello|\budal|municipal|distrito|alcald|concejal|pedania|junta vecinal")
+
+
+def _sale_al_sector_publico_por_el_100(c, ficha, provincia):
+    """True si el PR #100 saca este contrato de su ficha para dejarlo solo en el sector público."""
+    if (provincia or "") in ("ceuta", "melilla") or c.get("fuente") != "PLACE":
+        return False
+    if SP.normalizar(ficha) in _PSEUDO_FICHAS:
+        return True
+    organo = SP.normalizar(c.get("organo") or "")
+    if "federacion de municipios" in organo:
+        return True
+    return bool(_RE_ORGANO_NO_MUNICIPAL.search(organo)) and not _RE_ORGANO_PALABRA_MUNICIPAL.search(organo)
+
+
+def _clave_url(u):
+    """La web guarda la URL de PLACE tal cual llega en el XML («&amp;»); sector_publico la guarda sin escapar («&»)."""
+    return (u or "").split("#")[0].replace("&amp;", "&").strip()
+
+
+def urls_en_fichas(ruta):
+    """URL de PLACE (sin «#adj-...») de los contratos que la copia de cache.db tiene en una ficha de municipio o de
+    entidad local y que se quedan allí."""
+    con = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True)
+    urls, por_100 = set(), 0
+    tablas = {t for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for k, prov, data in con.execute("SELECT municipio, provincia, data FROM municipios"):
+        d = json.loads(data)
+        for c in d.get("contratos") or []:
+            u = _clave_url(c.get("url"))
+            if "contrataciondelestado.es" not in u:
+                continue
+            if _sale_al_sector_publico_por_el_100(c, d.get("municipio") or k, prov):
+                por_100 += 1
+                continue
+            urls.add(u)
+    for tabla in ("entidades_locales", "contratos_sin_ficha"):
+        if tabla in tablas:
+            for (data,) in con.execute(f"SELECT data FROM {tabla}"):
+                d = json.loads(data)
+                for c in (d.get("contratos") or [] if isinstance(d, dict) and "contratos" in d else [d]):
+                    u = _clave_url(c.get("url")) if isinstance(c, dict) else ""
+                    if "contrataciondelestado.es" in u:
+                        urls.add(u)
+    con.close()
+    log(f"base {ruta}: {len(urls):,} licitaciones de PLACE en fichas que se quedan; {por_100:,} filas que el #100 "
+        f"deja solo en el sector público")
+    return urls
+
+
+def ids_del_asignador(carpeta):
+    """Ids de licitación que generar_asignacion_place.py ha visto como de una entidad local o de la Ciudad Autónoma
+    de Ceuta/Melilla (reg/AAAAMM.json.gz): todas van a una ficha de municipio o de entidad local, nunca aquí."""
+    ids, meses = set(), 0
+    for ruta in sorted(glob.glob(os.path.join(carpeta, "reg", "*.json.gz"))):
+        with gzip.open(ruta, "rt", encoding="utf-8") as f:
+            ids.update(r["id"] for r in json.load(f))
+        meses += 1
+    if not meses:
+        raise SystemExit(f"{carpeta}/reg no tiene ningún mes: hay que pasar antes generar_asignacion_place.py")
+    log(f"asignador: {len(ids):,} licitaciones locales o de Ceuta/Melilla en {meses} meses")
+    return ids
+
+
+class FiltroFichas:
+    """Lo que ya está o va a ir en una ficha de la web (ver la cabecera de este bloque)."""
+
+    def __init__(self, carpeta_asignacion, base):
+        self.ids = ids_del_asignador(carpeta_asignacion)
+        self.urls = urls_en_fichas(base) if base else set()
+        if not base:
+            log("AVISO: sin --base. Vale para medir; para subir a la web hace falta una copia ACTUAL de producción.")
+        # el patrón por nombre de la web (import app: sin red y con una base temporal; ver generar_asignacion_place.py)
+        import tempfile
+        os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="sp_filtro_")
+        os.environ["DINERO_HILOS_EN_POST_FORK"] = "1"
+        os.environ["HTTP_PROXY"] = os.environ["HTTPS_PROXY"] = "http://127.0.0.1:9"
+        salida, sys.stdout = sys.stdout, open(os.devnull, "w")
+        try:
+            import app as A
+            import asignador_place as AP
+        finally:
+            sys.stdout = salida
+        self.asg = AP.AsignadorPlace(A)
+
+    def motivo(self, org, cab):
+        if cab["id"] in self.ids:
+            return "va a una ficha de municipio o de entidad local (asignador)"
+        if _clave_url(cab["url"]) in self.urls:
+            return "ya está en una ficha de la web"
+        if self.asg.por_nombre({"organo": org["nombre"], "cp": org["cp"]}):
+            return "la web lo asigna por el nombre del órgano"
+        return ""
+
 STAGING = """
 CREATE TABLE IF NOT EXISTS expedientes (clave TEXT PRIMARY KEY, clase TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS filas (id TEXT PRIMARY KEY, expediente TEXT, clase TEXT, organo TEXT, fecha TEXT,
@@ -64,7 +179,7 @@ def _firma(ruta):
     return f"{st.st_size}:{int(st.st_mtime)}"
 
 
-def procesar_zip(con, ruta, clase, desde, hasta, est):
+def procesar_zip(con, ruta, clase, desde, hasta, est, filtro=None):
     """Lee un ZIP mensual y guarda la última versión de cada expediente no municipal."""
     with zipfile.ZipFile(ruta) as z:
         for nombre in z.namelist():
@@ -87,6 +202,13 @@ def procesar_zip(con, ruta, clase, desde, hasta, est):
                 cab = SP.cabecera_de_entrada(e)
                 if not cab["id"]:
                     continue
+                if filtro is not None and clase == "formal":
+                    motivo = filtro.motivo(org, cab)
+                    if motivo:
+                        est[motivo] += 1
+                        # una versión anterior que sí entró (de antes de este filtro) se quita
+                        con.execute("DELETE FROM filas WHERE expediente = ?", (f"{clase}:{cab['id']}",))
+                        continue
                 clave_exp = f"{clase}:{cab['id']}"
                 prev = con.execute("SELECT updated FROM expedientes WHERE clave = ?", (clave_exp,)).fetchone()
                 if prev and prev[0] >= cab["updated"]:
@@ -145,18 +267,18 @@ def _zips_menores(directorio):
     return [out[k] for k in sorted(out)]
 
 
-def pasada(con, zips, clase):
+def pasada(con, zips, clase, filtro=None):
     desde, hasta = alcance_desde(), f"{time.localtime().tm_year + 1}-12-31"
     for ruta in zips:
         firma = _firma(ruta)
         hecho = con.execute("SELECT firma FROM pasadas WHERE zip = ?", (os.path.basename(ruta) + ":" + clase,)).fetchone()
-        if hecho and hecho[0] == firma:
+        if hecho and hecho[0] == firma and filtro is None:
             log(f"{os.path.basename(ruta)}: ya leído, se salta")
             continue
         t0 = time.time()
         est = collections.Counter()
         try:
-            procesar_zip(con, ruta, clase, desde, hasta, est)
+            procesar_zip(con, ruta, clase, desde, hasta, est, filtro)
         except zipfile.BadZipFile:
             con.rollback()
             log(f"!!! {os.path.basename(ruta)}: ZIP roto o incompleto, se salta (volver a bajarlo)")
@@ -210,6 +332,11 @@ def main():
     ap.add_argument("zips", nargs="*")
     ap.add_argument("--zips", dest="dir_zips")
     ap.add_argument("--salida", required=True)
+    ap.add_argument("--asignacion", default="", help="formales: carpeta de salida de generar_asignacion_place.py "
+                                                    "(obligatoria: así nada sale a la vez en una ficha y aquí)")
+    ap.add_argument("--base", default="", help="formales: copia de cache.db de producción (lo que ya esté en una ficha "
+                                              "no entra aquí)")
+    ap.add_argument("--sin-filtro-fichas", action="store_true", help="formales sin el filtro (solo para medir)")
     a = ap.parse_args()
     con = staging(a.salida)
     if a.orden == "menores":
@@ -217,7 +344,15 @@ def main():
         log(f"{len(zips)} ZIP de menores")
         pasada(con, zips, "menor")
     elif a.orden == "formales":
-        pasada(con, a.zips, "formal")
+        if not a.asignacion and not a.sin_filtro_fichas:
+            raise SystemExit("formales: falta --asignacion (carpeta de generar_asignacion_place.py). Ver la cabecera.")
+        filtro = None if a.sin_filtro_fichas else FiltroFichas(a.asignacion, a.base)
+        # con el filtro se relee todo: los expedientes ya guardados se vuelven a mirar (ver procesar_zip)
+        if filtro is not None:
+            con.execute("DELETE FROM expedientes WHERE clase = 'formal'")
+            con.execute("DELETE FROM filas WHERE clase = 'formal'")
+            con.commit()
+        pasada(con, a.zips, "formal", filtro)
     else:
         exportar(con, a.salida)
 
