@@ -191,6 +191,15 @@ SIN_ADJUDICATARIO = {"", "NO LOCALIZADA", "NO LOCALIZADO", "DESIERTO", "DESIERTA
 # Los importes son el total del contrato (todos sus años); los formales de la base no traen la duración
 # para pasarlo a importe anual (06-12-2026).
 NOTA_ANIOS = "Importes: total de cada contrato, todos sus años (no importe anual)."
+# 06-12-2026: contratos adjudicados cuyo importe es el presupuesto de licitación (la fuente no publica lo adjudicado)
+MARCA_PRES = "*"
+NOTA_PRES = (f"{MARCA_PRES} Incluye contratos cuyo importe es el presupuesto de licitación: la fuente no publica lo "
+             f"adjudicado.")
+
+
+def es_presupuesto(r):
+    """Contrato adjudicado cuyo importe es el presupuesto de licitación, no el adjudicado."""
+    return r.get("importe_tipo") == "presupuesto" and not r.get("fallida") and r.get("importe", 0) > 0
 RESULTADO_SIN_CONTRATO = {"3", "4", "5", "6", "7"}
 MOTIVO_SIN_CONTRATO = {"3": "desierta", "6": "desierta", "7": "desierta", "4": "desistida", "5": "renuncia"}
 # nombres largos que se repiten mucho en la Región de Murcia
@@ -577,19 +586,22 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
                       key=lambda x: x.get("fin_plazo") or "")
 
     # adjudicatarias: solo sociedades con nombre; el resto en una línea
-    adj, otros, sin_adj = {}, dict(n=0, importe=0.0), dict(n=0, importe=0.0)
+    adj, otros, sin_adj = {}, dict(n=0, importe=0.0, n_pres=0), dict(n=0, importe=0.0, n_pres=0)
     for r in del_sector:
         if r["sin_adjudicatario"]:
             sin_adj["n"] += 1
             sin_adj["importe"] += r["importe"]
+            sin_adj["n_pres"] += es_presupuesto(r)
             continue
         if not r["sociedad"]:
             otros["n"] += 1
             otros["importe"] += r["importe"]
+            otros["n_pres"] += es_presupuesto(r)
             continue
         k = r["nif"] or "SIN:" + norm(r["nombre"])
-        a = adj.setdefault(k, dict(nif=r["nif"], nombres=collections.Counter(), n=0, importe=0.0,
+        a = adj.setdefault(k, dict(nif=r["nif"], nombres=collections.Counter(), n=0, importe=0.0, n_pres=0,
                                    org=collections.Counter(), ultima=""))
+        a["n_pres"] += es_presupuesto(r)
         a["nombres"][r["nombre"]] += 1
         a["n"] += 1
         a["importe"] += r["importe"]
@@ -604,7 +616,8 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
     org = {}
     for r in del_sector:
         o = org.setdefault(r["organismo"], dict(nombre=r["organismo"], n=0, importe=0.0, formales=0, menores=0,
-                                                ultima="", empresas=set()))
+                                                ultima="", empresas=set(), n_pres=0))
+        o["n_pres"] += es_presupuesto(r)
         o["n"] += 1
         o["importe"] += r["importe"]
         o["formales" if r["tipo"] == "formal" else "menores"] += 1
@@ -635,8 +648,9 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
     motivos = collections.Counter(MOTIVO_SIN_CONTRATO.get(r["resultado"], "otra") for r in fall)
     fallidas = dict(n=len(fall), presupuesto=sum(r["importe"] for r in fall), motivos=motivos,
                     mayor=max(fall, key=lambda r: r["importe"]) if fall else None)
+    pres = [r for r in del_sector if es_presupuesto(r)]
     return dict(sectores=sectores, empresa=empresa, contratos=del_sector, abiertas=abiertas, ranking=ranking,
-                fallidas=fallidas,
+                fallidas=fallidas, presupuesto=dict(n=len(pres), importe=sum(r["importe"] for r in pres)),
                 ranking_n=ranking_n, otros=otros, sin_adj=sin_adj, organismos=organismos, trimestres=tri,
                 tamanos=tamanos, importe=sum(r["importe"] for r in del_sector),
                 n_formales=sum(1 for r in del_sector if r["tipo"] == "formal"),
@@ -774,6 +788,9 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             canvas.drawRightString(A4[0] - 1.8 * cm, A4[1] - 1.1 * cm, "INFORME DE MUESTRA")
         canvas.restoreState()
 
+    def imp_m(x):     # importe con la marca si incluye contratos por su presupuesto de licitación
+        return eur(x["importe"]) + (MARCA_PRES if x.get("n_pres") else "")
+
     def construir(n_lic, n_comp, n_org, n_propios):
         h = []
         h.append(P("DINERO PÚBLICO · INFORME DE MERCADO PÚBLICO", "marca"))
@@ -883,9 +900,13 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             for r in sorted(cs, key=lambda r: -r["importe"])[:n_propios]:
                 filas.append([P(fecha_corta(r["fecha"])), P(E(bonito(r["texto"], 95))),
                               P(E(bonito(r["organismo"], 45))), P("Formal" if r["tipo"] == "formal" else "Menor"),
-                              P(eur(r["importe"]) if r["importe"] else "s/d", "tdr")])
+                              P((eur(r["importe"]) + (MARCA_PRES if es_presupuesto(r) else "")) if r["importe"]
+                                else "s/d", "tdr")])
             h.append(tabla(filas, [1.7 * cm, ancho - 9.6 * cm, 4.4 * cm, 1.2 * cm, 2.3 * cm]))
-            h.append(P(f"Los {min(n_propios, len(cs))} de mayor importe. {NOTA_ANIOS}", "pc"))
+            hay = any(es_presupuesto(r) for r in sorted(cs, key=lambda r: -r["importe"])[:n_propios])
+            h.append(P(f"Los {min(n_propios, len(cs))} de mayor importe. {NOTA_ANIOS}"
+                       + (f" {MARCA_PRES} Importe = presupuesto de licitación: la fuente no publica lo adjudicado."
+                          if hay else ""), "pc"))
 
         # 3. competidores
         n_sec = 3 if emp else 2
@@ -904,18 +925,18 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             yo = emp and a["nif"] == emp["nif"]
             s = "tdb" if yo else "td"
             filas.append([P(str(a["puesto"]), s), P(E(nombre_empresa(a["nombre"], 48)), s), P(a["nif"] or "—", s),
-                          P(num(a["n"]), "tdrb" if yo else "tdr"), P(eur(a["importe"]), "tdrb" if yo else "tdr"),
+                          P(num(a["n"]), "tdrb" if yo else "tdr"), P(imp_m(a), "tdrb" if yo else "tdr"),
                           P(pct(a["importe"], A["importe"]), "tdrb" if yo else "tdr"),
                           P(E(bonito(a["org"].most_common(1)[0][0], 40)), s)])
             if yo:
                 resaltar.append(len(filas) - 1)
         if A["otros"]["n"]:
             filas.append([P(""), P("<i>Autónomos y personas físicas (no se identifican)</i>"), P(""),
-                          P(num(A["otros"]["n"]), "tdr"), P(eur(A["otros"]["importe"]), "tdr"),
+                          P(num(A["otros"]["n"]), "tdr"), P(imp_m(A["otros"]), "tdr"),
                           P(pct(A["otros"]["importe"], A["importe"]), "tdr"), P("")])
         if A["sin_adj"]["n"]:
             filas.append([P(""), P("<i>Adjudicatario no publicado por la fuente</i>"), P(""),
-                          P(num(A["sin_adj"]["n"]), "tdr"), P(eur(A["sin_adj"]["importe"]), "tdr"),
+                          P(num(A["sin_adj"]["n"]), "tdr"), P(imp_m(A["sin_adj"]), "tdr"),
                           P(pct(A["sin_adj"]["importe"], A["importe"]), "tdr"), P("")])
         h.append(tabla(filas, [0.7 * cm, ancho - 13.0 * cm, 1.9 * cm, 1.5 * cm, 2.5 * cm, 1.3 * cm, 5.1 * cm],
                        resaltar=resaltar))
@@ -924,6 +945,8 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             h.append(P("Las que más contratos firman (más presencia, aunque sean pequeños): "
                        + "; ".join(f"{E(nombre_empresa(a['nombre'], 40))} ({num(a['n'])})" for a in mas) + ".", "pc"))
         nota = []
+        if any(x.get("n_pres") for x in lista + [A["otros"], A["sin_adj"]] if x.get("n")):
+            nota.append(NOTA_PRES)
         if A["sin_adj"]["n"]:
             nota.append("«Adjudicatario no publicado por la fuente»: contratos que la fuente da por adjudicados sin "
                         "decir a quién.")
@@ -940,12 +963,13 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         filas = [[P("Organismo", "th"), P("Contratos", "thr"), P("Importe", "thr"), P("Formales / menores", "thr"),
                   P("Empresas", "thr"), P("Último", "th")]]
         for o in A["organismos"][:n_org]:
-            filas.append([P(E(bonito(o["nombre"], 70))), P(num(o["n"]), "tdr"), P(eur(o["importe"]), "tdr"),
+            filas.append([P(E(bonito(o["nombre"], 70))), P(num(o["n"]), "tdr"), P(imp_m(o), "tdr"),
                           P(f"{o['formales']} / {o['menores']}", "tdr"), P(num(len(o["empresas"])), "tdr"),
                           P(fecha_corta(o["ultima"]))])
         h.append(tabla(filas, [ancho - 10.4 * cm, 1.6 * cm, 2.6 * cm, 2.5 * cm, 1.7 * cm, 2.0 * cm]))
         h.append(P("«Empresas» = adjudicatarias distintas de ese organismo en el sector (cuantas menos, más difícil "
-                   "entrar; cuantas más, más abierto). " + NOTA_ANIOS, "pc"))
+                   "entrar; cuantas más, más abierto). " + NOTA_ANIOS
+                   + (" " + NOTA_PRES if any(o["n_pres"] for o in A["organismos"][:n_org]) else ""), "pc"))
 
         # 5. cuándo y cuánto
         bloque = [P(f"{n_sec + 2}. Cuándo y de qué tamaño se contrata", "h1"),
@@ -1004,7 +1028,11 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             "expediente figura con el mismo importe para varias empresas (acuerdos marco), se reparte entre ellas; "
             "un contrato publicado dos veces cuenta una. Cada importe es el total del contrato, todos sus años: un "
             "contrato de varios años (por ejemplo, una recogida de residuos y limpieza viaria) no se divide "
-            "por año. Las licitaciones desiertas, desistidas o con renuncia no son "
+            "por año. "
+            + (f"En {plural(A['presupuesto']['n'], 'contrato', 'contratos')} ({eur(A['presupuesto']['importe'])}) "
+               f"el importe es el presupuesto de licitación, porque la fuente no publica lo adjudicado; en las tablas "
+               f"van marcados con {MARCA_PRES}. " if (A.get("presupuesto") or {}).get("n") else "")
+            + "Las licitaciones desiertas, desistidas o con renuncia no son "
             "contratos y no se suman. Las consejerías que han cambiado de nombre se agrupan con el nombre actual. "
             "El sector "
             "sale del código CPV y, si no lo hay, del objeto del contrato. Licitaciones abiertas: las publicadas en "

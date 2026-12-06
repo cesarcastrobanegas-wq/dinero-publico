@@ -70,6 +70,10 @@ def base(ruta):
                      ("Consejería de Infraestructuras y Desarrollo Territorial de la Región de Murcia", "C2")):
         formales.append(dict(titulo="Limpieza de oficinas", empresa="BRILLO COMPETIDOR SA", nif="A00000002",
                              importe_num=25000, fecha="2025-11-11", organo=org, licitacion_id=exp, cargo=""))
+    # 06-12-2026 (decisión f): adjudicado, pero la fuente solo da el presupuesto de licitación
+    formales.append(dict(titulo="Limpieza del mercado de abastos", empresa="LIMPIEZAS PRUEBA SL", nif="B00000001",
+                         importe_num=400000, fecha="2025-05-20", organo="Ayuntamiento de Villaprueba",
+                         licitacion_id="PR1", cargo="", resultado_code="8", importe_tipo="presupuesto"))
     db.execute("INSERT INTO municipios VALUES (?,?,?)", ("villaprueba", "murcia", json.dumps({"contratos": formales})))
     menores = [("m1", "PERSONA AUTONOMA", 3000, "2025-02-02", "90910000", "00000001R", "propia"),
                ("m2", "LIMPIEZAS PRUEBA SL", 4000, "2025-05-05", "90911200", "B00000001", "propia"),
@@ -288,6 +292,29 @@ def main():
     ok(t6.count("todos sus años (no importe anual)") >= 2 and "Cada importe es el total del contrato, todos sus años" in t6,
        "el PDF avisa de que los importes son el total de todos los años del contrato")
     del A["lic_info"]
+    # f) contratos adjudicados cuyo importe es el presupuesto de licitación: en el método y marcados en las tablas
+    ok(A["presupuesto"] == {"n": 1, "importe": 400000}, "1 contrato por su presupuesto (la desistida no cuenta)")
+    lp = next(a for a in A["ranking"] if a["nif"] == "B00000001")
+    vp = next(o for o in A["organismos"] if o["nombre"] == "Ayuntamiento de Villaprueba")
+    ok(lp["n_pres"] == 1 and vp["n_pres"] == 1 and not any(a["n_pres"] for a in A["ranking"] if a is not lp),
+       "solo la empresa y el organismo de ese contrato llevan la marca")
+    ok("En 1 contrato (400.000 €) el importe es el presupuesto de licitación, porque la fuente no publica lo "
+       "adjudicado; en las tablas van marcados con *" in t6, "el método dice cuántos contratos van por su presupuesto")
+    ok(I.eur(lp["importe"]) + "*" in t6 and I.eur(vp["importe"]) + "*" in t6
+       and t6.count("* Incluye contratos cuyo importe es el presupuesto de licitación") == 2,
+       "marca * en adjudicatarias y organismos, con su nota bajo cada tabla")
+    ok(I.eur(next(a for a in A["ranking"] if a["nif"] == "A00000002")["importe"]) + "*" not in t6,
+       "sin marca en la empresa que no tiene ninguno")
+    pdf7 = os.path.join(d, "empresa_pres.pdf")
+    I.informe_pdf(pdf7, E, "murcia", "2024-10-10", "2026-10-10", ahora)
+    t7 = " ".join(texto_pdf(pdf7).split())
+    ok("400.000 €*" in t7 and "Importe = presupuesto de licitación: la fuente no publica lo adjudicado" in t7,
+       "modo empresa: el contrato marcado en su tabla")
+    A0 = I.analizar([r for r in cs if r["exp"] != "PR1"], lic, sector="Limpieza")
+    pdf8 = os.path.join(d, "sin_pres.pdf")
+    I.informe_pdf(pdf8, A0, "murcia", "2024-10-10", "2026-10-10", ahora)
+    t8 = " ".join(texto_pdf(pdf8).split())
+    ok("presupuesto de licitación" not in t8, "sin ninguno, ni frase en el método ni nota")
     print(f"\n{'TODO BIEN' if not FALLOS else str(len(FALLOS)) + ' FALLOS'} (ficheros en {d})")
     sys.exit(1 if FALLOS else 0)
 
