@@ -3704,3 +3704,51 @@ msgstr "Foto de la imatge d’aquesta peça"
 #: app.py (30-11-2026, crédito de la foto de los casos)
 msgid "Recortada, oscurecida y con texto añadido."
 msgstr "Retallada, enfosquida i amb text afegit."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Desierta"
+msgstr "Deserta"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Desistida"
+msgstr "Desistida"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Renuncia"
+msgstr "Renúncia"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Sin contrato"
+msgstr "Sense contracte"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitación sin título"
+msgstr "Licitació sense títol"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Motivo / Fuente"
+msgstr "Motiu / Font"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitaciones que no llegaron a contrato"
+msgstr "Licitacions que no van arribar a contracte"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Se muestran las {n} de mayor presupuesto de {total}."
+msgstr "Es mostren les {n} de pressupost més alt de {total}."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "{importe} de presupuesto en total"
+msgstr "{importe} de pressupost en total"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitaciones que publicó el ayuntamiento y que no terminaron en contrato: quedaron desiertas (nadie se presentó o ninguna oferta era válida), el ayuntamiento desistió o renunció."
+msgstr "Licitacions que va publicar l'ajuntament i que no van acabar en contracte: van quedar desertes (no s'hi va presentar ningú o cap oferta no era vàlida), l'ajuntament en va desistir o hi va renunciar."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitaciones que publicó la entidad y que no terminaron en contrato: quedaron desiertas (nadie se presentó o ninguna oferta era válida), la entidad desistió o renunció."
+msgstr "Licitacions que va publicar l'entitat i que no van acabar en contracte: van quedar desertes (no s'hi va presentar ningú o cap oferta no era vàlida), l'entitat en va desistir o hi va renunciar."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
+msgstr "No hi va haver adjudicatari ni contracte, així que no compten en els contractes, les empreses, l'import total, el repartiment entre empreses, els rànquings ni l'Índex de Transparència. L'import és el pressupost de licitació sense IVA."
