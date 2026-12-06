@@ -285,6 +285,8 @@ def main():
     t6 = " ".join(texto_pdf(pdf6).split())
     ok("(datos de PLACE del 01/11/2026)" in t6 and "Solo las que cierran a partir del 06/11/2026" in t6,
        "el PDF dice de qué día son los datos de PLACE y desde cuándo cierran las que enseña")
+    ok(t6.count("todos sus años (no importe anual)") >= 2 and "Cada importe es el total del contrato, todos sus años" in t6,
+       "el PDF avisa de que los importes son el total de todos los años del contrato")
     del A["lic_info"]
     print(f"\n{'TODO BIEN' if not FALLOS else str(len(FALLOS)) + ' FALLOS'} (ficheros en {d})")
     sys.exit(1 if FALLOS else 0)

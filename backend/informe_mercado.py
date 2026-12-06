@@ -188,6 +188,9 @@ def organismo_corto(o):
 SIN_ADJUDICATARIO = {"", "NO LOCALIZADA", "NO LOCALIZADO", "DESIERTO", "DESIERTA", "SIN ADJUDICATARIO"}
 # TenderResultCode de PLACE sin contrato (los mismos que _RESULTADO_SIN_ADJUDICATARIO de app.py): 3 desierto,
 # 4 desistimiento, 5 renuncia, 6 desierto provisional, 7 desierto definitivo
+# Los importes son el total del contrato (todos sus años); los formales de la base no traen la duración
+# para pasarlo a importe anual (06-12-2026).
+NOTA_ANIOS = "Importes: total de cada contrato, todos sus años (no importe anual)."
 RESULTADO_SIN_CONTRATO = {"3", "4", "5", "6", "7"}
 MOTIVO_SIN_CONTRATO = {"3": "desierta", "6": "desierta", "7": "desierta", "4": "desistida", "5": "renuncia"}
 # nombres largos que se repiten mucho en la Región de Murcia
@@ -882,7 +885,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                               P(E(bonito(r["organismo"], 45))), P("Formal" if r["tipo"] == "formal" else "Menor"),
                               P(eur(r["importe"]) if r["importe"] else "s/d", "tdr")])
             h.append(tabla(filas, [1.7 * cm, ancho - 9.6 * cm, 4.4 * cm, 1.2 * cm, 2.3 * cm]))
-            h.append(P(f"Los {min(n_propios, len(cs))} de mayor importe.", "pc"))
+            h.append(P(f"Los {min(n_propios, len(cs))} de mayor importe. {NOTA_ANIOS}", "pc"))
 
         # 3. competidores
         n_sec = 3 if emp else 2
@@ -890,7 +893,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         h.append(P(f"{n_sec}. {'Sus competidores' if emp else 'Quién gana en el sector'}: principales adjudicatarias",
                    "h1"))
         h.append(P(f"Sociedades que más importe han ganado en el sector en la {E(lugar)} {periodo}. "
-                   f"Cuota = parte del importe adjudicado en el sector.", "pc"))
+                   f"Cuota = parte del importe adjudicado en el sector. {NOTA_ANIOS}", "pc"))
         filas = [[P("#", "th"), P("Empresa", "th"), P("NIF", "th"), P("Contratos", "thr"), P("Importe", "thr"),
                   P("Cuota", "thr"), P("Organismo principal", "th")]]
         resaltar = []
@@ -942,7 +945,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                           P(fecha_corta(o["ultima"]))])
         h.append(tabla(filas, [ancho - 10.4 * cm, 1.6 * cm, 2.6 * cm, 2.5 * cm, 1.7 * cm, 2.0 * cm]))
         h.append(P("«Empresas» = adjudicatarias distintas de ese organismo en el sector (cuantas menos, más difícil "
-                   "entrar; cuantas más, más abierto).", "pc"))
+                   "entrar; cuantas más, más abierto). " + NOTA_ANIOS, "pc"))
 
         # 5. cuándo y cuánto
         bloque = [P(f"{n_sec + 2}. Cuándo y de qué tamaño se contrata", "h1"),
@@ -999,7 +1002,9 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             f"{periodo}; un contrato menor publicado en dos fuentes cuenta una vez. Importes: el adjudicado que "
             "publica cada fuente (con o sin IVA según la fuente); algunos menores se publican sin importe; si un mismo "
             "expediente figura con el mismo importe para varias empresas (acuerdos marco), se reparte entre ellas; "
-            "un contrato publicado dos veces cuenta una. Las licitaciones desiertas, desistidas o con renuncia no son "
+            "un contrato publicado dos veces cuenta una. Cada importe es el total del contrato, todos sus años: un "
+            "contrato de varios años (por ejemplo, una recogida de residuos y limpieza viaria) no se divide "
+            "por año. Las licitaciones desiertas, desistidas o con renuncia no son "
             "contratos y no se suman. Las consejerías que han cambiado de nombre se agrupan con el nombre actual. "
             "El sector "
             "sale del código CPV y, si no lo hay, del objeto del contrato. Licitaciones abiertas: las publicadas en "
