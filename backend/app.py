@@ -3191,6 +3191,13 @@ def _db_set_municipio(municipio, resultado, provincia="murcia"):
     # después de llamar aquí, y necesita ver la provincia ya puesta.
     # Confirmado con un test dirigido durante la Fase 4.
     resultado["provincia"] = provincia
+    # 06-12-2026: una ficha leída con _sin_fallidas se guarda entera (las licitaciones fallidas vuelven a contratos,
+    # como siempre se han guardado), antes del desvío a entidades para que este las vea también.
+    if "licitaciones_fallidas" in resultado:
+        entera = _con_fallidas(resultado)
+        resultado.pop("licitaciones_fallidas", None)
+        resultado["contratos"] = entera.get("contratos") or []
+        resultado["total_contratos"] = entera.get("total_contratos", len(resultado["contratos"]))
     # Fase 2 (2026-10-14): los contratos de diputaciones, mancomunidades, consorcios... salen de la ficha municipal a la
     # de su entidad. Con globals(): durante la carga del módulo la función aún no existe.
     _desviar = globals().get("_desviar_contratos_de_entidades")
@@ -3210,7 +3217,8 @@ def _db_set_municipio(municipio, resultado, provincia="murcia"):
         _db.commit()
 
 
-def _db_all_municipios(provincia=None):
+def _db_all_municipios(provincia=None, sin_fallidas=False):
+    """sin_fallidas=True: para enseñar o calcular, ver _sin_fallidas (06-12-2026)."""
     with _db_lock:
         if provincia:
             rows = _db.execute("SELECT data, provincia FROM municipios WHERE provincia=?", (provincia,)).fetchall()
@@ -3221,7 +3229,7 @@ def _db_all_municipios(provincia=None):
         try:
             d = _enmascarar_al_leer(json.loads(data), data)   # 07-11-2026: ningún DNI/NIE como nombre
             d.setdefault("provincia", prov or "murcia")  # filas antiguas sin el campo en el JSON
-            out.append(d)
+            out.append(_sin_fallidas(d) if sin_fallidas else d)
         except Exception:
             pass
     return out
@@ -3250,12 +3258,14 @@ _SQL_INDICES_SUBVENCIONES = ("CREATE INDEX IF NOT EXISTS idx_{tabla}_fin ON {tab
                              "CREATE INDEX IF NOT EXISTS idx_{tabla}_prov ON {tabla}(provincia)")
 
 
-def _db_iter_municipios(provincia=None, lote=40):
+def _db_iter_municipios(provincia=None, lote=40, sin_fallidas=False):
     """Como _db_all_municipios, pero de uno en uno: lee la tabla por lotes de `lote` filas (por rowid, soltando el
     lock entre lotes) y entrega cada ficha ya deserializada. Quien la use no debe guardarse las fichas enteras --
     solo lo que necesite de cada una --, así el pico de memoria es el de un lote y no el de toda la base.
     Introducida 2026-10-03: con el histórico de formales de PLACE, _db_all_municipios() pasaba de 1,9 GB y el
-    contenedor de Render (2 GB) se reiniciaba en bucle."""
+    contenedor de Render (2 GB) se reiniciaba en bucle.
+    sin_fallidas=True (06-12-2026): para enseñar o calcular, sin las licitaciones que no llegaron a contrato (ver
+    _sin_fallidas). Los trabajos que reescriben fichas leen sin él."""
     ultimo = 0
     while True:
         with _db_lock:
@@ -3274,7 +3284,7 @@ def _db_iter_municipios(provincia=None, lote=40):
             except Exception:
                 continue
             d.setdefault("provincia", prov or "murcia")
-            yield d
+            yield _sin_fallidas(d) if sin_fallidas else d
         del rows
 
 
@@ -3291,7 +3301,7 @@ def _db_municipios_ligeros(provincia=None):
     Los contratos de estas fichas NO llevan título ni enlace: quien los necesite los recupera de su ficha completa
     (ver _mayor_contrato_html)."""
     out = []
-    for d in _db_iter_municipios(provincia):
+    for d in _db_iter_municipios(provincia, sin_fallidas=True):     # 06-12-2026: solo para enseñar
         contratos = d.get("contratos", [])
         out.append({"municipio": d.get("municipio", ""), "provincia": d.get("provincia", "murcia"),
                     "total_contratos": d.get("total_contratos", len(contratos)),
@@ -3361,7 +3371,7 @@ class _db_leer:
         return False
 
 
-def _db_get_municipio(municipio, provincia=None):
+def _db_get_municipio(municipio, provincia=None, sin_fallidas=False):
     """Lee UN municipio directamente de SQLite (SELECT por clave primaria),
     bajo demanda -- sin pasar por ningún caché permanente en RAM. Contraparte
     de _db_all_municipios() para cuando solo hace falta uno.
@@ -3379,7 +3389,8 @@ def _db_get_municipio(municipio, provincia=None):
     la fusión de histórico, solo que devolviendo el dict completo.
 
     Clave compuesta (2026-09-30): para un homónimo hace falta la provincia (ver clave_municipio); `municipio` puede
-    ser también directamente una clave ya calculada ("torrent|valencia")."""
+    ser también directamente una clave ya calculada ("torrent|valencia").
+    sin_fallidas=True (06-12-2026): para enseñar, ver _sin_fallidas."""
     key = municipio if "|" in (municipio or "") else clave_municipio(municipio, provincia)
     with _db_leer() as con:
         row = con.execute("SELECT data, provincia FROM municipios WHERE municipio=?", (key,)).fetchone()
@@ -3389,7 +3400,7 @@ def _db_get_municipio(municipio, provincia=None):
     try:
         d = _enmascarar_al_leer(json.loads(data), data)   # 07-11-2026: ningún DNI/NIE como nombre
         d.setdefault("provincia", prov or "murcia")
-        return d
+        return _sin_fallidas(d) if sin_fallidas else d
     except Exception:
         return None
 
@@ -7974,6 +7985,54 @@ _SUFIJOS_EMPRESA = re.compile(
 # 7 Desierto definitivo. Los códigos 1/2/8/9/10 sí tienen adjudicatario.
 _RESULTADO_SIN_ADJUDICATARIO = {"3", "4", "5", "6", "7"}
 
+# ─── LICITACIONES QUE NO LLEGARON A CONTRATO (06-12-2026) ────────────────────────────────────────────────────────────
+# Una licitación de PLACE desierta, desistida o con renuncia (_RESULTADO_SIN_ADJUDICATARIO) se guarda en la ficha como un
+# contrato más, con empresa «No localizada» y el PRESUPUESTO de licitación como importe. Las fichas, rankings, Índice y
+# buscador la sumaban como un contrato: San Javier llegaba a 323,9 M€ con una concesión de agua desistida de 224 M€
+# (expediente 1419/2022). Lo guardado NO cambia (los trabajos de fondo que reescriben fichas la siguen viendo y
+# conservando); al LEER para enseñar o calcular, _sin_fallidas() las pasa a d["licitaciones_fallidas"]: fuera de
+# Contratos, Empresas únicas, Importe total, reparto entre empresas, rankings e Índice, y en la ficha en un bloque
+# aparte con su motivo. Solo cuenta como fallida la que además NO tiene adjudicatario: si un lote se adjudicó, la
+# empresa que lo ganó sigue siendo un contrato.
+_MOTIVO_SIN_CONTRATO = {"3": "Desierta", "4": "Desistida", "5": "Renuncia", "6": "Desierta", "7": "Desierta"}
+_EMPRESA_SIN_ADJUDICATARIO = ("", "No localizada", "Desierto")
+
+
+def _es_licitacion_fallida(c):
+    """True si el registro es una licitación que no llegó a contrato (ver cabecera)."""
+    return (c.get("resultado_code") in _RESULTADO_SIN_ADJUDICATARIO
+            and (c.get("empresa") or "") in _EMPRESA_SIN_ADJUDICATARIO)
+
+
+def _sin_fallidas(d):
+    """Copia de la ficha `d` con las licitaciones que no llegaron a contrato fuera de d["contratos"] y en
+    d["licitaciones_fallidas"]; total_contratos se rebaja en las que salen. No toca `d`. Idempotente."""
+    if not isinstance(d, dict):
+        return d
+    contratos = d.get("contratos") or []
+    fallidas = [c for c in contratos if _es_licitacion_fallida(c)]
+    if not fallidas:
+        if "licitaciones_fallidas" in d:
+            return d
+        return dict(d, licitaciones_fallidas=[])
+    out = dict(d, contratos=[c for c in contratos if not _es_licitacion_fallida(c)],
+               licitaciones_fallidas=list(d.get("licitaciones_fallidas") or []) + fallidas)
+    out["total_contratos"] = max(0, (d.get("total_contratos", len(contratos)) or 0) - len(fallidas))
+    return out
+
+
+def _con_fallidas(d):
+    """Lo contrario de _sin_fallidas, para GUARDAR: las licitaciones fallidas vuelven a d["contratos"] (como siempre
+    se han guardado). Devuelve otro dict si había algo que devolver; si no, el mismo."""
+    fallidas = d.get("licitaciones_fallidas") if isinstance(d, dict) else None
+    if fallidas is None:
+        return d
+    out = {k: v for k, v in d.items() if k != "licitaciones_fallidas"}
+    if fallidas:
+        out["contratos"] = list(d.get("contratos") or []) + fallidas
+        out["total_contratos"] = (d.get("total_contratos") or 0) + len(fallidas)
+    return out
+
 # ─── IMPORTE ADJUDICADO POR LOTE (2026-10-01, encargo de César) ──────────────────────────────────────────────────────
 # El "Importe" del <summary> de PLACE es el PRESUPUESTO base de licitación (sin impuestos) de TODA la licitación, no
 # lo adjudicado: medido en el ZIP de agosto de 2026, coincide con lo adjudicado solo en el 32 % de las licitaciones
@@ -11175,7 +11234,8 @@ def _guardar_contratos_entidad(clave, tipo, nombre, provincia, contratos):
         _db.execute("INSERT INTO entidades_locales (clave, tipo, nombre, provincia, data, n, importe, ts) VALUES "
                     "(?,?,?,?,?,?,?,?) ON CONFLICT(clave) DO UPDATE SET data=excluded.data, n=excluded.n, "
                     "importe=excluded.importe, ts=excluded.ts",
-                    (clave, tipo, nombre, provincia, data, len(todos), round(sum(_importe_contable(c) for c in todos), 2),
+                    (clave, tipo, nombre, provincia, data, sum(1 for c in todos if not _es_licitacion_fallida(c)),
+                     round(sum(_importe_contable(c) for c in todos if not _es_licitacion_fallida(c)), 2),
                      time.time()))
         _db.commit()
     return len(nuevos)
@@ -11423,6 +11483,7 @@ def render_entidad_html(qs):
         page = max(1, int(qs.get("pag", ["1"])[0]))
     except ValueError:
         page = 1
+    d = _sin_fallidas(d)                   # 06-12-2026: las que no llegaron a contrato, aparte
     contratos = d.get("contratos") or []
     total_pages = max(1, (len(contratos) + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(page, total_pages)
@@ -11455,6 +11516,7 @@ def render_entidad_html(qs):
     {filas}
   </table></div>
   {pag_html}
+  {_licitaciones_fallidas_html(d.get("licitaciones_fallidas"), "la entidad")}
 </div>"""
     return _page_shell(f'{d["nombre"]} — {_tipo_entidad_txt(d["tipo"])}', body,
                        description=_t("Contratos públicos de {nombre}.").format(nombre=d["nombre"]),
@@ -11791,6 +11853,8 @@ def _aplicar_fondos_ue_place(forzar=False):
                         cods = c["fondos_ue"] = v.split(",")
                         tocados += 1
                     cods = _fondos_ue_contrato(dict(c, fondos_ue=cods))
+                    if _es_licitacion_fallida(c):   # 06-12-2026: marcada sí, pero no es un contrato: no se suma
+                        continue
                     url = c.get("url") or f"{tabla}:{key}:{len(vistos)}"
                     if url in vistos:
                         continue
@@ -21874,7 +21938,8 @@ def _calcular_indice_transparencia():
     # Alcance de 5 años (2026-10-10, decisión de César): el Índice solo cuenta contratos DENTRO de la ventana. Un
     # contrato guardado de fecha anterior se sigue mostrando en la ficha, pero no puntúa. Los que no tienen fecha
     # (hasta hoy, todos los de PLACE) cuentan: no se puede descartar lo que no se sabe cuándo fue.
-    for d in _db_iter_municipios():
+    # 06-12-2026: sin las licitaciones que no llegaron a contrato (contaban como contratos sin adjudicatario).
+    for d in _db_iter_municipios(sin_fallidas=True):
         n_total, n_adj, n_dir, n_pend = 0, 0, 0, 0
         for c in d.get("contratos", []):
             if not dentro_del_alcance(c.get("fecha")):
@@ -22509,7 +22574,7 @@ def _rk_empresas_refrescar_en_fondo():
 def _rk_empresas_calcular():
     """El cálculo del top 10 (nacional y por provincia), igual que antes. Quien llama tiene _rk_empresas_lock."""
     nac, por_prov = {}, {}
-    for d in _db_iter_municipios():
+    for d in _db_iter_municipios(sin_fallidas=True):
         grupos_prov = por_prov.setdefault(d.get("provincia", "murcia"), {})
         for c in d.get("contratos", []):
             if c.get("licitacion_id") in _CONTRATOS_IMPORTE_EN_REVISION:
@@ -22807,7 +22872,7 @@ def _buscar_posicion_municipio(q, limite=10):
         # existente (un SELECT por PK), ningún dato nuevo ni fuente nueva,
         # solo se expone aquí para no tener que dar de alta un endpoint
         # aparte solo para esto.
-        d_muni = _db_get_municipio(f["municipio"], f.get("provincia"))
+        d_muni = _db_get_municipio(f["municipio"], f.get("provincia"), sin_fallidas=True)
         if d_muni and d_muni.get("contratos"):
             item["contratos"] = {
                 "total": d_muni.get("total_contratos", len(d_muni["contratos"])),
@@ -24916,6 +24981,51 @@ def render_comentarios_html(tipo, clave_raw, redirect_url, titulo="esta ficha"):
     </details>"""
 
 
+_FALLIDAS_MAX_FILAS = 50
+
+
+def _motivo_sin_contrato_txt(c):
+    return {"Desierta": _t("Desierta"), "Desistida": _t("Desistida"), "Renuncia": _t("Renuncia")}.get(
+        _MOTIVO_SIN_CONTRATO.get(c.get("resultado_code"), ""), _t("Sin contrato"))
+
+
+def _licitaciones_fallidas_html(fallidas, quien):
+    """Bloque «Licitaciones que no llegaron a contrato» de la ficha (municipio o entidad), con su motivo real en lugar
+    del estado de PLACE («Resuelto»). Sus importes son presupuestos y no se suman en ninguna cifra (06-12-2026)."""
+    if not fallidas:
+        return ""
+    lista = sorted(fallidas, key=lambda c: -(c.get("importe_num") or 0.0))
+    presupuesto = sum(c.get("importe_num") or 0.0 for c in lista)
+    motivos = collections.Counter(_motivo_sin_contrato_txt(c) for c in lista)
+    filas = []
+    for c in lista[:_FALLIDAS_MAX_FILAS]:
+        titulo = esc((c.get("titulo") or "").strip() or _t("Licitación sin título"))
+        url = c.get("url") or ""
+        enlace = f'<a href="{esc(url)}" target="_blank" rel="noopener nofollow">{titulo}</a>' if url else titulo
+        organo = f'<br><span class="lid">{esc(c.get("organo") or "")}</span>' if c.get("organo") else ""
+        imp = c.get("importe_num") or 0.0
+        filas.append(f'<tr><td>{enlace}{organo}</td><td>{fmt_eur(str(imp)) if imp else "—"}</td>'
+                     f'<td><b>{esc(_motivo_sin_contrato_txt(c))}</b><br><span class="lid">{esc(c.get("fuente") or "PLACE")}'
+                     f'</span></td></tr>')
+    mas = (f'<p class="lid">{_t("Se muestran las {n} de mayor presupuesto de {total}.").format(n=_FALLIDAS_MAX_FILAS, total=len(lista))}</p>'
+           if len(lista) > _FALLIDAS_MAX_FILAS else "")
+    resumen = " · ".join(f"{n} {m.lower()}" for m, n in motivos.most_common())
+    explica = (_t("Licitaciones que publicó el ayuntamiento y que no terminaron en contrato: quedaron desiertas (nadie se "
+                  "presentó o ninguna oferta era válida), el ayuntamiento desistió o renunció.") if quien == "el ayuntamiento"
+               else _t("Licitaciones que publicó la entidad y que no terminaron en contrato: quedaron desiertas (nadie se "
+                       "presentó o ninguna oferta era válida), la entidad desistió o renunció."))
+    return f"""<details class="cm-card fallidas-card">
+      <summary>{_t("Licitaciones que no llegaron a contrato")} <span class="badge">{fmt_num(len(lista))}</span></summary>
+      <div class="cm-base-nota">{explica} {_t("No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA.")}
+      <br>{esc(resumen)} · {_t("{importe} de presupuesto en total").format(importe=fmt_eur(str(presupuesto)))}</div>
+      <div class="tbl-scroll"><table class="t-tarjeta">
+        <tr><th>{_t("Licitación")}</th><th>{_t("Presupuesto")}</th><th>{_t("Motivo / Fuente")}</th></tr>
+        {"".join(filas)}
+      </table></div>
+      {mas}
+    </details>"""
+
+
 def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
     q_prov = _q_prov(provincia)
     q_prov_first = _q_prov_first(provincia)
@@ -25275,6 +25385,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
             <span class="scroll-hint" aria-hidden="true">{_t("sigue")} <span class="scroll-hint-arrow">›</span></span>
           </div>
           {pag_html}
+          {_licitaciones_fallidas_html(d.get("licitaciones_fallidas"), "el ayuntamiento") if is_paged else ""}
           {_convocatorias_muni_html(muni_name_d, d.get("provincia", provincia)) if is_paged and not es_pseudo_municipio(muni_name_d) else ""}
           {it_widget_html}
           {fondos_ue_html}
@@ -25746,7 +25857,7 @@ def _mayor_contrato_html(datos):
         return ""
     if "titulo" not in mayor and "url" not in mayor:
         # ficha reducida (_db_municipios_ligeros): el título y el enlace se leen de la ficha completa
-        completa = _db_get_municipio(muni_mayor.get("municipio", ""), muni_mayor.get("provincia")) or {}
+        completa = _db_get_municipio(muni_mayor.get("municipio", ""), muni_mayor.get("provincia"), sin_fallidas=True) or {}
         mayor = next((c for c in completa.get("contratos", [])
                       if c.get("licitacion_id") == mayor.get("licitacion_id")
                       and c.get("importe_num") == mayor.get("importe_num")), mayor)
@@ -26769,6 +26880,8 @@ def _buscar_indice_construir():
                 ix.fic_muni.append(cadenas.setdefault(d.get("municipio", ""), d.get("municipio", "")))
                 ix.fic_prov.append(prov)
                 for ci, c in enumerate(d.get("contratos", [])):
+                    if _es_licitacion_fallida(c):     # 06-12-2026: no son contratos (ver _sin_fallidas)
+                        continue
                     imp = c.get("importe_num", 0.0) or 0.0
                     if not isinstance(imp, (int, float)) or isinstance(imp, bool):
                         raise ValueError(f"importe_num no numérico en la ficha {rowid}")
@@ -26946,6 +27059,11 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
     return None
 
 
+# _es_licitacion_fallida dentro de SQLite (JSON1), sobre cada `value` de json_each(data, '$.contratos')
+_SQL_FALLIDA = ("(json_extract(value, '$.resultado_code') IN ('3','4','5','6','7') AND "
+                "coalesce(json_extract(value, '$.empresa'), '') IN ('', 'No localizada', 'Desierto'))")
+
+
 def _totales_ficha(clave):
     """(total_contratos, suma de importe_num) de una ficha, calculados dentro de SQLite (JSON1) sin pasar la ficha
     entera a Python: una ciudad grande son varios MB de JSON. Si SQLite no tuviera JSON1, se lee la ficha."""
@@ -26953,16 +27071,18 @@ def _totales_ficha(clave):
         with _db_lock:
             fila = _db.execute(
                 "SELECT json_type(data, '$.total_contratos'), json_extract(data, '$.total_contratos'), "
-                "(SELECT sum(json_extract(value, '$.importe_num')) FROM json_each(data, '$.contratos')) "
+                f"(SELECT sum(json_extract(value, '$.importe_num')) FROM json_each(data, '$.contratos') "
+                f"WHERE NOT ({_SQL_FALLIDA})), "
+                f"(SELECT count(*) FROM json_each(data, '$.contratos') WHERE {_SQL_FALLIDA}) "
                 "FROM municipios WHERE municipio=?", (clave,)).fetchone()
         if not fila:
             return 0, 0.0
-        return (fila[1] if fila[0] is not None else 0), (fila[2] or 0.0)
+        return (max(0, fila[1] - (fila[3] or 0)) if fila[0] is not None else 0), (fila[2] or 0.0)
     except sqlite3.OperationalError:
         with _db_lock:
             fila = _db.execute("SELECT data FROM municipios WHERE municipio=?", (clave,)).fetchone()
         try:
-            d = json.loads(fila[0]) if fila else {}
+            d = _sin_fallidas(json.loads(fila[0])) if fila else {}
         except ValueError:
             d = {}
         return d.get("total_contratos", 0), sum(c.get("importe_num", 0.0) for c in d.get("contratos", []))
@@ -27490,7 +27610,7 @@ def _stats_localizacion():
     == "de verdad no está en el registro") frente a las que aún no se han
     intentado lo suficiente (pendientes de que les toque en el cron)."""
     total_f = sin_f = 0
-    for d in _db_iter_municipios():
+    for d in _db_iter_municipios(sin_fallidas=True):
         for c in d.get("contratos", []):
             total_f += 1
             if not c.get("directivo"):
@@ -31643,7 +31763,7 @@ def _alertas_items(tipo, fl):
     no va el adjudicatario: el correo enlaza a la ficha, donde ya se enseña con sus cautelas (personas físicas)."""
     items = []
     if tipo == "contratos":
-        d = _db_get_municipio(fl["muni"], fl.get("provincia") or None) or {}
+        d = _db_get_municipio(fl["muni"], fl.get("provincia") or None, sin_fallidas=True) or {}
         for c in d.get("contratos", []):
             huella = hashlib.sha1("|".join(str(c.get(k, "")) for k in ("licitacion_id", "titulo", "fecha", "importe_num"))
                                   .encode("utf-8")).hexdigest()[:16]
@@ -33238,10 +33358,10 @@ def _route_get(path, qs, gzip_ok=False):
                 prov_h = resolver_provincia_municipio(muni_filter, provincia_filtro)
                 if prov_h is None:
                     return _resp(render_elegir_homonimo_html(muni_filter), gzip_ok=gzip_ok)
-                d_muni = _db_get_municipio(muni_filter, prov_h)
+                d_muni = _db_get_municipio(muni_filter, prov_h, sin_fallidas=True)
                 provincia = prov_h
             else:
-                d_muni = _db_get_municipio(muni_filter)
+                d_muni = _db_get_municipio(muni_filter, sin_fallidas=True)
                 if provincia_filtro == "todas":
                     # averiguar a que provincia pertenece el municipio para que
                     # /?muni=Olot funcione sin necesidad de &provincia=girona
@@ -33261,7 +33381,8 @@ def _route_get(path, qs, gzip_ok=False):
 
         if q:
             def _montar_busqueda():
-                datos_snap = _db_iter_municipios(provincia_filtro if provincia_filtro != "todas" else None)
+                datos_snap = _db_iter_municipios(provincia_filtro if provincia_filtro != "todas" else None,
+                                                 sin_fallidas=True)
                 return render_busqueda_global_html(datos_snap, q, provincia=provincia_filtro, pagina=pag_q)
 
             pag_q, _ = _rk_pagina(qs.get("pag", ["1"])[0], 10 ** 6, _BUSQUEDA_POR_PAGINA)
@@ -33740,9 +33861,9 @@ def _route_get(path, qs, gzip_ok=False):
         q = qs.get("q", [""])[0]
         provincia_param = qs.get("provincia", [""])[0]
         if provincia_param in MUNICIPIOS_POR_PROVINCIA:
-            datos_snap = _db_iter_municipios(provincia=provincia_param)
+            datos_snap = _db_iter_municipios(provincia=provincia_param, sin_fallidas=True)
         else:
-            datos_snap = _db_iter_municipios()   # "" o "todas" -> sin filtro, busca en toda España
+            datos_snap = _db_iter_municipios(sin_fallidas=True)   # "" o "todas" -> sin filtro, busca en toda España
         resultado = api_buscar(tipo, q, datos_snap,
                                provincia_param if provincia_param in MUNICIPIOS_POR_PROVINCIA else None)
         return _resp(json.dumps(resultado, ensure_ascii=False),

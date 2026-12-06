@@ -3685,3 +3685,51 @@ msgstr "Pieza honen irudiko argazkia"
 #: app.py (30-11-2026, crédito de la foto de los casos)
 msgid "Recortada, oscurecida y con texto añadido."
 msgstr "Moztua, ilundua eta testua gehituta."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Desierta"
+msgstr "Hutsik geratua"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Desistida"
+msgstr "Atzera egina"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Renuncia"
+msgstr "Uko egina"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Sin contrato"
+msgstr "Kontraturik gabe"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitación sin título"
+msgstr "Izenbururik gabeko lizitazioa"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Motivo / Fuente"
+msgstr "Arrazoia / Iturria"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitaciones que no llegaron a contrato"
+msgstr "Kontratura iritsi ez ziren lizitazioak"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Se muestran las {n} de mayor presupuesto de {total}."
+msgstr "{total} lizitazioetatik aurrekontu handiena duten {n}ak erakusten dira."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "{importe} de presupuesto en total"
+msgstr "{importe} aurrekontua guztira"
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitaciones que publicó el ayuntamiento y que no terminaron en contrato: quedaron desiertas (nadie se presentó o ninguna oferta era válida), el ayuntamiento desistió o renunció."
+msgstr "Udalak argitaratu zituen eta kontratuan amaitu ez ziren lizitazioak: hutsik geratu ziren (inor ez zen aurkeztu edo eskaintza bat ere ez zen baliozkoa), edo udalak atzera egin zuen edo uko egin zion."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "Licitaciones que publicó la entidad y que no terminaron en contrato: quedaron desiertas (nadie se presentó o ninguna oferta era válida), la entidad desistió o renunció."
+msgstr "Erakundeak argitaratu zituen eta kontratuan amaitu ez ziren lizitazioak: hutsik geratu ziren (inor ez zen aurkeztu edo eskaintza bat ere ez zen baliozkoa), edo erakundeak atzera egin zuen edo uko egin zion."
+
+#: app.py (06-12-2026, licitaciones que no llegaron a contrato)
+msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
+msgstr "Ez zen esleipendunik ez kontraturik izan; beraz, ez dira kontatzen kontratuetan, enpresetan, zenbateko osoan, enpresen arteko banaketan, rankingetan ezta Gardentasun Indizean ere. Zenbatekoa lizitazioaren aurrekontua da, BEZik gabe."
