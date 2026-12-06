@@ -11,7 +11,7 @@ import os
 import sqlite3
 import sys
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import informe_mercado as I  # noqa: E402
@@ -315,6 +315,67 @@ def main():
     I.informe_pdf(pdf8, A0, "murcia", "2024-10-10", "2026-10-10", ahora)
     t8 = " ".join(texto_pdf(pdf8).split())
     ok("presupuesto de licitación" not in t8, "sin ninguno, ni frase en el método ni nota")
+
+    # 06-12-2026: licitaciones abiertas desde nuestra web (/convocatorias) o desde una copia, en vez de los ZIP
+    def fila_web(url, titulo, organo, importe, fin):
+        return (f'<tr><td><a class="conv-tit" href="{url}" target="_blank" rel="noopener">{titulo}</a>'
+                f'<div class="lid">{organo} · Murcia · Servicios · Servicios de alcantarillado y limpieza</div></td>'
+                f'<td class="fue-importe">{importe}<div class="lid">sin IVA</div></td>'
+                f'<td style="white-space:nowrap">{fin}<div class="lid">quedan días</div></td></tr>')
+    f1 = (ahora + timedelta(days=1)).strftime("%d/%m/%Y 14:00")
+    f10 = (ahora + timedelta(days=10)).strftime("%d/%m/%Y 14:00")
+    f12 = (ahora + timedelta(days=12)).strftime("%d/%m/%Y")
+    paginas_web = {
+        1: "<table>" + fila_web("https://x/l1", "Limpieza de colegios inventada", "Ayuntamiento de Villaprueba",
+                                "12.345,67 €", f10)
+           + fila_web("https://x/l2", "Limpieza que cierra mañana", "Ayuntamiento de Villaprueba", "1.000,00 €", f1)
+           + '</table><a href="/convocatorias?provincia=murcia&amp;sector=90&amp;pag=2">siguiente</a>',
+        2: "<table>" + fila_web("https://x/l3", "Recogida de residuos inventada", "Ayuntamiento de Otroprueba",
+                                "—", f12) + "</table>"}
+    pedidas = []
+
+    def abrir_falso(url):
+        pedidas.append(url)
+        return paginas_web[2 if "pag=2" in url else 1]
+    info_w = {}
+    lw = I.cargar_licitaciones_web("murcia", ["90"], ahora, margen_dias=2, base="https://web-de-prueba/convocatorias",
+                                   info=info_w, abrir=abrir_falso)
+    ok(len(pedidas) == 2 and all("provincia=murcia" in u and "sector=90" in u for u in pedidas),
+       "web: pide la provincia y la división CPV, y pasa de página")
+    ok(sorted(x["url"] for x in lw) == ["https://x/l1", "https://x/l3"] and info_w["cierran_ya"] == 1,
+       "web: la que cierra antes del margen no sale")
+    l1 = next(x for x in lw if x["url"] == "https://x/l1")
+    l3 = next(x for x in lw if x["url"] == "https://x/l3")
+    ok(abs(l1["presupuesto"] - 12345.67) < 0.001 and l3["presupuesto"] == 0 and l3["fin_plazo"].endswith("23:59"),
+       "web: importe y fin de plazo bien leídos («—» = sin importe; sin hora = 23:59)")
+    ok(I.encaja(l1, ["Limpieza"]) and not I.encaja(l3, ["Limpieza"]) and I.encaja(l3, ["Medio ambiente y residuos"]),
+       "web: en la división 90 decide el objeto entre limpieza y residuos")
+    Aw = I.analizar(cs, lw, sector="Limpieza")
+    Aw["lic_info"] = info_w
+    pdf9 = os.path.join(d, "web.pdf")
+    I.informe_pdf(pdf9, Aw, "murcia", "2024-10-10", "2026-10-10", ahora)
+    t9 = " ".join(texto_pdf(pdf9).split())
+    ok("dinero-publico.com/convocatorias" in t9 and "datos de PLACE del" not in t9,
+       "web: el método dice de dónde salen las licitaciones")
+    copia = os.path.join(d, "lic.db")
+    con = sqlite3.connect(copia)
+    con.execute("CREATE TABLE licitaciones (id TEXT, actualizado TEXT, estado TEXT, fin_plazo TEXT, titulo TEXT, url TEXT, "
+                "organo TEXT, provincia TEXT, cpv TEXT, cpv2 TEXT, tipo TEXT, procedimiento TEXT, presupuesto REAL, "
+                "lotes INTEGER, requisitos TEXT)")
+    fin_db = (ahora + timedelta(days=9)).strftime("%Y-%m-%d 14:00")
+    con.executemany("INSERT INTO licitaciones VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+        ("D1", "2026-12-05T10:00", "PUB", fin_db, "Limpieza de dependencias", "u1", "Org", "murcia", "90910000", "90",
+         "2", "1", 5000, 0, '{"clasificacion": "U-1"}'),
+        ("D2", "2026-12-05T11:00", "PUB", fin_db, "Limpieza en otra provincia", "u2", "Org", "alicante", "90910000",
+         "90", "2", "1", 5000, 0, None),
+        ("D3", "2026-12-05T12:00", "EV", fin_db, "Limpieza ya cerrada", "u3", "Org", "murcia", "90910000", "90", "2",
+         "1", 5000, 0, None)])
+    con.commit()
+    con.close()
+    info_d = {}
+    ld = I.cargar_licitaciones_db(copia, "murcia", ahora, margen_dias=2, info=info_d)
+    ok([x["id"] for x in ld] == ["D1"] and ld[0]["req"] == {"clasificacion": "U-1"} and info_d["datos_hasta"] == "2026-12-05",
+       "copia: solo las abiertas de la provincia, con sus requisitos")
     print(f"\n{'TODO BIEN' if not FALLOS else str(len(FALLOS)) + ' FALLOS'} (ficheros en {d})")
     sys.exit(1 if FALLOS else 0)
 
