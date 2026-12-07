@@ -8025,7 +8025,7 @@ def _sin_fallidas(d):
     """Copia de la ficha `d` para ENSEÑAR o CALCULAR: las licitaciones que no llegaron a contrato fuera de
     d["contratos"] y en d["licitaciones_fallidas"], y las reglas de importes R1-R6 aplicadas (ver RIMP: bloques
     aparte en d[RIMP.VENTAS_CESIONES], d[RIMP.TECHOS_ACUERDO_MARCO], d[RIMP.CONCESIONES_FACTURACION],
-    d[RIMP.ADHESIONES_CENTRALES] (R7) y d[RIMP.REPETIDOS_OTRO_ENLACE]). total_contratos se rebaja en los que salen. No toca `d`. Idempotente."""
+    d[RIMP.ADHESIONES_CENTRALES] (R7), d[RIMP.REPETIDOS_OTRO_ENLACE] y d[RIMP.LOTES_IMPORTE_REPETIDO] (R8)). total_contratos se rebaja en los que salen. No toca `d`. Idempotente."""
     if not isinstance(d, dict):
         return d
     if all(k in d for k in _CLAVES_LECTURA_FICHA):
@@ -22151,9 +22151,11 @@ def _calcular_indice_transparencia():
     # contrato guardado de fecha anterior se sigue mostrando en la ficha, pero no puntúa. Los que no tienen fecha
     # (hasta hoy, todos los de PLACE) cuentan: no se puede descartar lo que no se sabe cuándo fue.
     # 06-12-2026: sin las licitaciones que no llegaron a contrato (contaban como contratos sin adjudicatario).
+    # 07-12-2026 (opción B de César): de las reglas de importes solo se quitan los repetidos con otro enlace (R5); las
+    # ventas, techos, concesiones y adhesiones son contratos publicados y R4 no borra la empresa (RIMP.contratos_indice).
     for d in _db_iter_municipios(sin_fallidas=True):
         n_total, n_adj, n_dir, n_pend = 0, 0, 0, 0
-        for c in d.get("contratos", []):
+        for c in RIMP.contratos_indice(d):
             if not dentro_del_alcance(c.get("fecha")):
                 continue
             n_total += 1
@@ -25306,6 +25308,10 @@ def _reglas_bloques_html(d, quien):
     if repetidos:
         n = len(repetidos)
         partes.append(f'<p class="lid reglas-repetidos">{(_t("{n} contrato aparece dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuenta una sola vez.") if n == 1 else _t("{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez.")).format(n=fmt_num(n))}</p>')
+    lotes = d.get(RIMP.LOTES_IMPORTE_REPETIDO) or []
+    if lotes:
+        n = len(lotes)
+        partes.append(f'<p class="lid reglas-repetidos">{(_t("{n} lote más de una adhesión a un contrato de una central de compras repite el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez.") if n == 1 else _t("{n} lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez.")).format(n=fmt_num(n))}</p>')
     return "".join(partes)
 
 
@@ -33025,14 +33031,15 @@ _NOTA_EMPRESA_REGLA = {RIMP.VENTAS_CESIONES: "venta-cesion", RIMP.TECHOS_ACUERDO
 def _empresas_filas_ficha(d, municipio, provincia, entidad=""):
     """Filas del índice de empresas de los contratos formales de una ficha GUARDADA, con las reglas de importes:
     las fallidas y los repetidos con otro enlace (R5) no entran; las ventas y cesiones (R1), los techos de acuerdo
-    marco (R2) y las concesiones por su facturación (R3) entran con su nota y sin sumar; R4 y R6, ver la fila."""
+    marco (R2) y las concesiones por su facturación (R3) entran con su nota y sin sumar; R4 y R6, ver la fila. Los
+    lotes de una adhesión con el mismo importe (R8, salvo el primero) tampoco entran."""
     leida = _sin_fallidas(d)
     bloque = {id(x): k for k in RIMP.BLOQUES_APARTE + ("licitaciones_fallidas",) for x in leida.get(k) or []}
     del leida
     filas = []
     for c in d.get("contratos") or []:
         b = bloque.get(id(c), "")
-        if b in (RIMP.REPETIDOS_OTRO_ENLACE, "licitaciones_fallidas"):
+        if b in RIMP.BLOQUES_REPETICION + ("licitaciones_fallidas",):
             continue
         x = _empresas_fila_formal(c, municipio, provincia, entidad, regla=b)
         if x:

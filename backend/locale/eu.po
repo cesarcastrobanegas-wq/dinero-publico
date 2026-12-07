@@ -3861,3 +3861,11 @@ msgstr "Kontratu osoaren aurrekontua"
 #: app.py (07-12-2026, regla de importes R7)
 msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
 msgstr "Erosketa-zentral baten kontratura atxikitzea: zenbatekoa kontratu osoaren aurrekontua da, ez administrazio honi dagokiona."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lote más de una adhesión a un contrato de una central de compras repite el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "Erosketa-zentral baten kontratu baterako atxikipen baten beste lote batek ({n}) lehenengoaren zenbateko bera errepikatzen du: administrazioari dagokiona da, eta behin bakarrik zenbatzen da."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "Erosketa-zentralen kontratuetarako atxikipenen beste {n} lotek lehenengoaren zenbateko bera errepikatzen dute: administrazioari dagokiona da, eta behin bakarrik zenbatzen da."

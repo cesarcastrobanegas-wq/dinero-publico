@@ -3880,3 +3880,11 @@ msgstr "Pressupost del contracte sencer"
 #: app.py (07-12-2026, regla de importes R7)
 msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
 msgstr "Adhesió al contracte d'una central de compres: l'import és el pressupost del contracte sencer, no el que li toca a aquesta administració."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lote más de una adhesión a un contrato de una central de compras repite el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lot més d'una adhesió a un contracte d'una central de compres repeteix el mateix import que el primer: és el que li toca a l'administració i es compta una sola vegada."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lots més d'adhesions a contractes de centrals de compres repeteixen el mateix import que el primer: és el que li toca a l'administració i es compta una sola vegada."

@@ -1,5 +1,5 @@
 # encoding: utf-8
-"""Reglas de importes R1-R7 de los contratos formales (07-12-2026, aprobadas por César el 07-12).
+"""Reglas de importes R1-R8 de los contratos formales (07-12-2026, aprobadas por César el 07-12).
 
 Qué cifra SUMA como gasto de un ayuntamiento (o entidad) y de una empresa, y qué se enseña aparte. Lo guardado no
 cambia: las reglas se aplican al LEER para enseñar o calcular (app._sin_fallidas, como las licitaciones que no
@@ -8,7 +8,8 @@ llegaron a contrato del #107), y al guardar se deshacen (app._con_fallidas).
   R1  Ventas y cesiones de bienes municipales (tipo «Patrimonial», código 50 de PLACE, o el título lo dice:
       enajenación, venta, cesión onerosa, derecho de superficie, concesión demanial...). Es dinero que COBRA el
       ayuntamiento: va al bloque «Ingresos del ayuntamiento por ventas y cesiones» y no suma al gasto. Las compras de
-      inmuebles y los alquileres en los que la administración es la inquilina («Patrimonial» también) sí suman.
+      inmuebles y los alquileres en los que la administración es la inquilina («Patrimonial» también) sí suman, y
+      también la «venta de entradas, billetes o abonos»: es un servicio que paga el ayuntamiento (Arroyomolinos).
   R2  Acuerdos marco y sistemas dinámicos al crearse (código 1 o 2 de PLACE; sin código, el título dice «acuerdo
       marco», «homologación» o «sistema dinámico» y no dice «basado», «derivado», «en base a»...). Su importe es un
       techo: se enseña como «techo de gasto» y no suma. Los contratos basados en ellos (códigos 3 y 4) sí suman.
@@ -28,6 +29,13 @@ llegaron a contrato del #107), y al guardar se deshacen (app._con_fallidas).
       entidad) y no es una «adhesión específica» (en la que la entidad tramita su propio contrato con su propio
       importe). Como R2: es un techo, se enseña aparte y no suma (añadida el 07-12-2026 por el caso de Capdepera:
       62,5 M€ del contrato derivado de electricidad de toda la federación).
+  R8  Adhesión publicada por lotes con el MISMO importe en todos ellos (expediente «X», «X-Lot 2», «X-Lot 3»...):
+      ese importe es lo que le toca a la entidad, repetido en cada lote. Cuenta UNA vez como gasto (el primer lote) y
+      los demás van al bloque de lotes repetidos (caso de Maó, 07-12-2026). Una adhesión sin lotes sigue en R7.
+
+Índice de Transparencia (opción B, decisión de César del 07-12-2026): mide si se publica, no cuánto se gasta, así que
+solo quita los repetidos con otro enlace (R5); el resto de bloques cuenta como contrato publicado y R4 no borra la
+empresa (ver contratos_indice).
 
 Los códigos de PLACE (tipo_place, sistema_place, valor_estimado_num, presupuesto_licitacion_num, n_adjudicatarios)
 los guarda app._entry_to_contratos en lo nuevo y los rellena en lo ya guardado app._aplicar_tipos_place con el fichero
@@ -44,8 +52,12 @@ TECHOS_ACUERDO_MARCO = "techos_acuerdo_marco"    # R2
 CONCESIONES_FACTURACION = "concesiones_facturacion"  # R3
 REPETIDOS_OTRO_ENLACE = "repetidos_otro_enlace"  # R5
 ADHESIONES_CENTRALES = "adhesiones_centrales"    # R7
+LOTES_IMPORTE_REPETIDO = "lotes_importe_repetido"  # R8
 BLOQUES_APARTE = (VENTAS_CESIONES, TECHOS_ACUERDO_MARCO, CONCESIONES_FACTURACION, REPETIDOS_OTRO_ENLACE,
-                  ADHESIONES_CENTRALES)
+                  ADHESIONES_CENTRALES, LOTES_IMPORTE_REPETIDO)
+# Bloques que no son un contrato más (el mismo contrato u otro lote con el mismo importe): fuera también del índice de
+# empresas; en la ficha, una línea de nota en lugar de una tabla
+BLOQUES_REPETICION = (REPETIDOS_OTRO_ENLACE, LOTES_IMPORTE_REPETIDO)
 
 VARIAS_EMPRESAS = "Varias empresas"              # R4: lo que se enseña en lugar de la primera adjudicataria
 CLAVE_ORIGINAL_R4 = "_r4"                        # en la copia leída: empresa, nif, directivo y cargo guardados
@@ -110,6 +122,15 @@ _RE_CONTRATO_CENTRAL = re.compile(
     r"|acuerdos? marco|acords? marc|convenio marco|conveni marc|contrato derivado|contracte derivat|derivado|derivat"
     r"|sistema dinamico|sistema dinamic|contratacion centralizada|contractacio centralitzada|diputacion|diputacio)\b")
 _RE_ADHESION_ESPECIFICA = re.compile(r"\b(?:adhesion|adhesio) especific")
+# «Venta de entradas, billetes o abonos»: es el servicio de venderlas, que PAGA el ayuntamiento (revisión del
+# 07-12-2026, Arroyomolinos: «Venta de entradas mediante gestión multicanal»), no una venta de bienes
+# Solo si el título EMPIEZA por ello: «Autorización para la explotación de un quiosco y venta de tickets» sigue siendo una
+# autorización demanial (Chiclana, medido el 07-12-2026)
+_RE_VENTA_ENTRADAS = re.compile(_INICIO + r"(?:(?:servicio|servei|gestion|gestio)\s+(?:de\s+|d\s+)?(?:la\s+)?)?"
+                                r"(?:venta|venda|vendes|ventas)\s+(?:de\s+|d\s+)?(?:las\s+|los\s+|les\s+|els\s+)?"
+                                r"(?:entradas|entrades|billetes|bitllets|abonos|abonaments|tickets|tiquets|localidades"
+                                r"|localitats)\b")
+_RE_LOTE = re.compile(r"\s+(?:lot|lote|lots|lotes)\s*\d+$")
 _RE_PRORROGA_TITULO = re.compile(r"\bprorroga\b|\bprorrogues\b|\bprorrogacion\b")
 _RE_PRORROGA_EXPEDIENTE = re.compile(r"(?:^|[\s_/.\-])PRO\s?-?\d{1,2}$|PR[OÓ]RROGA", re.I)
 
@@ -131,6 +152,8 @@ def es_venta_cesion(c):
     if tipo in TIPOS_GASTO:
         return False
     t = normal(c.get("titulo"))
+    if _RE_VENTA_ENTRADAS.search(t):
+        return False                    # el servicio de vender entradas: gasto
     if _RE_GASTO_PATRIMONIAL.search(t) and not _RE_VENTA_CESION.search(t):
         return False                    # compra o alquiler como inquilina: gasto, aunque sea «Patrimonial»
     return tipo == TIPO_PATRIMONIAL or bool(_RE_VENTA_CESION.search(t))
@@ -238,14 +261,43 @@ def _mismo_contrato(a, b):
     return not fa or not fb or fa == fb
 
 
+def _expediente_sin_lote(c):
+    """(expediente sin «-Lot N», True si lo tenía)."""
+    e = normal(c.get("licitacion_id"))
+    sin = _RE_LOTE.sub("", e)
+    return sin, sin != e
+
+
+def _lotes_adhesion(contratos, bloques):
+    """R8: cambia `bloques` en su sitio. Las adhesiones de R7 del mismo expediente (sin «-Lot N») con el mismo importe
+    al céntimo en TODOS sus registros, y al menos uno marcado como lote: el primero (el más antiguo y, a igual fecha,
+    el primero de la ficha) suma y los demás van a LOTES_IMPORTE_REPETIDO."""
+    grupos = {}
+    for i, c in enumerate(contratos):
+        if bloques[i] == ADHESIONES_CENTRALES:
+            base, con_lote = _expediente_sin_lote(c)
+            if base:
+                grupos.setdefault(base, []).append((i, con_lote))
+    for miembros in grupos.values():
+        if len(miembros) < 2 or not any(con_lote for _, con_lote in miembros):
+            continue
+        if len({round(_importe(contratos[i]) * 100) for i, _ in miembros}) != 1:
+            continue
+        orden = sorted((i for i, _ in miembros), key=lambda i: (str(contratos[i].get("fecha") or "9999"), i))
+        bloques[orden[0]] = ""
+        for i in orden[1:]:
+            bloques[i] = LOTES_IMPORTE_REPETIDO
+
+
 def separar(contratos):
-    """Aplica R1-R6 a los contratos de una ficha (que ya vienen sin las licitaciones fallidas). Devuelve un dict con
+    """Aplica R1-R8 a los contratos de una ficha (que ya vienen sin las licitaciones fallidas). Devuelve un dict con
     "contratos" (los que suman, con R4 y R6 aplicados en COPIAS) y una lista por cada bloque de BLOQUES_APARTE.
     No modifica nada de lo recibido."""
     out = {"contratos": []}
     for b in BLOQUES_APARTE:
         out[b] = []
     bloques = [bloque_aparte(c) for c in contratos]
+    _lotes_adhesion(contratos, bloques)
     prorrogas = [False if b else es_prorroga(c) for c, b in zip(contratos, bloques)]
     # R5: el más antiguo manda (los que no tienen fecha, detrás); el orden de la ficha se respeta en la salida
     candidatos = [i for i in range(len(contratos)) if not bloques[i] and not prorrogas[i]]
@@ -292,6 +344,20 @@ def restaurar(c):
     return out
 
 
+def contratos_indice(d):
+    """Contratos que cuentan para el Índice de Transparencia en una ficha ya leída con las reglas (app._sin_fallidas):
+    opción B, decisión de César del 07-12-2026. El Índice mide si el ayuntamiento PUBLICA, no cuánto gasta: una venta,
+    un techo de acuerdo marco o una concesión también son contratos publicados. Solo se quitan los repetidos con otro
+    enlace (R5) y, con R4, la empresa vuelve a ser la publicada (para «adjudicatario» y «directivo»). Medido el 07-12
+    sobre la copia del 05-11 con el #109: cambian 33 municipios, ninguno más de 0,6 puntos (con todas las reglas, 5.460
+    y hasta 36 puntos en pueblos cuyo único contrato era una venta o el bar de la piscina)."""
+    out = [restaurar(c) for c in d.get("contratos") or []]
+    for b in BLOQUES_APARTE:
+        if b != REPETIDOS_OTRO_ENLACE:
+            out.extend(d.get(b) or [])
+    return out
+
+
 def suma(c):
-    """Lo que suma un contrato suelto como gasto según R1-R3 y R7 (R5 necesita la ficha entera: ver separar)."""
+    """Lo que suma un contrato suelto como gasto según R1-R3 y R7 (R5 y R8 necesitan la ficha entera: ver separar)."""
     return 0.0 if bloque_aparte(c) else _importe(c)

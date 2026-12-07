@@ -13,7 +13,10 @@ los contratos guardados no tienen:
 
 Solo identificadores, códigos e importes: NINGÚN nombre ni NIF (el fichero va al repositorio, que es público).
 Solo se guardan las licitaciones en las que alguna regla puede hacer algo (tipo distinto de 1/2/3, sistema 1-4 o más
-de una adjudicataria): el resto no cambia nada y no hace falta.
+de una adjudicataria) y las de suministros, servicios u obras (1/2/3) cuyo TÍTULO parece de una regla por el título
+(venta o cesión, acuerdo marco u homologación, adhesión): sin su código, la regla por el título las apartaría
+(medido el 07-12-2026: 105 contratos y 51,6 M€, p. ej. «Venta de entradas...», que es un servicio). El resto no
+cambia nada y no hace falta.
 
 Sin red. Uso (desde backend/):
     python -I generar_tipos_contrato_place.py DIR_ZIPS [--salida tipos_contrato_place.json.gz]
@@ -27,7 +30,12 @@ import re
 import sys
 import time
 import zipfile
+import html
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import reglas_importes as R  # noqa: E402
+
+RX_TITULO = re.compile(rb"<title[^>]*>(.*?)</title>", re.S)
 RX_LINK = re.compile(rb'<link\b[^>]*href="([^"]+)"')
 RX_UPD = re.compile(rb"<updated>([^<]+)</updated>")
 RX_EST = re.compile(rb"ContractFolderStatusCode[^>]*>\s*([A-Z]{2,4})\s*<")
@@ -77,9 +85,16 @@ def datos_entrada(e):
             num(es.group(1)) if es else 0.0, num(tx.group(1)) if tx else 0.0, len(ganadoras)]
 
 
-def interesa(fila):
+def titulo_de_regla(titulo):
+    """True si alguna regla por el título (R1, R2 o R7 de reglas_importes) podría fijarse en él."""
+    t = R.normal(titulo)
+    return bool(R._RE_VENTA_CESION.search(t) or R._RE_TECHO.search(t) or R._RE_ADHESION.search(t))
+
+
+def interesa(fila, por_titulo=False):
     tipo, sistema, _, _, n_adj = fila
-    return (tipo not in ("", "1", "2", "3")) or sistema in ("1", "2", "3", "4") or n_adj > 1
+    return ((tipo not in ("", "1", "2", "3")) or sistema in ("1", "2", "3", "4") or n_adj > 1
+            or (por_titulo and tipo in ("1", "2", "3")))
 
 
 def main():
@@ -122,12 +137,14 @@ def main():
                     previo = ultimas.get(mi.group(1))
                     if previo and previo[0] >= upd:
                         continue
-                    ultimas[mi.group(1)] = (upd, datos_entrada(e.decode("utf-8", "replace")))
+                    mt = RX_TITULO.search(e)
+                    titulo = html.unescape(mt.group(1).decode("utf-8", "replace")) if mt else ""
+                    ultimas[mi.group(1)] = (upd, datos_entrada(e.decode("utf-8", "replace")), titulo_de_regla(titulo))
                     n += 1
                 del raw
         print(f"[{time.strftime('%H:%M:%S')}] {os.path.basename(ruta)}: {n} versiones nuevas, {len(ultimas)} "
               f"licitaciones, {time.time() - t0:.0f} s", flush=True)
-    lic = {k: f for k, (_, f) in ultimas.items() if a.todas or interesa(f)}
+    lic = {k: f for k, (_, f, por_titulo) in ultimas.items() if a.todas or interesa(f, por_titulo)}
     tmp = a.salida + ".tmp"
     with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=9) as f:
         json.dump({"version": 1, "zips": [os.path.basename(r) for r in rutas], "lic": dict(sorted(lic.items()))}, f,

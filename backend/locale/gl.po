@@ -3880,3 +3880,11 @@ msgstr "Orzamento do contrato enteiro"
 #: app.py (07-12-2026, regla de importes R7)
 msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
 msgstr "Adhesión ao contrato dunha central de compras: o importe é o orzamento do contrato enteiro, non o que lle corresponde a esta administración."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lote más de una adhesión a un contrato de una central de compras repite el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lote máis dunha adhesión a un contrato dunha central de compras repite o mesmo importe que o primeiro: é o que lle corresponde á administración e cóntase unha soa vez."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lotes máis de adhesións a contratos de centrais de compras repiten o mesmo importe que o primeiro: é o que lle corresponde á administración e cóntase unha soa vez."

@@ -1,5 +1,5 @@
 # encoding: utf-8
-"""Reglas de importes R1-R7 (07-12-2026). Todo con datos INVENTADOS y la red cortada.
+"""Reglas de importes R1-R8 e Índice opción B (07-12-2026). Todo con datos INVENTADOS y la red cortada.
 
 Primera parte (rápida, sin importar la web): cada regla de reglas_importes.py, por el código de PLACE y por el título.
 Segunda parte (importa la web: proceso pesado, de uno en uno): un municipio y una entidad inventados con un contrato
@@ -10,7 +10,8 @@ de cada caso, y se comprueba
   3. que lo GUARDADO no cambia y que una ficha leída con las reglas se guarda entera y sin las marcas de lectura;
   4. _entry_to_contratos: guarda los códigos de PLACE y reparte por lotes cuando se sabe (R4);
   5. _aplicar_tipos_place: rellena los códigos en lo ya guardado con el fichero, una sola vez;
-  6. la ficha de entidad (número e importe guardados en la tabla, y los bloques).
+  6. la ficha de entidad (número e importe guardados en la tabla, y los bloques);
+  7. el Índice de Transparencia (opción B): solo quita los repetidos con otro enlace (R5).
 
     python backend/prueba_reglas_importes.py
 """
@@ -31,6 +32,7 @@ import reglas_importes as R  # noqa: E402
 MUNI, PROV = "Villaregla de Prueba", "soria"
 NIF_UNO, NIF_DOS, NIF_TRES, NIF_PROM, NIF_CONC = "B00000011", "B00000022", "B00000033", "B00000044", "A00000055"
 NIF_ELEC = "A00000088"
+NIF_LOTE = "A00000099"
 
 
 def contrato(n, empresa, nif, importe, titulo, fecha="2024-03-01", **extra):
@@ -68,6 +70,17 @@ class R1VentasCesiones(unittest.TestCase):
         for t in ("Servicio de asesoramiento para la enajenación de parcelas", "Suministro de mobiliario",
                   "Servicio de venta de entradas del auditorio inventado"):
             self.assertFalse(R.es_venta_cesion({"titulo": t}), t)
+
+    def test_venta_de_entradas_billetes_o_abonos_es_un_servicio(self):
+        for t in ("Venta de entradas mediante gestión multicanal del municipio inventado",
+                  "Venta de billetes del autobús urbano inventado", "Venta de abonos de la piscina inventada",
+                  "Venda d'entrades del teatre inventat", "Contrato de venta de localidades del auditorio inventado"):
+            self.assertFalse(R.es_venta_cesion({"titulo": t}), t)
+            self.assertFalse(R.es_venta_cesion({"titulo": t, "tipo_place": "50"}), t + " (con código 50)")
+        self.assertTrue(R.es_venta_cesion({"titulo": "Venta de la parcela inventada junto a la taquilla de entradas"}))
+        self.assertTrue(R.es_venta_cesion({"tipo_place": "50", "titulo": "Autorización para la explotación del quiosco "
+                                           "inventado de la playa y venta de tickets"}),
+                        "una autorización demanial que de paso vende entradas sigue en R1")
 
 
 class R2TechosAcuerdoMarco(unittest.TestCase):
@@ -252,6 +265,58 @@ class R7AdhesionesCentrales(unittest.TestCase):
         self.assertEqual(R.suma(c), 0.0)
 
 
+class R8LotesDeUnaAdhesion(unittest.TestCase):
+    TITULO = "Adhesión al contrato derivado del acuerdo marco inventado de energía eléctrica"
+
+    def lote(self, exp, importe=700_000.0, fecha="2024-02-05", n=None):
+        n = n or exp
+        return contrato(n, "ELECTRICA INVENTADA SA", NIF_LOTE, importe, self.TITULO, fecha, importe_tipo="presupuesto",
+                        licitacion_id=exp)
+
+    def test_mismo_importe_en_todos_los_lotes_cuenta_una_vez(self):
+        cs = [self.lote("CO-1-Lot 4"), self.lote("CO-1-Lot 3"), self.lote("CO-1-Lot 2"), self.lote("CO-1")]
+        p = R.separar(cs)
+        self.assertEqual(p["contratos"], [cs[0]], "el primero de la ficha (a igual fecha) suma")
+        self.assertEqual(p[R.LOTES_IMPORTE_REPETIDO], cs[1:])
+        self.assertEqual(p[R.ADHESIONES_CENTRALES], [])
+        self.assertEqual(p[R.REPETIDOS_OTRO_ENLACE], [])
+
+    def test_el_mas_antiguo_manda(self):
+        cs = [self.lote("CO-2-Lot 2", fecha="2024-03-01"), self.lote("CO-2-Lot 1", fecha="2024-01-01")]
+        p = R.separar(cs)
+        self.assertEqual(p["contratos"], [cs[1]])
+        self.assertEqual(p[R.LOTES_IMPORTE_REPETIDO], [cs[0]])
+
+    def test_lo_que_sigue_en_r7(self):
+        sin_lote = [self.lote("CO-3", n="CO-3a"), self.lote("CO-3", n="CO-3b")]     # dos registros, ningún lote
+        distinto = [self.lote("CO-4-Lot 1"), self.lote("CO-4-Lot 2", importe=650_000.0)]
+        solo = [self.lote("CO-5-Lot 1")]
+        for cs in (sin_lote, distinto, solo):
+            p = R.separar(cs)
+            self.assertEqual(p[R.ADHESIONES_CENTRALES], cs, [c["licitacion_id"] for c in cs])
+            self.assertEqual(p[R.LOTES_IMPORTE_REPETIDO], [])
+
+    def test_solo_adhesiones(self):
+        cs = [contrato(1, "EMPRESA INVENTADA UNO SL", NIF_UNO, 50_000, "Servicio inventado", licitacion_id=e)
+              for e in ("CO-6-Lot 1", "CO-6-Lot 2")]
+        p = R.separar(cs)
+        self.assertEqual(p["contratos"], cs, "los lotes de un contrato normal suman todos")
+        self.assertEqual(p[R.LOTES_IMPORTE_REPETIDO], [])
+
+
+class IndiceOpcionB(unittest.TestCase):
+    def test_solo_quita_los_repetidos(self):
+        leida = R.separar(CONTRATOS)
+        cs = R.contratos_indice(leida)
+        self.assertEqual(len(cs), len(CONTRATOS) - 1, "todo menos el repetido con otro enlace (R5)")
+        self.assertNotIn(leida[R.REPETIDOS_OTRO_ENLACE][0], cs)
+        self.assertIn("EMPRESA INVENTADA TRES SL", [c["empresa"] for c in cs], "R4 no borra la empresa")
+        self.assertNotIn(R.VARIAS_EMPRESAS, [c["empresa"] for c in cs])
+        for c in cs:
+            for k in R.CLAVES_DE_LECTURA:
+                self.assertNotIn(k, c)
+
+
 # ─── Segunda parte: la web ───────────────────────────────────────────────────────────────────────────────────────────
 CONTRATOS = [
     # suman
@@ -282,9 +347,12 @@ CONTRATOS = [
     contrato(13, "ELECTRICA INVENTADA SA", NIF_ELEC, 62_000_000,
              "Adhesión al contrato derivado del acuerdo marco inventado de electricidad de la federación",
              importe_tipo="presupuesto", n_adjudicatarios=2, tipo_place="1", sistema_place="3"),          # R7
-]
-SUMAN = 100_000 + 40_000 + 20_000 + 1_000_000 + 900_000 + 100_000 + 60_000
-N_SUMAN = 7
+] + [contrato(n, "ELECTRICA INVENTADA SA", NIF_LOTE, 500_000,
+              "Adhesión a la central de compras inventada para el suministro de gas", "2024-02-05",
+              importe_tipo="presupuesto", licitacion_id=exp)
+     for n, exp in ((14, "EXP-14"), (15, "EXP-14-Lot 2"), (16, "EXP-14-Lot 3"))]                         # R8
+SUMAN = 100_000 + 40_000 + 20_000 + 1_000_000 + 900_000 + 100_000 + 60_000 + 500_000
+N_SUMAN = 8
 BLOQUES = {"Ingresos del ayuntamiento por ventas y cesiones": ("Enajenación de la parcela inventada P-3",
                                                               "Venta de solar municipal inventado"),
            "Acuerdos marco y sistemas dinámicos: techo de gasto": ("Acuerdo marco inventado de suministro de papel",
@@ -347,8 +415,8 @@ class Web(unittest.TestCase):
     def test_ficha_cifras(self):
         s = stats(ficha())
         self.assertEqual(s.get("Contratos"), str(N_SUMAN))
-        # UNO, DOS y la concesionaria; «Varias empresas» no es una empresa
-        self.assertEqual(s.get("Empresas únicas"), "3")
+        # UNO, DOS, la concesionaria y la eléctrica del R8; «Varias empresas» no es una empresa
+        self.assertEqual(s.get("Empresas únicas"), "4")
         self.assertEqual(s.get("Importe total"), app.fmt_eur(str(float(SUMAN))))
 
     def test_ficha_bloques_y_notas(self):
@@ -359,6 +427,7 @@ class Web(unittest.TestCase):
             for t in dentro:
                 self.assertIn(t, b)
         self.assertIn("se cuenta una sola vez", h)
+        self.assertIn("2 lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe", h)
         self.assertIn(R.VARIAS_EMPRESAS, h)
         self.assertIn("Adjudicado a 3 empresas", h)
         self.assertIn("prorroga-badge", h)
@@ -417,7 +486,7 @@ class Web(unittest.TestCase):
         con = sqlite3.connect(ruta)
         try:
             filas = {clave: con.execute("SELECT nota, suma, titulo FROM c WHERE clave=? ORDER BY titulo", (clave,)).fetchall()
-                     for clave in (NIF_UNO, NIF_DOS, NIF_TRES, NIF_PROM, NIF_CONC, NIF_ELEC)}
+                     for clave in (NIF_UNO, NIF_DOS, NIF_TRES, NIF_PROM, NIF_CONC, NIF_ELEC, NIF_LOTE)}
             imp = dict(con.execute("SELECT clave, imp_sin FROM empresas").fetchall())
         finally:
             con.close()
@@ -434,6 +503,16 @@ class Web(unittest.TestCase):
         self.assertIn("concesion", [f[0] for f in filas[NIF_CONC]])
         self.assertEqual([(f[0], f[1]) for f in filas[NIF_ELEC]], [("adhesion-central", 0.0)])
         self.assertAlmostEqual(imp.get(NIF_ELEC, 0.0), 0.0)
+        self.assertEqual([(f[0], f[1]) for f in filas[NIF_LOTE]], [("presupuesto", 500_000.0)], "R8: un solo lote, y suma")
+        self.assertAlmostEqual(imp[NIF_LOTE], 500_000)
+
+    def test_indice_de_transparencia_opcion_b(self):
+        clave = app.clave_municipio(MUNI, PROV)
+        pob = {clave: {"municipio": MUNI, "provincia": PROV, "poblacion": 1000}}
+        with mock.patch.object(app, "POBLACION", pob):
+            filas = app._calcular_indice_transparencia()
+        f = next(x for x in filas if x["municipio"] == MUNI)
+        self.assertEqual(f["n_contratos"], len(CONTRATOS) - 1, "solo se quita el repetido con otro enlace (R5)")
 
     def test_entidad(self):
         app._entidades_tablas()
