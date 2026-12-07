@@ -3193,9 +3193,12 @@ def _db_set_municipio(municipio, resultado, provincia="murcia"):
     resultado["provincia"] = provincia
     # 06-12-2026: una ficha leída con _sin_fallidas se guarda entera (las licitaciones fallidas vuelven a contratos,
     # como siempre se han guardado), antes del desvío a entidades para que este las vea también.
-    if "licitaciones_fallidas" in resultado:
+    # 07-12-2026: lo mismo con los bloques aparte de las reglas de importes R1-R6 (ver _sin_fallidas).
+    claves_lectura = globals().get("_CLAVES_LECTURA_FICHA", ("licitaciones_fallidas",))   # durante la carga
+    if any(k in resultado for k in claves_lectura):
         entera = _con_fallidas(resultado)
-        resultado.pop("licitaciones_fallidas", None)
+        for k in claves_lectura:
+            resultado.pop(k, None)
         resultado["contratos"] = entera.get("contratos") or []
         resultado["total_contratos"] = entera.get("total_contratos", len(resultado["contratos"]))
     # Fase 2 (2026-10-14): los contratos de diputaciones, mancomunidades, consorcios... salen de la ficha municipal a la
@@ -8004,33 +8007,55 @@ def _es_licitacion_fallida(c):
             and (c.get("empresa") or "") in _EMPRESA_SIN_ADJUDICATARIO)
 
 
+# ─── REGLAS DE IMPORTES R1-R6 (07-12-2026, aprobadas por César) ─────────────────────────────────────────────────────
+# Ventas y cesiones (R1), techos de acuerdos marco (R2), concesiones por su facturación (R3) y el mismo contrato con
+# otro enlace (R5) salen de d["contratos"] a sus bloques aparte, igual que las fallidas; las varias adjudicatarias sin
+# reparto (R4) se enseñan como «Varias empresas» y las prórrogas (R6) llevan su etiqueta. Las reglas están en
+# reglas_importes.py; aquí solo se enganchan a _sin_fallidas/_con_fallidas, por donde ya pasa todo lo que enseña o
+# calcula (ficha, rankings, Índice, buscador, portada, alertas).
+try:                                   # bajo gunicorn la app es "backend.app" (paquete); en local, un módulo suelto
+    from . import reglas_importes as RIMP   # noqa: E402
+except ImportError:
+    import reglas_importes as RIMP          # noqa: E402
+_CLAVES_LECTURA_FICHA = ("licitaciones_fallidas",) + RIMP.BLOQUES_APARTE
+_EMPRESA_NO_ATRIBUIBLE = ("No localizada", "Desierto", RIMP.VARIAS_EMPRESAS)
+
+
 def _sin_fallidas(d):
-    """Copia de la ficha `d` con las licitaciones que no llegaron a contrato fuera de d["contratos"] y en
-    d["licitaciones_fallidas"]; total_contratos se rebaja en las que salen. No toca `d`. Idempotente."""
+    """Copia de la ficha `d` para ENSEÑAR o CALCULAR: las licitaciones que no llegaron a contrato fuera de
+    d["contratos"] y en d["licitaciones_fallidas"], y las reglas de importes R1-R6 aplicadas (ver RIMP: bloques
+    aparte en d[RIMP.VENTAS_CESIONES], d[RIMP.TECHOS_ACUERDO_MARCO], d[RIMP.CONCESIONES_FACTURACION] y
+    d[RIMP.REPETIDOS_OTRO_ENLACE]). total_contratos se rebaja en los que salen. No toca `d`. Idempotente."""
     if not isinstance(d, dict):
         return d
+    if all(k in d for k in _CLAVES_LECTURA_FICHA):
+        return d                       # ya leída así
     contratos = d.get("contratos") or []
     fallidas = [c for c in contratos if _es_licitacion_fallida(c)]
-    if not fallidas:
-        if "licitaciones_fallidas" in d:
-            return d
-        return dict(d, licitaciones_fallidas=[])
-    out = dict(d, contratos=[c for c in contratos if not _es_licitacion_fallida(c)],
+    resto = [c for c in contratos if not _es_licitacion_fallida(c)] if fallidas else contratos
+    partes = RIMP.separar(resto)
+    out = dict(d, contratos=partes["contratos"],
                licitaciones_fallidas=list(d.get("licitaciones_fallidas") or []) + fallidas)
-    out["total_contratos"] = max(0, (d.get("total_contratos", len(contratos)) or 0) - len(fallidas))
+    fuera = len(fallidas)
+    for b in RIMP.BLOQUES_APARTE:
+        out[b] = list(d.get(b) or []) + partes[b]
+        fuera += len(partes[b])
+    out["total_contratos"] = max(0, (d.get("total_contratos", len(contratos)) or 0) - fuera)
     return out
 
 
 def _con_fallidas(d):
-    """Lo contrario de _sin_fallidas, para GUARDAR: las licitaciones fallidas vuelven a d["contratos"] (como siempre
-    se han guardado). Devuelve otro dict si había algo que devolver; si no, el mismo."""
-    fallidas = d.get("licitaciones_fallidas") if isinstance(d, dict) else None
-    if fallidas is None:
+    """Lo contrario de _sin_fallidas, para GUARDAR: las licitaciones fallidas y los bloques aparte de R1-R5 vuelven a
+    d["contratos"] (como siempre se han guardado) y se deshace lo de R4 y R6. Devuelve otro dict si había algo que
+    devolver; si no, el mismo."""
+    if not isinstance(d, dict) or not any(k in d for k in _CLAVES_LECTURA_FICHA):
         return d
-    out = {k: v for k, v in d.items() if k != "licitaciones_fallidas"}
-    if fallidas:
-        out["contratos"] = list(d.get("contratos") or []) + fallidas
-        out["total_contratos"] = (d.get("total_contratos") or 0) + len(fallidas)
+    out = {k: v for k, v in d.items() if k not in _CLAVES_LECTURA_FICHA}
+    contratos = [RIMP.restaurar(c) for c in d.get("contratos") or []]
+    vuelven = [c for k in _CLAVES_LECTURA_FICHA for c in (d.get(k) or [])]
+    out["contratos"] = contratos + vuelven
+    if vuelven:
+        out["total_contratos"] = (d.get("total_contratos") or 0) + len(vuelven)
     return out
 
 # ─── IMPORTE ADJUDICADO POR LOTE (2026-10-01, encargo de César) ──────────────────────────────────────────────────────
@@ -8137,6 +8162,65 @@ def _adjudicado_fiable(adjs, presupuesto):
     if presupuesto > 0 and not (_ADJUDICADO_RATIO_MIN * presupuesto <= total <= _ADJUDICADO_RATIO_MAX * presupuesto):
         return False
     return True
+
+
+_RE_PROCUREMENT_PROJECT = re.compile(r"<(?:[\w-]+:)?ProcurementProject\b[^>]*>(.*?)</(?:[\w-]+:)?ProcurementProject>", re.S)
+_RE_PROJECT_LOT = re.compile(r"<(?:[\w-]+:)?ProcurementProjectLot\b[^>]*>(.*?)</(?:[\w-]+:)?ProcurementProjectLot>", re.S)
+
+
+def _codigos_place(entry_xml):
+    """Lo que necesitan las reglas de importes (07-12-2026, ver reglas_importes.py) de una licitación de PLACE:
+    {"tipo_place", "sistema_place", "valor_estimado_num", "presupuesto_licitacion_num"}, solo con lo que trae."""
+    out = {}
+    pp_m = _RE_PROCUREMENT_PROJECT.search(entry_xml)
+    pp = pp_m.group(1) if pp_m else ""
+    tipo = _re_tag("TypeCode", pp)          # el primero: el del contrato (los lotes van detrás, en su propio bloque)
+    if tipo:
+        out["tipo_place"] = tipo.strip()
+    sistema = _re_tag("ContractingSystemCode", entry_xml)
+    if sistema:
+        out["sistema_place"] = sistema.strip()
+    budget = _re_tag_block("BudgetAmount", pp)
+    for campo, tag in (("valor_estimado_num", "EstimatedOverallContractAmount"),
+                       ("presupuesto_licitacion_num", "TaxExclusiveAmount")):
+        v = _re_tag(tag, budget) if budget else ""
+        try:
+            if v and float(v.replace(",", ".")) > 0:
+                out[campo] = round(float(v.replace(",", ".")), 2)
+        except ValueError:
+            pass
+    return out
+
+
+def _presupuestos_lotes(entry_xml):
+    """{id de lote: presupuesto sin IVA} de los lotes de una licitación de PLACE que lo traen."""
+    out = {}
+    for m in _RE_PROJECT_LOT.finditer(entry_xml):
+        bloque = m.group(1)
+        lote = _re_tag("ID", bloque)
+        budget = _re_tag_block("BudgetAmount", bloque)
+        v = _re_tag("TaxExclusiveAmount", budget) if budget else ""
+        try:
+            if lote and v and float(v.replace(",", ".")) > 0:
+                out[lote.strip()] = float(v.replace(",", "."))
+        except ValueError:
+            pass
+    return out
+
+
+def _reparto_por_lotes(adjs, presupuestos):
+    """R4 (07-12-2026): si cada adjudicataria tiene sus lotes, ningún lote es de dos y todos traen su presupuesto,
+    {índice de adjudicataria: presupuesto de sus lotes}; si no, None."""
+    if len(adjs) < 2 or not presupuestos:
+        return None
+    vistos, out = set(), {}
+    for i, a in enumerate(adjs):
+        lotes = [str(l).strip() for l in a.get("lotes") or []]
+        if not lotes or any(l in vistos or l not in presupuestos for l in lotes):
+            return None
+        vistos.update(lotes)
+        out[i] = round(sum(presupuestos[l] for l in lotes), 2)
+    return out
 
 
 def _entry_to_contratos(entry_xml):
@@ -8299,6 +8383,24 @@ def _entry_to_contratos(entry_xml):
         base["fondos_ue"] = fondos_ue
     if adjs:
         base["resultado_code"] = adjs[0]["resultado_code"] or resultado_code
+    # Reglas de importes (07-12-2026): tipo de contrato, sistema (acuerdo marco...), valor estimado y presupuesto
+    base.update(_codigos_place(entry_xml))
+    if len(adjs) > 1:
+        base["n_adjudicatarios"] = len(adjs)
+    if url and len(adjs) > 1 and not _adjudicado_fiable(adjs, presupuesto_num):
+        # R4: lo adjudicado a cada una no es fiable; si se sabe el presupuesto de los lotes de cada una, se reparte
+        # por lotes en lugar de dejar el presupuesto entero a la primera (que entonces sale como «Varias empresas»)
+        reparto = _reparto_por_lotes(adjs, _presupuestos_lotes(entry_xml))
+        if reparto:
+            filas = []
+            for i, a in enumerate(adjs):
+                c = dict(base, empresa=a["empresa"], nif=a["nif"], importe=fmt_eur(f"{reparto[i]:.2f}"),
+                         importe_num=reparto[i], importe_tipo="presupuesto_lotes", lotes=a["lotes"],
+                         resultado_code=a["resultado_code"] or resultado_code)
+                if i:
+                    c["url"] = f"{url}#adj-{a['nif'] or i}"
+                filas.append(c)
+            return filas
     if not url or not _adjudicado_fiable(adjs, presupuesto_num):
         return [base]
     filas = []
@@ -11214,6 +11316,13 @@ def _entidades_tablas():
         _db.commit()
 
 
+def _n_e_importe_que_cuentan(contratos):
+    """(número de contratos, importe) que cuentan de una lista guardada: sin las licitaciones fallidas (#107) y con
+    las reglas de importes R1-R6 (07-12-2026), igual que la ficha leída con _sin_fallidas."""
+    d = _sin_fallidas({"contratos": contratos, "total_contratos": len(contratos)})
+    return d["total_contratos"], round(sum(_importe_contable(c) for c in d["contratos"]), 2)
+
+
 def _guardar_contratos_entidad(clave, tipo, nombre, provincia, contratos):
     """Fusión aditiva por huella (gana lo ya guardado), como el resto de cargas de formales. Devuelve cuántos entran."""
     with _db_lock:
@@ -11234,9 +11343,7 @@ def _guardar_contratos_entidad(clave, tipo, nombre, provincia, contratos):
         _db.execute("INSERT INTO entidades_locales (clave, tipo, nombre, provincia, data, n, importe, ts) VALUES "
                     "(?,?,?,?,?,?,?,?) ON CONFLICT(clave) DO UPDATE SET data=excluded.data, n=excluded.n, "
                     "importe=excluded.importe, ts=excluded.ts",
-                    (clave, tipo, nombre, provincia, data, sum(1 for c in todos if not _es_licitacion_fallida(c)),
-                     round(sum(_importe_contable(c) for c in todos if not _es_licitacion_fallida(c)), 2),
-                     time.time()))
+                    (clave, tipo, nombre, provincia, data) + _n_e_importe_que_cuentan(todos) + (time.time(),))
         _db.commit()
     return len(nuevos)
 
@@ -11517,6 +11624,7 @@ def render_entidad_html(qs):
   </table></div>
   {pag_html}
   {_licitaciones_fallidas_html(d.get("licitaciones_fallidas"), "la entidad")}
+  {_reglas_bloques_html(d, "la entidad")}
 </div>"""
     return _page_shell(f'{d["nombre"]} — {_tipo_entidad_txt(d["tipo"])}', body,
                        description=_t("Contratos públicos de {nombre}.").format(nombre=d["nombre"]),
@@ -11738,6 +11846,91 @@ def _aplicar_fechas_formales():
         print(f"[startup] fechas_formales: ERROR, no se aplico ({type(e).__name__}: {e})", flush=True)
 
 
+# ─── Códigos de PLACE para las reglas de importes (07-12-2026) ─────────────────────────────────────────────────────
+# Los contratos de PLACE guardados antes de hoy no llevan el tipo de contrato, el sistema (acuerdo marco...), el valor
+# estimado, el presupuesto ni el número de adjudicatarias, que necesitan las reglas R1-R4 (reglas_importes.py). Los
+# rellena UNA VEZ el fichero de generar_tipos_contrato_place.py ({idEvl: [tipo, sistema, valor_est, presup, n_adj]},
+# sin nombres ni NIF). Solo AÑADE esos campos a contratos de PLACE que no los tienen: no añade, quita ni cambia ningún
+# contrato ni ningún otro campo. En las entidades locales recalcula además su número e importe (columnas n, importe).
+TIPOS_CONTRATO_PLACE_FILE = os.path.join(BASE_DIR, "tipos_contrato_place.json.gz")
+_TIPOS_CONTRATO_PLACE_CLAVE = "tipos_contrato_place_sha"
+
+
+def _rellenar_codigos_place(contratos, lic):
+    """Añade a los contratos de PLACE sin ellos los campos de `lic` (ver arriba). Devuelve cuántos ha tocado."""
+    tocados = 0
+    for c in contratos:
+        if c.get("fuente") != "PLACE" or "tipo_place" in c or "sistema_place" in c:
+            continue
+        m = _RE_IDEVL.search(c.get("url") or "")
+        reg = lic.get(m.group(1)) if m else None
+        if not reg:
+            continue
+        tipo, sistema, valor_est, presup, n_adj = (list(reg) + [""] * 5)[:5]
+        for campo, v in (("tipo_place", tipo), ("sistema_place", sistema), ("valor_estimado_num", valor_est),
+                         ("presupuesto_licitacion_num", presup)):
+            if v:
+                c[campo] = v
+        if (n_adj or 0) > 1:
+            c["n_adjudicatarios"] = int(n_adj)
+        tocados += 1
+    return tocados
+
+
+def _aplicar_tipos_place():
+    """Ver la cabecera. Idempotente por hash en `settings`, como los demás backfills; una ficha cada vez."""
+    if not _DISCO_CONFIABLE or not os.path.exists(TIPOS_CONTRATO_PLACE_FILE):
+        return
+    try:
+        with open(TIPOS_CONTRATO_PLACE_FILE, "rb") as f:
+            crudo = f.read()
+        huella = hashlib.sha256(crudo).hexdigest()[:16]
+        with _db_lock:
+            fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (_TIPOS_CONTRATO_PLACE_CLAVE,)).fetchone()
+        if fila and fila[0] == huella:
+            return
+        lic = json.loads(_gzip.decompress(crudo).decode("utf-8"))["lic"]
+        del crudo
+        n_fichas = n_contratos = 0
+        for tabla, col in (("municipios", "municipio"), ("entidades_locales", "clave")):
+            try:
+                with _db_lock:
+                    claves = [k for (k,) in _db.execute(f"SELECT {col} FROM {tabla}")]
+            except sqlite3.OperationalError:
+                continue
+            for key in claves:
+                with _db_lock:
+                    row = _db.execute(f"SELECT data FROM {tabla} WHERE {col}=?", (key,)).fetchone()
+                if not row or "PLACE" not in row[0]:
+                    continue
+                try:
+                    d = json.loads(row[0])
+                except ValueError:
+                    continue
+                tocados = _rellenar_codigos_place(d.get("contratos") or [], lic)
+                if not tocados:
+                    continue
+                with _db_lock:
+                    if tabla == "municipios":
+                        _db.execute("UPDATE municipios SET data=? WHERE municipio=?",
+                                    (json.dumps(d, ensure_ascii=False), key))
+                    else:
+                        n, importe = _n_e_importe_que_cuentan(d.get("contratos") or [])
+                        _db.execute("UPDATE entidades_locales SET data=?, n=?, importe=? WHERE clave=?",
+                                    (json.dumps(d, ensure_ascii=False), n, importe, key))
+                    _db.commit()
+                n_fichas += 1
+                n_contratos += tocados
+        with _db_lock:
+            _db.execute("INSERT INTO settings (clave, valor) VALUES (?, ?) "
+                        "ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor", (_TIPOS_CONTRATO_PLACE_CLAVE, huella))
+            _db.commit()
+        print(f"[startup] tipos_contrato_place: códigos añadidos a {n_contratos} contratos en {n_fichas} fichas "
+              f"({len(lic)} licitaciones en el fichero)", flush=True)
+    except Exception as e:
+        print(f"[startup] tipos_contrato_place: ERROR, no se aplico ({type(e).__name__}: {e})", flush=True)
+
+
 # ─── Contratos de PLACE con fondos europeos (2026-10-17, encargo de César) ──────────────────────────────────────────
 # PLACE publica en cada licitación los programas que la financian (cbc:FundingProgramCode, lista FundingProgramCode-2.08).
 # El analizador lo guarda desde hoy en lo nuevo (campo `fondos_ue`); lo ya guardado se marca con el fichero de
@@ -11841,6 +12034,10 @@ def _aplicar_fondos_ue_place(forzar=False):
                 tocados = 0
                 provincia = d.get("provincia") or ""
                 lugar = d.get("municipio") or d.get("nombre") or ""
+                # 07-12-2026: lo que no cuenta en la ficha (fallidas y bloques aparte de R1-R5) tampoco suma aquí
+                leida = _sin_fallidas(d)
+                no_cuentan = {id(x) for k in _CLAVES_LECTURA_FICHA for x in leida.get(k) or []}
+                del leida
                 for c in d.get("contratos", []):
                     if c.get("fuente") != "PLACE" or _es_invitacion_sda(c.get("titulo")):
                         continue
@@ -11853,7 +12050,7 @@ def _aplicar_fondos_ue_place(forzar=False):
                         cods = c["fondos_ue"] = v.split(",")
                         tocados += 1
                     cods = _fondos_ue_contrato(dict(c, fondos_ue=cods))
-                    if _es_licitacion_fallida(c):   # 06-12-2026: marcada sí, pero no es un contrato: no se suma
+                    if id(c) in no_cuentan:   # 06-12-2026 fallidas, 07-12-2026 R1-R5: marcada sí, pero no se suma
                         continue
                     url = c.get("url") or f"{tabla}:{key}:{len(vistos)}"
                     if url in vistos:
@@ -11872,7 +12069,8 @@ def _aplicar_fondos_ue_place(forzar=False):
                             top.append({"importe": importe, "titulo": (c.get("titulo") or "")[:160],
                                         "organo": (c.get("organo") or "")[:120],
                                         # nunca el nombre de una persona física (DNI/NIE o NIF dudoso)
-                                        "empresa": (c.get("empresa") or "") if _RE_NIF_SOCIEDAD.match(nif) else "",
+                                        "empresa": ((c.get("empresa") or "") if _RE_NIF_SOCIEDAD.match(nif) else "")
+                                        if not RIMP.varias_sin_reparto(c) else RIMP.VARIAS_EMPRESAS,
                                         "url": c.get("url") or "", "lugar": lugar, "provincia": provincia,
                                         "fecha": c.get("fecha") or ""})
                             if len(top) > 400:
@@ -15359,7 +15557,7 @@ def _concentracion_html(contratos_formales, menores):
                          "concentra el {pct} % ({num} de {den} con adjudicatario identificado).").format(
             empresa=esc(emp), pct=_pct_txt(100 * n / total), periodo=periodo, num=fmt_num(n), den=fmt_num(total)))
     pares_f = [(c.get("empresa", ""), c.get("nif", "")) for c in contratos_formales or []
-               if c.get("empresa") and c.get("empresa") not in ("No localizada", "Desierto")]
+               if c.get("empresa") and c.get("empresa") not in _EMPRESA_NO_ATRIBUIBLE]
     top = _empresa_top(pares_f) if len(pares_f) >= _CONCENTRACION_MIN_FORMALES else None
     if top:
         emp, n, total = top
@@ -15370,7 +15568,7 @@ def _concentracion_html(contratos_formales, menores):
     nombre_f = {}
     for c in contratos_formales or []:
         emp = c.get("empresa", "")
-        if not emp or emp in ("No localizada", "Desierto") or not (c.get("importe_num") or 0) > 0:
+        if not emp or emp in _EMPRESA_NO_ATRIBUIBLE or not (c.get("importe_num") or 0) > 0:
             continue
         n = re.sub(r"[^A-Z0-9]", "", (c.get("nif") or "").upper())
         clave = ("nif", n) if len(n) >= 8 else ("nom", normalizar(emp))
@@ -15408,7 +15606,7 @@ def analizar_riesgo(contratos, traducir=False):
 
     for c in contratos:
         emp = c.get("empresa", "No localizada")
-        if emp == "No localizada":
+        if emp in _EMPRESA_NO_ATRIBUIBLE:   # 07-12-2026: «Varias empresas» (R4) tampoco es una empresa
             continue
         empresas_count[emp] = empresas_count.get(emp, 0) + 1
         empresas_importe[emp] = empresas_importe.get(emp, 0.0) + c.get("importe_num", 0.0)
@@ -18569,6 +18767,7 @@ def _inicializar_datos():
     _aplicar_backfill_formales_place()   # con el arreglo de memoria (_db_iter_municipios), 2026-10-03
     _aplicar_importe_adjudicado_place()
     _aplicar_fechas_formales()            # después de los backfills: rellena la fecha de lo que haya guardado
+    _aplicar_tipos_place()                # códigos de PLACE para las reglas de importes R1-R6 (07-12-2026)
     _aplicar_fondos_ue_place()            # marca de fondos europeos (PLACE) y resumen de /fondos-ue
     _depurar_asignacion_place_por_nombre()
     corte = time.time() - RESULT_CACHE_TTL
@@ -21437,6 +21636,9 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
         imp_nota = f'<span class="noloc-nota">{_t("presupuesto de licitación")}</span>'
     elif c.get("importe_tipo") == "adjudicado" and c.get("lotes"):
         imp_nota = f'<span class="noloc-nota">{_tl_lotes(c["lotes"])}</span>'
+    elif c.get("importe_tipo") == "presupuesto_lotes":      # R4 (07-12-2026)
+        imp_nota = (f'<span class="noloc-nota">{_t("presupuesto de licitación de sus lotes")}'
+                    f'{" · " + _tl_lotes(c["lotes"]) if c.get("lotes") else ""}</span>')
     elif c.get("importe_aviso") == FORMAL_AVISO_ACUERDO_MARCO:
         imp_nota = (f'<span class="noloc-nota">⚠️ {_t("Importe del acuerdo marco de la central de contratación, no gasto solo de este municipio.")} '
                     f'{_t("No se cuenta en las sumas.")}</span>')
@@ -21445,9 +21647,15 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
     if repetida:
         imp_nota += (f'<span class="noloc-nota">⚠️ {_t("posible adjudicataria repetida")}: '
                      f'{_t("PLACE da {n} adjudicatarias con este mismo importe.").format(n=repetida)}</span>')
+    varias = RIMP.varias_sin_reparto(c) if c.get(RIMP.CLAVE_ORIGINAL_R4) else 0   # R4 (07-12-2026)
+    if varias:
+        imp_nota += (f'<span class="noloc-nota">{_t("Adjudicado a {n} empresas; la fuente no dice cuánto lleva cada una.").format(n=varias)}'
+                     f'</span>')
 
     directivo, cargo_dir = _directivo_contrato(c)
-    if directivo:
+    if varias:
+        dir_html = '<span class="lid">—</span>'
+    elif directivo:
         # el BORME escribe "APELLIDOS NOMBRE" y el índice de cargos públicos "Nombre Apellidos": se prueban variantes
         match = next((m for m in (_detectar_coincidencia_cargo(v, municipio or municipio_label, provincia)
                                   for v in _variantes_nombre_para_detector(directivo)) if m), None)
@@ -21527,6 +21735,10 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
         tit_ue = esc(_t("Financiación europea declarada en PLACE por el órgano de contratación"))
         fuente_badge += "".join(f' <span class="fuente-badge fondo-ue-badge" title="{tit_ue}">🇪🇺 '
                                 f'{esc(etiquetas.get(k, k))}</span>' for k in _fondos_ue_visibles(_fondos_ue_contrato(c)))
+
+    if c.get(RIMP.CLAVE_PRORROGA) or (RIMP.CLAVE_PRORROGA not in c and RIMP.es_prorroga(c)):   # R6 (07-12-2026)
+        fuente_badge += (f' <span class="fuente-badge prorroga-badge" title="{esc(_t("Prórroga de un contrato anterior: es gasto de más y se suma."))}">'
+                         f'{_t("prórroga")}</span>')
 
     muni_html = (f'<div class="lid" style="margin-top:2px">📍 {esc(municipio_label)}</div>'
                  if municipio_label else "")
@@ -22503,7 +22715,7 @@ def _calcular_rankings(datos):
             # contratos históricos. Se excluye aquí igual que "No localizada"
             # para que el ranking no muestre una licitación desierta como si
             # fuera la empresa con más contratos.
-            if not emp or emp in ("No localizada", "Desierto"):
+            if not emp or emp in _EMPRESA_NO_ATRIBUIBLE:
                 continue
             key = normalizar(emp)
             g = por_empresa.setdefault(key, {
@@ -22584,7 +22796,7 @@ def _rk_empresas_calcular():
             if _contrato_sin_importe_publicado(c):
                 continue
             emp = c.get("empresa", "")
-            if not emp or emp in ("No localizada", "Desierto"):
+            if not emp or emp in _EMPRESA_NO_ATRIBUIBLE:
                 continue
             key = normalizar(emp)
             imp = c.get("importe_num", 0.0) or 0.0
@@ -25026,6 +25238,71 @@ def _licitaciones_fallidas_html(fallidas, quien):
     </details>"""
 
 
+def _reglas_textos(quien):
+    """(título, explicación neutra, cabecera de la columna de importe) de cada bloque aparte de las reglas de
+    importes (07-12-2026). `quien`: "el ayuntamiento" o "la entidad"."""
+    ayto = quien == "el ayuntamiento"
+    return {
+        RIMP.VENTAS_CESIONES: (
+            _t("Ingresos del ayuntamiento por ventas y cesiones") if ayto else _t("Ingresos de la entidad por ventas y cesiones"),
+            (_t("Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó el ayuntamiento.")
+             if ayto else _t("Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó la entidad."))
+            + " " + _t("Es dinero que se cobra, no que se gasta: no cuenta en el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia."),
+            _t("Importe")),
+        RIMP.TECHOS_ACUERDO_MARCO: (
+            _t("Acuerdos marco y sistemas dinámicos: techo de gasto"),
+            _t("Al crearse, un acuerdo marco o un sistema dinámico de adquisición fija el máximo que se podrá gastar con las empresas seleccionadas. El gasto real son los contratos basados en él, que sí se suman cuando están publicados.")
+            + " " + _t("Para no contar dos veces, este techo no cuenta en el importe total, el reparto entre empresas ni los rankings."),
+            _t("Techo")),
+        RIMP.CONCESIONES_FACTURACION: (
+            _t("Concesiones: facturación prevista del concesionario"),
+            _t("En estas concesiones el importe publicado es el valor estimado: lo que prevé cobrar el concesionario a los usuarios durante todos los años de la concesión, no un pago de la administración.")
+            + " " + _t("Por eso no cuenta en el importe total, el reparto entre empresas ni los rankings."),
+            _t("Valor estimado")),
+    }
+
+
+_REGLAS_MAX_FILAS = 50
+
+
+def _reglas_bloques_html(d, quien):
+    """Bloques aparte de las reglas de importes R1-R3 y la nota de R5 (07-12-2026). Mismo formato que el de las
+    licitaciones que no llegaron a contrato."""
+    partes = []
+    for clave, (titulo_b, explica, col) in _reglas_textos(quien).items():
+        lista = sorted(d.get(clave) or [], key=lambda c: -(c.get("importe_num") or 0.0))
+        if not lista:
+            continue
+        total = sum(c.get("importe_num") or 0.0 for c in lista)
+        filas = []
+        for c in lista[:_REGLAS_MAX_FILAS]:
+            titulo = esc((c.get("titulo") or "").strip() or _t("Contrato sin título"))
+            url = html.unescape(c.get("url") or "")
+            enlace = f'<a href="{esc(url)}" target="_blank" rel="noopener nofollow">{titulo}</a>' if url else titulo
+            empresa = nombre_sin_dni(c.get("empresa") or "")
+            quien_c = (f'<br><span class="lid">{_empresa_nombre_html(empresa, c.get("nif", ""))}</span>'
+                       if empresa and empresa not in _EMPRESA_NO_ATRIBUIBLE else "")
+            imp = c.get("importe_num") or 0.0
+            filas.append(f'<tr><td>{enlace}{quien_c}</td><td>{fmt_eur(str(imp)) if imp else "—"}</td>'
+                         f'<td><span class="lid">{esc(c.get("fuente") or "PLACE")}</span></td></tr>')
+        mas = (f'<p class="lid">{_t("Se muestran los {n} de mayor importe de {total}.").format(n=_REGLAS_MAX_FILAS, total=len(lista))}</p>'
+               if len(lista) > _REGLAS_MAX_FILAS else "")
+        partes.append(f"""<details class="cm-card fallidas-card reglas-card">
+      <summary>{titulo_b} <span class="badge">{fmt_num(len(lista))}</span></summary>
+      <div class="cm-base-nota">{explica}<br>{_t("{importe} en total").format(importe=fmt_eur(str(total)))}</div>
+      <div class="tbl-scroll"><table class="t-tarjeta">
+        <tr><th>{_t("Contrato")}</th><th>{col}</th><th>{_t("Fuente")}</th></tr>
+        {"".join(filas)}
+      </table></div>
+      {mas}
+    </details>""")
+    repetidos = d.get(RIMP.REPETIDOS_OTRO_ENLACE) or []
+    if repetidos:
+        n = len(repetidos)
+        partes.append(f'<p class="lid reglas-repetidos">{(_t("{n} contrato aparece dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuenta una sola vez.") if n == 1 else _t("{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez.")).format(n=fmt_num(n))}</p>')
+    return "".join(partes)
+
+
 def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
     q_prov = _q_prov(provincia)
     q_prov_first = _q_prov_first(provincia)
@@ -25037,7 +25314,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
     total_e = len(set(
         normalizar(c.get("empresa", ""))
         for d in datos for c in d.get("contratos", [])
-        if c.get("empresa") not in ("No localizada", "")
+        if c.get("empresa") not in ("", ) + _EMPRESA_NO_ATRIBUIBLE
     ))
     total_imp = sum(
         c.get("importe_num", 0.0)
@@ -25386,6 +25663,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           </div>
           {pag_html}
           {_licitaciones_fallidas_html(d.get("licitaciones_fallidas"), "el ayuntamiento") if is_paged else ""}
+          {_reglas_bloques_html(d, "el ayuntamiento") if is_paged else ""}
           {_convocatorias_muni_html(muni_name_d, d.get("provincia", provincia)) if is_paged and not es_pseudo_municipio(muni_name_d) else ""}
           {it_widget_html}
           {fondos_ue_html}
@@ -26346,7 +26624,7 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
         total_e = len(set(
             normalizar(c.get("empresa", ""))
             for d in datos for c in d.get("contratos", [])
-            if c.get("empresa") not in ("No localizada", "")
+            if c.get("empresa") not in ("", ) + _EMPRESA_NO_ATRIBUIBLE
         ))
         total_imp = sum(c.get("importe_num", 0.0) for d in datos for c in d.get("contratos", []))
         return total_m, total_c, total_menores, total_e, total_imp, f_ult
@@ -26564,7 +26842,7 @@ def render_landing_html(datos, provincia="murcia"):
     total_e = len(set(
         normalizar(c.get("empresa", ""))
         for d in datos for c in d.get("contratos", [])
-        if c.get("empresa") not in ("No localizada", "")
+        if c.get("empresa") not in ("", ) + _EMPRESA_NO_ATRIBUIBLE
     ))
     total_imp = sum(c.get("importe_num", 0.0) for d in datos for c in d.get("contratos", []))
 
@@ -26675,6 +26953,8 @@ def render_landing_html(datos, provincia="murcia"):
 
 def _contrato_json(c, municipio):
     """Representación JSON de un contrato para el buscador avanzado (/api/buscar)."""
+    if RIMP.varias_sin_reparto(c) and c.get("empresa") != RIMP.VARIAS_EMPRESAS:   # R4 (07-12-2026), lectura cruda
+        c = dict(c, empresa=RIMP.VARIAS_EMPRESAS, nif="", directivo="", cargo="")
     return {
         "municipio": municipio,
         "empresa": c.get("empresa", ""),
@@ -26879,12 +27159,18 @@ def _buscar_indice_construir():
                 ix.fic_rowid.append(rowid)
                 ix.fic_muni.append(cadenas.setdefault(d.get("municipio", ""), d.get("municipio", "")))
                 ix.fic_prov.append(prov)
+                # 06-12-2026 fallidas y 07-12-2026 bloques aparte de R1-R5: no cuentan (ver _sin_fallidas)
+                leida = _sin_fallidas(d)
+                no_cuentan = {id(x) for k in _CLAVES_LECTURA_FICHA for x in leida.get(k) or []}
+                del leida
                 for ci, c in enumerate(d.get("contratos", [])):
-                    if _es_licitacion_fallida(c):     # 06-12-2026: no son contratos (ver _sin_fallidas)
+                    if id(c) in no_cuentan:
                         continue
                     imp = c.get("importe_num", 0.0) or 0.0
                     if not isinstance(imp, (int, float)) or isinstance(imp, bool):
                         raise ValueError(f"importe_num no numérico en la ficha {rowid}")
+                    if RIMP.varias_sin_reparto(c):    # R4: no se atribuye a la primera adjudicataria
+                        c = dict(c, empresa=RIMP.VARIAS_EMPRESAS, nif="", directivo="", cargo="")
                     emp = c.get("empresa", "")
                     e = emp_id.get(emp)
                     if e is None:
@@ -27059,25 +27345,29 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
     return None
 
 
-# _es_licitacion_fallida dentro de SQLite (JSON1), sobre cada `value` de json_each(data, '$.contratos')
-_SQL_FALLIDA = ("(json_extract(value, '$.resultado_code') IN ('3','4','5','6','7') AND "
-                "coalesce(json_extract(value, '$.empresa'), '') IN ('', 'No localizada', 'Desierto'))")
+_CAMPOS_REGLAS = ("titulo", "importe_num", "importe_tipo", "resultado_code", "empresa", "nif", "licitacion_id", "fecha",
+                  "url", "tipo_place", "sistema_place", "valor_estimado_num", "presupuesto_licitacion_num",
+                  "n_adjudicatarios", "importe_aviso")
 
 
 def _totales_ficha(clave):
-    """(total_contratos, suma de importe_num) de una ficha, calculados dentro de SQLite (JSON1) sin pasar la ficha
-    entera a Python: una ciudad grande son varios MB de JSON. Si SQLite no tuviera JSON1, se lee la ficha."""
+    """(total_contratos, suma de importe_num) de una ficha, sin pasar la ficha entera a Python: una ciudad grande son
+    varios MB de JSON. SQLite (JSON1) saca solo los campos que miran las reglas y aquí se aplican _sin_fallidas y las
+    reglas de importes R1-R6 (07-12-2026; R5 necesita la ficha entera, así que ya no vale una suma en SQL). Si SQLite
+    no tuviera JSON1, se lee la ficha."""
     try:
+        cols = ", ".join(f"json_extract(value, '$.{k}')" for k in _CAMPOS_REGLAS)
         with _db_lock:
-            fila = _db.execute(
-                "SELECT json_type(data, '$.total_contratos'), json_extract(data, '$.total_contratos'), "
-                f"(SELECT sum(json_extract(value, '$.importe_num')) FROM json_each(data, '$.contratos') "
-                f"WHERE NOT ({_SQL_FALLIDA})), "
-                f"(SELECT count(*) FROM json_each(data, '$.contratos') WHERE {_SQL_FALLIDA}) "
-                "FROM municipios WHERE municipio=?", (clave,)).fetchone()
+            fila = _db.execute("SELECT json_type(data, '$.total_contratos'), json_extract(data, '$.total_contratos') "
+                               "FROM municipios WHERE municipio=?", (clave,)).fetchone()
+            filas = _db.execute(f"SELECT {cols} FROM municipios, json_each(municipios.data, '$.contratos') "
+                                "WHERE municipio=?", (clave,)).fetchall() if fila else []
         if not fila:
             return 0, 0.0
-        return (max(0, fila[1] - (fila[3] or 0)) if fila[0] is not None else 0), (fila[2] or 0.0)
+        contratos = [{k: v for k, v in zip(_CAMPOS_REGLAS, r) if v is not None} for r in filas]
+        total = fila[1] if fila[0] is not None else len(contratos)
+        d = _sin_fallidas({"contratos": contratos, "total_contratos": total})
+        return (d["total_contratos"] if fila[0] is not None else 0), sum(c.get("importe_num") or 0.0 for c in d["contratos"])
     except sqlite3.OperationalError:
         with _db_lock:
             fila = _db.execute("SELECT data FROM municipios WHERE municipio=?", (clave,)).fetchone()
@@ -32692,7 +32982,7 @@ def _empresa_nkey(nombre):
 def _empresa_elegible(nombre, nif=""):
     """¿Puede tener ficha propia? Nunca un autónomo: NIF de persona física o enmascarado, «Persona física · ...», o
     sin NIF de sociedad y sin nada en el nombre que diga que es una entidad."""
-    if not nombre or nombre in ("No localizada", "Desierto", "—") or nombre.startswith(PREFIJO_PERSONA_FISICA):
+    if not nombre or nombre in ("No localizada", "Desierto", "—", RIMP.VARIAS_EMPRESAS) or nombre.startswith(PREFIJO_PERSONA_FISICA):
         return False
     crudo = re.sub(r"[\s.\-]", "", (nif or "").upper())
     if crudo and ("*" in crudo or _RE_EMP_NIF_PF.match(crudo) or crudo.startswith("XXXX")):
@@ -32721,8 +33011,32 @@ def _empresa_nombre_html(empresa, nif="", cls="empresa-link"):
     return f'<a class="{cls}" href="{esc(url)}">{texto}</a>' if url else texto
 
 
-def _empresas_fila_formal(c, municipio, provincia, entidad=""):
-    """Tupla para la tabla `f` del índice, o None si el adjudicatario no puede tener ficha."""
+# Reglas de importes (07-12-2026): nota de la fila de empresa para los bloques aparte de R1-R3 y para R4/R6
+_NOTA_EMPRESA_REGLA = {RIMP.VENTAS_CESIONES: "venta-cesion", RIMP.TECHOS_ACUERDO_MARCO: "techo-am",
+                       RIMP.CONCESIONES_FACTURACION: "concesion"}
+
+
+def _empresas_filas_ficha(d, municipio, provincia, entidad=""):
+    """Filas del índice de empresas de los contratos formales de una ficha GUARDADA, con las reglas de importes:
+    las fallidas y los repetidos con otro enlace (R5) no entran; las ventas y cesiones (R1), los techos de acuerdo
+    marco (R2) y las concesiones por su facturación (R3) entran con su nota y sin sumar; R4 y R6, ver la fila."""
+    leida = _sin_fallidas(d)
+    bloque = {id(x): k for k in RIMP.BLOQUES_APARTE + ("licitaciones_fallidas",) for x in leida.get(k) or []}
+    del leida
+    filas = []
+    for c in d.get("contratos") or []:
+        b = bloque.get(id(c), "")
+        if b in (RIMP.REPETIDOS_OTRO_ENLACE, "licitaciones_fallidas"):
+            continue
+        x = _empresas_fila_formal(c, municipio, provincia, entidad, regla=b)
+        if x:
+            filas.append(x)
+    return filas
+
+
+def _empresas_fila_formal(c, municipio, provincia, entidad="", regla=""):
+    """Tupla para la tabla `f` del índice, o None si el adjudicatario no puede tener ficha. `regla`: el bloque aparte
+    de las reglas de importes en que está el contrato (ver _empresas_filas_ficha)."""
     nombre = nombre_sin_dni(c.get("empresa") or "")
     nif = c.get("nif") or ""
     if not _empresa_elegible(nombre, nif) or c.get("cargo") == _CARGO_PERSONA_FISICA and not _parece_sociedad(nombre, nif):
@@ -32736,18 +33050,24 @@ def _empresas_fila_formal(c, municipio, provincia, entidad=""):
         mostrar = float(c.get("importe_fuente_num") if c.get("importe_aviso") else (c.get("importe_num") or 0)) or 0.0
     except (TypeError, ValueError):
         mostrar = 0.0
-    suma = 0.0 if (c.get("licitacion_id") in _CONTRATOS_IMPORTE_EN_REVISION or _contrato_sin_importe_publicado(c)) \
-        else _importe_contable(c)
-    if c.get("importe_aviso") == FORMAL_AVISO_ACUERDO_MARCO:
+    suma = 0.0 if (c.get("licitacion_id") in _CONTRATOS_IMPORTE_EN_REVISION or _contrato_sin_importe_publicado(c)
+                   or regla or RIMP.varias_sin_reparto(c)) else _importe_contable(c)
+    if regla in _NOTA_EMPRESA_REGLA:
+        nota = _NOTA_EMPRESA_REGLA[regla]
+    elif RIMP.varias_sin_reparto(c):
+        nota = "varias-empresas"
+    elif c.get("importe_aviso") == FORMAL_AVISO_ACUERDO_MARCO:
         nota = "acuerdo-marco"
     elif c.get("licitacion_id") in _CONTRATOS_IMPORTE_EN_REVISION:
         nota = "revision"
     elif _contrato_sin_importe_publicado(c):
         nota = "sin-importe"
-    elif c.get("importe_tipo") == "presupuesto" and c.get("importe_num"):
+    elif c.get("importe_tipo") in ("presupuesto", "presupuesto_lotes") and c.get("importe_num"):
         nota = "presupuesto"
     elif not (c.get("importe") or ""):
         nota = "no-localizado"
+    elif RIMP.es_prorroga(c):
+        nota = "prorroga"
     else:
         nota = ""
     fuente = c.get("fuente") or "PLACE"
@@ -32809,7 +33129,7 @@ def _empresas_construir():
                 except ValueError:
                     continue
                 muni, pv = d.get("municipio") or "", d.get("provincia") or prov or "murcia"
-                lote += [x for x in (_empresas_fila_formal(c, muni, pv) for c in d.get("contratos") or []) if x]
+                lote += _empresas_filas_ficha(d, muni, pv)
             con.executemany(ins, lote)
             del filas, lote
         # 2) contratos formales de las entidades locales que no son municipio
@@ -32820,8 +33140,7 @@ def _empresas_construir():
                     d = json.loads(data)
                 except ValueError:
                     continue
-                con.executemany(ins, [x for x in (_empresas_fila_formal(c, nombre_ent or "", pv or "", clave_ent)
-                                                  for c in d.get("contratos") or []) if x])
+                con.executemany(ins, _empresas_filas_ficha(d, nombre_ent or "", pv or "", clave_ent))
         except sqlite3.OperationalError:
             pass
         # 3) contratos menores (tabla ya sin los duplicados archivados)
@@ -33000,6 +33319,20 @@ def _empresa_fecha(f):
     return f"{f[8:10]}/{f[5:7]}/{f[:4]}" if re.match(r"\d{4}-\d\d-\d\d", f or "") else (f or "—")
 
 
+# Textos de las notas de las reglas de importes (07-12-2026), en la ficha de empresa y en la de municipio
+_NOTA_REGLA_TEXTO = {
+    "venta-cesion": lambda: _t("Venta o cesión de un bien municipal: es dinero que cobra el ayuntamiento, no gasto.")
+    + " " + _t("No se cuenta en las sumas."),
+    "techo-am": lambda: _t("Acuerdo marco o sistema dinámico: el importe es un techo de gasto; el gasto son los "
+                           "contratos basados en él.") + " " + _t("No se cuenta en las sumas."),
+    "concesion": lambda: _t("Concesión: el importe es lo que prevé facturar el concesionario a los usuarios, no un "
+                            "pago del ayuntamiento.") + " " + _t("No se cuenta en las sumas."),
+    "varias-empresas": lambda: _t("Adjudicado a varias empresas y la fuente no dice cuánto lleva cada una: el importe "
+                                  "no se atribuye a ninguna."),
+    "prorroga": lambda: _t("prórroga"),
+}
+
+
 def _empresa_nota_fila(nota, importe):
     if nota == "acuerdo-marco":
         return _t("Importe del acuerdo marco de la central de contratación, no gasto solo de este municipio.") + " " + \
@@ -33010,6 +33343,8 @@ def _empresa_nota_fila(nota, importe):
         return _t("sin importe publicado")
     if nota == "presupuesto":
         return _t("presupuesto de licitación")
+    if nota in _NOTA_REGLA_TEXTO:
+        return _NOTA_REGLA_TEXTO[nota]()
     if nota == MENOR_AVISO_SIN_DECIMALES:
         return _t("Probable error de la fuente: el importe parece publicado sin decimales; el real sería {importe}.").format(
             importe=fmt_eur(str(importe / 100))) + " " + _t("No se cuenta en las sumas.")

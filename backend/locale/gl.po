@@ -3752,3 +3752,107 @@ msgstr "Licitacións que publicou a entidade e que non remataron en contrato: qu
 #: app.py (06-12-2026, licitaciones que no llegaron a contrato)
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "Non houbo adxudicatario nin contrato, así que non contan nos contratos, as empresas, o importe total, o reparto entre empresas, os rankings nin o Índice de Transparencia. O importe é o orzamento de licitación sen IVE."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Venta o cesión de un bien municipal: es dinero que cobra el ayuntamiento, no gasto."
+msgstr "Venda ou cesión dun ben municipal: é diñeiro que cobra o concello, non gasto."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdo marco o sistema dinámico: el importe es un techo de gasto; el gasto son los contratos basados en él."
+msgstr "Acordo marco ou sistema dinámico: o importe é un teito de gasto; o gasto son os contratos baseados nel."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesión: el importe es lo que prevé facturar el concesionario a los usuarios, no un pago del ayuntamiento."
+msgstr "Concesión: o importe é o que prevé facturar o concesionario aos usuarios, non un pagamento do concello."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a varias empresas y la fuente no dice cuánto lleva cada una: el importe no se atribuye a ninguna."
+msgstr "Adxudicado a varias empresas e a fonte non di canto leva cada unha: o importe non se atribúe a ningunha."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "prórroga"
+msgstr "prórroga"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a {n} empresas; la fuente no dice cuánto lleva cada una."
+msgstr "Adxudicado a {n} empresas; a fonte non di canto leva cada unha."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Prórroga de un contrato anterior: es gasto de más y se suma."
+msgstr "Prórroga dun contrato anterior: é gasto de máis e súmase."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "presupuesto de licitación de sus lotes"
+msgstr "orzamento de licitación dos seus lotes"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos del ayuntamiento por ventas y cesiones"
+msgstr "Ingresos do concello por vendas e cesións"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos de la entidad por ventas y cesiones"
+msgstr "Ingresos da entidade por vendas e cesións"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó el ayuntamiento."
+msgstr "Vendas de parcelas ou edificios, cesións de uso e dereitos de superficie que adxudicou o concello."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó la entidad."
+msgstr "Vendas de parcelas ou edificios, cesións de uso e dereitos de superficie que adxudicou a entidade."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Es dinero que se cobra, no que se gasta: no cuenta en el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia."
+msgstr "É diñeiro que se cobra, non que se gasta: non conta no importe total, no reparto entre empresas, nos rankings nin no Índice de Transparencia."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdos marco y sistemas dinámicos: techo de gasto"
+msgstr "Acordos marco e sistemas dinámicos: teito de gasto"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Al crearse, un acuerdo marco o un sistema dinámico de adquisición fija el máximo que se podrá gastar con las empresas seleccionadas. El gasto real son los contratos basados en él, que sí se suman cuando están publicados."
+msgstr "Ao crearse, un acordo marco ou un sistema dinámico de adquisición fixa o máximo que se poderá gastar coas empresas seleccionadas. O gasto real son os contratos baseados nel, que si se suman cando están publicados."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Para no contar dos veces, este techo no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Para non contar dúas veces, este teito non conta no importe total, no reparto entre empresas nin nos rankings."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Techo"
+msgstr "Teito"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesiones: facturación prevista del concesionario"
+msgstr "Concesións: facturación prevista do concesionario"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "En estas concesiones el importe publicado es el valor estimado: lo que prevé cobrar el concesionario a los usuarios durante todos los años de la concesión, no un pago de la administración."
+msgstr "Nestas concesións o importe publicado é o valor estimado: o que prevé cobrar o concesionario aos usuarios durante todos os anos da concesión, non un pagamento da administración."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Por eso no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Por iso non conta no importe total, no reparto entre empresas nin nos rankings."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Valor estimado"
+msgstr "Valor estimado"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Contrato sin título"
+msgstr "Contrato sen título"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Se muestran los {n} de mayor importe de {total}."
+msgstr "Móstranse os {n} de maior importe de {total}."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{importe} en total"
+msgstr "{importe} en total"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contrato aparece dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuenta una sola vez."
+msgstr "{n} contrato aparece dúas veces na Plataforma de Contratación con outra ligazón (mesmo obxecto, importe, empresa e expediente ou data): cóntase unha soa vez."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez."
+msgstr "{n} contratos aparecen dúas veces na Plataforma de Contratación con outra ligazón (mesmo obxecto, importe, empresa e expediente ou data): cóntanse unha soa vez."

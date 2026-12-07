@@ -3733,3 +3733,107 @@ msgstr "Erakundeak argitaratu zituen eta kontratuan amaitu ez ziren lizitazioak:
 #: app.py (06-12-2026, licitaciones que no llegaron a contrato)
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "Ez zen esleipendunik ez kontraturik izan; beraz, ez dira kontatzen kontratuetan, enpresetan, zenbateko osoan, enpresen arteko banaketan, rankingetan ezta Gardentasun Indizean ere. Zenbatekoa lizitazioaren aurrekontua da, BEZik gabe."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Venta o cesión de un bien municipal: es dinero que cobra el ayuntamiento, no gasto."
+msgstr "Udal-ondasun baten salmenta edo lagapena: udalak kobratzen duen dirua da, ez gastua."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdo marco o sistema dinámico: el importe es un techo de gasto; el gasto son los contratos basados en él."
+msgstr "Esparru-akordioa edo sistema dinamikoa: zenbatekoa gastu-sabaia da; gastua horretan oinarritutako kontratuak dira."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesión: el importe es lo que prevé facturar el concesionario a los usuarios, no un pago del ayuntamiento."
+msgstr "Emakida: zenbatekoa emakidadunak erabiltzaileei fakturatzea aurreikusten duena da, ez udalaren ordainketa bat."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a varias empresas y la fuente no dice cuánto lleva cada una: el importe no se atribuye a ninguna."
+msgstr "Hainbat enpresari esleitua, eta iturriak ez du esaten bakoitzak zenbat duen: zenbatekoa ez zaio inori egozten."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "prórroga"
+msgstr "luzapena"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a {n} empresas; la fuente no dice cuánto lleva cada una."
+msgstr "{n} enpresari esleitua; iturriak ez du esaten bakoitzak zenbat duen."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Prórroga de un contrato anterior: es gasto de más y se suma."
+msgstr "Aurreko kontratu baten luzapena: gastu gehigarria da eta batu egiten da."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "presupuesto de licitación de sus lotes"
+msgstr "bere loteen lizitazio-aurrekontua"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos del ayuntamiento por ventas y cesiones"
+msgstr "Udalaren diru-sarrerak salmenta eta lagapenengatik"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos de la entidad por ventas y cesiones"
+msgstr "Erakundearen diru-sarrerak salmenta eta lagapenengatik"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó el ayuntamiento."
+msgstr "Udalak esleitutako lursail edo eraikinen salmentak, erabilera-lagapenak eta azalera-eskubideak."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó la entidad."
+msgstr "Erakundeak esleitutako lursail edo eraikinen salmentak, erabilera-lagapenak eta azalera-eskubideak."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Es dinero que se cobra, no que se gasta: no cuenta en el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia."
+msgstr "Kobratzen den dirua da, ez gastatzen dena: ez da zenbatzen zenbateko osoan, enpresen arteko banaketan, rankingetan ezta Gardentasun Indizean ere."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdos marco y sistemas dinámicos: techo de gasto"
+msgstr "Esparru-akordioak eta sistema dinamikoak: gastu-sabaia"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Al crearse, un acuerdo marco o un sistema dinámico de adquisición fija el máximo que se podrá gastar con las empresas seleccionadas. El gasto real son los contratos basados en él, que sí se suman cuando están publicados."
+msgstr "Sortzean, esparru-akordio batek edo eskuratze-sistema dinamiko batek hautatutako enpresekin gasta daitekeen gehienekoa finkatzen du. Benetako gastua horretan oinarritutako kontratuak dira, eta horiek batu egiten dira argitaratuta daudenean."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Para no contar dos veces, este techo no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Bi aldiz ez zenbatzeko, sabai hau ez da zenbatzen zenbateko osoan, enpresen arteko banaketan ezta rankingetan ere."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Techo"
+msgstr "Sabaia"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesiones: facturación prevista del concesionario"
+msgstr "Emakidak: emakidadunaren aurreikusitako fakturazioa"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "En estas concesiones el importe publicado es el valor estimado: lo que prevé cobrar el concesionario a los usuarios durante todos los años de la concesión, no un pago de la administración."
+msgstr "Emakida hauetan argitaratutako zenbatekoa balio estimatua da: emakidadunak erabiltzaileei emakidaren urte guztietan kobratzea aurreikusten duena, ez administrazioaren ordainketa bat."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Por eso no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Horregatik ez da zenbatzen zenbateko osoan, enpresen arteko banaketan ezta rankingetan ere."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Valor estimado"
+msgstr "Balio estimatua"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Contrato sin título"
+msgstr "Izenbururik gabeko kontratua"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Se muestran los {n} de mayor importe de {total}."
+msgstr "{total}etatik zenbateko handieneko {n}ak erakusten dira."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{importe} en total"
+msgstr "{importe} guztira"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contrato aparece dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuenta una sola vez."
+msgstr "{n} kontratu bi aldiz agertzen da Kontratazio Plataforman beste esteka batekin (objektu, zenbateko, enpresa eta espediente edo data berak): behin bakarrik zenbatzen da."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez."
+msgstr "{n} kontratu bi aldiz agertzen dira Kontratazio Plataforman beste esteka batekin (objektu, zenbateko, enpresa eta espediente edo data berak): behin bakarrik zenbatzen dira."

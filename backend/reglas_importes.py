@@ -1,0 +1,255 @@
+# encoding: utf-8
+"""Reglas de importes R1-R6 de los contratos formales (07-12-2026, aprobadas por César el 07-12).
+
+Qué cifra SUMA como gasto de un ayuntamiento (o entidad) y de una empresa, y qué se enseña aparte. Lo guardado no
+cambia: las reglas se aplican al LEER para enseñar o calcular (app._sin_fallidas, como las licitaciones que no
+llegaron a contrato del #107), y al guardar se deshacen (app._con_fallidas).
+
+  R1  Ventas y cesiones de bienes municipales (tipo «Patrimonial», código 50 de PLACE, o el título lo dice:
+      enajenación, venta, cesión onerosa, derecho de superficie, concesión demanial...). Es dinero que COBRA el
+      ayuntamiento: va al bloque «Ingresos del ayuntamiento por ventas y cesiones» y no suma al gasto. Las compras de
+      inmuebles y los alquileres en los que la administración es la inquilina («Patrimonial» también) sí suman.
+  R2  Acuerdos marco y sistemas dinámicos al crearse (código 1 o 2 de PLACE; sin código, el título dice «acuerdo
+      marco», «homologación» o «sistema dinámico» y no dice «basado», «derivado», «en base a»...). Su importe es un
+      techo: se enseña como «techo de gasto» y no suma. Los contratos basados en ellos (códigos 3 y 4) sí suman.
+  R3  Concesiones (tipos 21, 22, 31 y 32 de PLACE) cuyo importe es el valor estimado, es decir, lo que facturará el
+      concesionario a los usuarios, y sin un presupuesto distinto que pague el ayuntamiento: bloque aparte, no suman.
+  R4  Varias adjudicatarias y PLACE no dice cuánto lleva cada una (el importe es el presupuesto entero): el total
+      sí suma en el ayuntamiento, pero no se atribuye a la primera empresa: se enseña como «Varias empresas» y no
+      cuenta en la ficha ni en el ranking de ninguna. Si se sabe el presupuesto de cada lote, se reparte por lote al
+      leer el XML (app._entry_to_contratos), y entonces ya no hay nada que hacer aquí.
+  R5  El mismo contrato publicado con otro enlace (mismo objeto, mismo importe al céntimo, misma empresa y mismo
+      expediente, sin contar «Fase N»; si a uno le falta el expediente, la misma fecha) se cuenta una vez: se queda
+      el más antiguo. Dos expedientes distintos nunca son el mismo contrato.
+  R6  Prórrogas publicadas aparte: suman (son gasto de más), con la etiqueta «prórroga».
+
+Los códigos de PLACE (tipo_place, sistema_place, valor_estimado_num, presupuesto_licitacion_num, n_adjudicatarios)
+los guarda app._entry_to_contratos en lo nuevo y los rellena en lo ya guardado app._aplicar_tipos_place con el fichero
+de generar_tipos_contrato_place.py. Sin código (otras fuentes, o licitaciones anteriores a los ZIP), solo valen las
+reglas por el título, que son más prudentes.
+
+Sin dependencias de la app: prueba en prueba_reglas_importes.py, con datos inventados y sin red."""
+import re
+import unicodedata
+
+# Bloques aparte (claves de la ficha leída para enseñar o calcular)
+VENTAS_CESIONES = "ventas_cesiones"              # R1
+TECHOS_ACUERDO_MARCO = "techos_acuerdo_marco"    # R2
+CONCESIONES_FACTURACION = "concesiones_facturacion"  # R3
+REPETIDOS_OTRO_ENLACE = "repetidos_otro_enlace"  # R5
+BLOQUES_APARTE = (VENTAS_CESIONES, TECHOS_ACUERDO_MARCO, CONCESIONES_FACTURACION, REPETIDOS_OTRO_ENLACE)
+
+VARIAS_EMPRESAS = "Varias empresas"              # R4: lo que se enseña en lugar de la primera adjudicataria
+CLAVE_ORIGINAL_R4 = "_r4"                        # en la copia leída: empresa, nif, directivo y cargo guardados
+CLAVE_PRORROGA = "_prorroga"                     # en la copia leída: R6
+CLAVES_DE_LECTURA = (CLAVE_ORIGINAL_R4, CLAVE_PRORROGA)
+
+TIPOS_GASTO = {"1", "2", "3"}                    # suministros, servicios, obras
+TIPOS_CONCESION = {"21", "22", "31", "32"}
+TIPO_PATRIMONIAL = "50"
+SISTEMAS_TECHO = {"1", "2"}                      # acuerdo marco, sistema dinámico (al crearse)
+SISTEMAS_BASADOS = {"3", "4"}
+MARGEN_VALOR_ESTIMADO = 0.01                     # R3: el importe es el valor estimado (±1 %)
+
+
+def normal(s):
+    """Minúsculas, sin tildes ni signos, espacios simples."""
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode("ascii").lower()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+
+
+# Comienzo habitual de un título antes del objeto («Contrato de», «Expediente para la», «Procedimiento abierto de»...)
+_INICIO = r"^(?:(?:contrato|contracte|expediente|expedient|procedimiento|procediment|licitacion|licitacio|subasta|concurso)\s+(?:\w+\s+){0,2}?(?:de|del|para|per)\s+(?:la\s+|el\s+|les\s+|los\s+|las\s+)?)?(?:la\s+|el\s+)?"
+_RE_VENTA_CESION = re.compile(
+    _INICIO + r"(?:enajenacion|alienacio|venta|venda|cesion onerosa|cessio onerosa|cesion de uso onerosa"
+    r"|(?:constitucion|constitucio)\s+(?:de\s+|d\s+)?(?:un\s+)?(?:derecho|dret)\s+(?:de\s+)?superficie"
+    r"|(?:derecho|dret)\s+de\s+superficie|concesion demanial|concessio demanial"
+    r"|otorgamiento de (?:una |la )?concesion demanial|adjudicacion de (?:la )?concesion demanial)\b")
+# Dentro de «Patrimonial» (código 50) también van las COMPRAS de inmuebles y los alquileres en los que la
+# administración es la INQUILINA: eso sí es gasto (medido el 07-12-2026: «Adquisición de 53 viviendas...», «Arrendamiento
+# de un inmueble para oficinas de la Diputación...»). Se reconocen por el título y suman.
+_RE_GASTO_PATRIMONIAL = re.compile(
+    _INICIO + r"(?:adquisicion|adquisicio|compra|adquirir|erosketa)\b"
+    r"|\b(?:arrendamiento|alquiler|arrendament|lloguer)\b.*\b(?:para|destinad\w*|con destino|per a)\b.*"
+    r"\b(?:oficinas?|sede|dependencias|archivo|almacen|deposito|uso municipal|servicios? municipal\w*"
+    r"|aparcamiento publico|policia|juzgado|centro de salud|centro social|escuela|colegio|biblioteca"
+    r"|vivienda social|realojo|ubicar|albergar|instalar (?:el|la|los|las) (?:servicio|oficina|sede))\b")
+_RE_TECHO = re.compile(r"\b(?:acuerdo marco|acuerdos marco|acord marc|acords marc|homologacion|homologacio"
+                       r"|sistema dinamico|sistema dinamic|esparru akordio)\b")
+_RE_BASADO = re.compile(r"\b(?:basado|basada|basados|basadas|basat|basats|basada|derivado|derivada|derivat|derivats"
+                        r"|en base a|en base al|al amparo|a l empara|adhesion|adhesio|lote derivado"
+                        r"|contrato especifico|contracte especific|invitacion|segunda licitacion)\b")
+_RE_PRORROGA_TITULO = re.compile(r"\bprorroga\b|\bprorrogues\b|\bprorrogacion\b")
+_RE_PRORROGA_EXPEDIENTE = re.compile(r"(?:^|[\s_/.\-])PRO\s?-?\d{1,2}$|PR[OÓ]RROGA", re.I)
+
+
+def _f(v):
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _importe(c):
+    return _f(c.get("importe_num"))
+
+
+def es_venta_cesion(c):
+    """R1."""
+    tipo = str(c.get("tipo_place") or "")
+    if tipo in TIPOS_GASTO:
+        return False
+    t = normal(c.get("titulo"))
+    if _RE_GASTO_PATRIMONIAL.search(t) and not _RE_VENTA_CESION.search(t):
+        return False                    # compra o alquiler como inquilina: gasto, aunque sea «Patrimonial»
+    return tipo == TIPO_PATRIMONIAL or bool(_RE_VENTA_CESION.search(t))
+
+
+def es_techo_acuerdo_marco(c):
+    """R2."""
+    sistema = str(c.get("sistema_place") or "")
+    if sistema in SISTEMAS_TECHO:
+        return True
+    if sistema:                 # 0 (no aplica), 3 o 4 (basados): el código manda
+        return False
+    t = normal(c.get("titulo"))
+    return bool(_RE_TECHO.search(t)) and not _RE_BASADO.search(t)
+
+
+def es_concesion_facturacion(c):
+    """R3."""
+    if str(c.get("tipo_place") or "") not in TIPOS_CONCESION:
+        return False
+    ve, imp = _f(c.get("valor_estimado_num")), _importe(c)
+    if ve <= 0 or imp <= 0 or abs(imp - ve) > MARGEN_VALOR_ESTIMADO * ve:
+        return False
+    pres = _f(c.get("presupuesto_licitacion_num"))
+    return pres <= 0 or abs(pres - ve) <= MARGEN_VALOR_ESTIMADO * ve
+
+
+def bloque_aparte(c):
+    """El bloque al que va el contrato por R1, R2 o R3 (en ese orden), o "" si suma como gasto."""
+    if es_venta_cesion(c):
+        return VENTAS_CESIONES
+    if es_techo_acuerdo_marco(c):
+        return TECHOS_ACUERDO_MARCO
+    if es_concesion_facturacion(c):
+        return CONCESIONES_FACTURACION
+    return ""
+
+
+def es_prorroga(c):
+    """R6."""
+    return bool(_RE_PRORROGA_TITULO.search(normal(c.get("titulo")))
+                or _RE_PRORROGA_EXPEDIENTE.search(str(c.get("licitacion_id") or "").strip()))
+
+
+def varias_sin_reparto(c):
+    """R4: número de adjudicatarias si son varias y el importe es el presupuesto entero; si no, 0."""
+    try:
+        n = int(c.get("n_adjudicatarios") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return n if n > 1 and c.get("importe_tipo") == "presupuesto" else 0
+
+
+def _url_base(c):
+    return str(c.get("url") or "").replace("&amp;", "&").split("#")[0]
+
+
+def _clave_repeticion(c):
+    """R5: (objeto, importe al céntimo, empresa) o None si no se puede comparar."""
+    imp = _importe(c)
+    titulo = normal(c.get("titulo"))
+    empresa = str(c.get("nif") or "").strip().upper() or normal(c.get("empresa"))
+    if imp <= 0 or len(titulo) < 12 or not empresa or empresa in ("no localizada", "desierto"):
+        return None
+    return (titulo[:120], round(imp * 100), empresa)
+
+
+_RE_FASE = re.compile(r"\b(?:fase|fase n|fase num)\s*\d+\b")
+
+
+# Fuentes cuyo licitacion_id no es un expediente: en la de Navarra es el código de la entidad (el mismo en todos los
+# contratos de una ficha, medido el 07-12-2026 en las 236 fichas de Navarra)
+_FUENTES_SIN_EXPEDIENTE = {"NAVARRA"}
+
+
+def _expediente_base(c):
+    """Expediente normalizado y sin «Fase N» (la PSCP publica las fases de un mismo contrato por separado)."""
+    if str(c.get("fuente") or "").upper() in _FUENTES_SIN_EXPEDIENTE:
+        return ""
+    return " ".join(_RE_FASE.sub(" ", normal(c.get("licitacion_id"))).split())
+
+
+def _mismo_contrato(a, b):
+    """R5: además de la clave, el mismo expediente (sin «Fase N»). Con dos expedientes distintos NUNCA es el mismo
+    contrato (medido el 07-12-2026: los basados de un acuerdo marco para varias entidades salen el mismo día, con el
+    mismo título e importe y un expediente cada uno). Solo si a uno le falta el expediente, vale la misma fecha (o que
+    a uno le falte la fecha)."""
+    if _url_base(a) == _url_base(b):
+        return False            # lotes o adjudicatarias de la misma licitación: no es una repetición
+    ea, eb = _expediente_base(a), _expediente_base(b)
+    if ea and eb:
+        return ea == eb
+    fa, fb = str(a.get("fecha") or "")[:10], str(b.get("fecha") or "")[:10]
+    return not fa or not fb or fa == fb
+
+
+def separar(contratos):
+    """Aplica R1-R6 a los contratos de una ficha (que ya vienen sin las licitaciones fallidas). Devuelve un dict con
+    "contratos" (los que suman, con R4 y R6 aplicados en COPIAS) y una lista por cada bloque de BLOQUES_APARTE.
+    No modifica nada de lo recibido."""
+    out = {"contratos": []}
+    for b in BLOQUES_APARTE:
+        out[b] = []
+    bloques = [bloque_aparte(c) for c in contratos]
+    prorrogas = [False if b else es_prorroga(c) for c, b in zip(contratos, bloques)]
+    # R5: el más antiguo manda (los que no tienen fecha, detrás); el orden de la ficha se respeta en la salida
+    candidatos = [i for i in range(len(contratos)) if not bloques[i] and not prorrogas[i]]
+    candidatos.sort(key=lambda i: (str(contratos[i].get("fecha") or "9999"), i))
+    vistos, repetidos = {}, set()
+    for i in candidatos:
+        c = contratos[i]
+        k = _clave_repeticion(c)
+        if k is None:
+            continue
+        previos = vistos.setdefault(k, [])
+        if any(_mismo_contrato(p, c) for p in previos):
+            repetidos.add(i)
+        else:
+            previos.append(c)
+    for i, c in enumerate(contratos):
+        b = bloques[i]
+        if b:
+            out[b].append(c)
+            continue
+        if i in repetidos:
+            out[REPETIDOS_OTRO_ENLACE].append(c)
+            continue
+        n = varias_sin_reparto(c)
+        prorroga = prorrogas[i]
+        if n or prorroga:
+            c = dict(c)
+            if n:
+                c[CLAVE_ORIGINAL_R4] = {k: c.get(k) for k in ("empresa", "nif", "directivo", "cargo")}
+                c.update(empresa=VARIAS_EMPRESAS, nif="", directivo="", cargo="")
+            if prorroga:
+                c[CLAVE_PRORROGA] = True
+        out["contratos"].append(c)
+    return out
+
+
+def restaurar(c):
+    """Lo contrario de lo que separar() cambia en un contrato (R4 y R6), para GUARDAR. Devuelve el mismo dict si no
+    hay nada que deshacer."""
+    if not isinstance(c, dict) or not any(k in c for k in CLAVES_DE_LECTURA):
+        return c
+    out = {k: v for k, v in c.items() if k not in CLAVES_DE_LECTURA}
+    out.update(c.get(CLAVE_ORIGINAL_R4) or {})
+    return out
+
+
+def suma(c):
+    """Lo que suma un contrato suelto como gasto según R1-R3 (R5 necesita la ficha entera: ver separar)."""
+    return 0.0 if bloque_aparte(c) else _importe(c)
