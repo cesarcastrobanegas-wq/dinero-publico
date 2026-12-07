@@ -1,5 +1,5 @@
 # encoding: utf-8
-"""Reglas de importes R1-R6 (07-12-2026). Todo con datos INVENTADOS y la red cortada.
+"""Reglas de importes R1-R7 (07-12-2026). Todo con datos INVENTADOS y la red cortada.
 
 Primera parte (rápida, sin importar la web): cada regla de reglas_importes.py, por el código de PLACE y por el título.
 Segunda parte (importa la web: proceso pesado, de uno en uno): un municipio y una entidad inventados con un contrato
@@ -30,6 +30,7 @@ import reglas_importes as R  # noqa: E402
 
 MUNI, PROV = "Villaregla de Prueba", "soria"
 NIF_UNO, NIF_DOS, NIF_TRES, NIF_PROM, NIF_CONC = "B00000011", "B00000022", "B00000033", "B00000044", "A00000055"
+NIF_ELEC = "A00000088"
 
 
 def contrato(n, empresa, nif, importe, titulo, fecha="2024-03-01", **extra):
@@ -76,10 +77,33 @@ class R2TechosAcuerdoMarco(unittest.TestCase):
         for s in ("0", "3", "4"):
             self.assertFalse(R.es_techo_acuerdo_marco({"sistema_place": s, "titulo": "Acuerdo marco inventado"}), s)
 
+    def test_contrato_de_la_entidad_dentro_de_un_acuerdo_ajeno_suma(self):
+        """Revisión a mano del 07-12-2026: en la PSCP y en Navarra, sin códigos, son contratos de la entidad."""
+        for t in ("Acord marc inventat de subministrament de gas natural amb destinació a les entitats locals (Exp. 2021.04)",
+                  "Contractació de la pòlissa inventada mitjançant Acord marc de l'ACM (exp. 2022.06)",
+                  "Servei inventat de redacció del projecte mitjançant l'Acord marc de serveis",
+                  "Acord marc inventat de subministrament de maquinària amb destinació a les entitats locals de Catalunya",
+                  "asfaltado inventado - acuerdo marco 2021 lote 1 encargo 2 obras de rehabilitación",
+                  "1a Pròrroga serveis inventats d'assegurances - Acord marc ACM (Exp. 2020.01)",
+                  "Contractació de llicències inventades per 3 anys - Acord marc Localret",
+                  "Acord marc amb l'ACM per al subministrament de vehicles inventats",
+                  "Manteniment correctiu inventat no inclòs a l'acord marc dels elevadors",
+                  "Acord marc subministrament de sistemes inventats (Exp. 2019.08)",
+                  "Servei inventat de reparació de carrosses i certificat d'homologació dels vehicles",
+                  "Contracte bassat en acord marc per al subministrament inventat",
+                  "Acord marc de serveis inventats amb destinació als ens locals",
+                  "finalización inventada del pavimento de la glorieta - acuerdo marco 2021 para obras",
+                  "Lote 2 ampliación inventada de acera Acuerdo Marco 2024-2026"):
+            self.assertFalse(R.es_techo_acuerdo_marco({"titulo": t}), t)
+
     def test_por_titulo(self):
         self.assertTrue(R.es_techo_acuerdo_marco({"titulo": "Acuerdo marco para el suministro inventado"}))
         self.assertTrue(R.es_techo_acuerdo_marco({"titulo": "Homologación de proveedores inventada"}))
         self.assertTrue(R.es_techo_acuerdo_marco({"titulo": "Sistema dinámico de adquisición de material inventado"}))
+        for t in ("502/2024 Acord Marc de subministrament inventat", "40-010/24 - ACUERDO MARCO 2024-2026 PARA OBRAS INVENTADAS",
+                  "Contrato de acuerdo marco para el servicio inventado",
+                  "ACORD MARC PER A L'HOMOLOGACIÓ DE PROVEÏDORS DEL SERVEI INVENTAT"):
+            self.assertTrue(R.es_techo_acuerdo_marco({"titulo": t}), t)
         for t in ("Contrato basado en el acuerdo marco inventado", "Contracte basat en l'acord marc inventat",
                   "Lote derivado de la homologación inventada", "Suministro en base al acuerdo marco inventado",
                   "Servicio de limpieza inventado"):
@@ -190,6 +214,44 @@ class R6Prorrogas(unittest.TestCase):
         self.assertEqual(R.restaurar(p["contratos"][0]), c)
 
 
+class R7AdhesionesCentrales(unittest.TestCase):
+    def adh(self, titulo, importe_tipo="presupuesto", importe=62_000_000, **extra):
+        return dict({"titulo": titulo, "importe_tipo": importe_tipo, "importe_num": importe}, **extra)
+
+    def test_adhesion_con_el_presupuesto_del_contrato_entero(self):
+        for t in ("Adhesión al contrato derivado del acuerdo marco inventado de electricidad de la federación",
+                  "Adhesió al contracte derivat de l'Acord Marc inventat de subministrament d'electricitat",
+                  "Adhesión al Acuerdo Marco de la Central de Compras de la Diputación inventada",
+                  "Adhesión a la central de compras de la Diputación inventada - suministro eléctrico"):
+            self.assertTrue(R.es_adhesion_central(self.adh(t)), t)
+            self.assertEqual(R.bloque_aparte(self.adh(t, tipo_place="1", sistema_place="3")), R.ADHESIONES_CENTRALES, t)
+
+    def test_lo_que_sigue_sumando(self):
+        casos = [
+            self.adh("Adhesión específica del Ayuntamiento inventado al acuerdo marco de suministro eléctrico"),
+            self.adh("Adhesión al acuerdo marco inventado de suministro eléctrico", importe_tipo="adjudicado"),
+            self.adh("Adhesión al acuerdo marco inventado de suministro eléctrico", importe=0),
+            self.adh("Contratación de una campaña inventada de adhesión de comercios"),
+            self.adh("Servicio inventado de reprografía, pudiéndose adherir los organismos autónomos"),
+            self.adh("Contrato basado en el acuerdo marco inventado de la central de compras"),
+        ]
+        for c in casos:
+            self.assertFalse(R.es_adhesion_central(c), c["titulo"])
+
+    def test_techo_de_r2_va_antes(self):
+        c = self.adh("Adhesión al acuerdo marco inventado", sistema_place="1")
+        self.assertEqual(R.bloque_aparte(c), R.TECHOS_ACUERDO_MARCO)
+
+    def test_separar_y_no_suma(self):
+        c = contrato(1, "ELECTRICA INVENTADA SA", NIF_ELEC, 62_000_000,
+                     "Adhesión al contrato derivado del acuerdo marco inventado de electricidad de la federación",
+                     importe_tipo="presupuesto", n_adjudicatarios=2, tipo_place="1", sistema_place="3")
+        p = R.separar([c])
+        self.assertEqual(p[R.ADHESIONES_CENTRALES], [c])
+        self.assertEqual(p["contratos"], [])
+        self.assertEqual(R.suma(c), 0.0)
+
+
 # ─── Segunda parte: la web ───────────────────────────────────────────────────────────────────────────────────────────
 CONTRATOS = [
     # suman
@@ -211,20 +273,24 @@ CONTRATOS = [
     contrato(9, "PROMOTORA INVENTADA SL", NIF_PROM, 500_000, "Venta de solar municipal inventado"),     # R1 título
     contrato(10, "EMPRESA INVENTADA DOS SA", NIF_DOS, 5_000_000, "Acuerdo marco inventado de suministro de papel",
              tipo_place="1", sistema_place="1"),                                                         # R2
-    contrato(11, "EMPRESA INVENTADA DOS SA", NIF_DOS, 300_000, "Homologación inventada de proveedores"),  # R2 título
+    contrato(11, "EMPRESA INVENTADA DOS SA", NIF_DOS, 300_000, "Homologación de proveedores inventados"),  # R2 título
     contrato(12, "CONCESIONARIA INVENTADA SA", NIF_CONC, 10_000_000, "Concesión inventada del aparcamiento",
              tipo_place="22", valor_estimado_num=10_000_000),                                            # R3
     dict(contrato(1, "EMPRESA INVENTADA UNO SL", NIF_UNO, 100_000, "Servicio inventado de jardinería", "2024-01-10",
                   tipo_place="2", sistema_place="0"),
          url="https://ejemplo.invalid/detalle?idEvl=INV1-OTRO"),                                        # R5
+    contrato(13, "ELECTRICA INVENTADA SA", NIF_ELEC, 62_000_000,
+             "Adhesión al contrato derivado del acuerdo marco inventado de electricidad de la federación",
+             importe_tipo="presupuesto", n_adjudicatarios=2, tipo_place="1", sistema_place="3"),          # R7
 ]
 SUMAN = 100_000 + 40_000 + 20_000 + 1_000_000 + 900_000 + 100_000 + 60_000
 N_SUMAN = 7
 BLOQUES = {"Ingresos del ayuntamiento por ventas y cesiones": ("Enajenación de la parcela inventada P-3",
                                                               "Venta de solar municipal inventado"),
            "Acuerdos marco y sistemas dinámicos: techo de gasto": ("Acuerdo marco inventado de suministro de papel",
-                                                                   "Homologación inventada de proveedores"),
-           "Concesiones: facturación prevista del concesionario": ("Concesión inventada del aparcamiento",)}
+                                                                   "Homologación de proveedores inventados"),
+           "Concesiones: facturación prevista del concesionario": ("Concesión inventada del aparcamiento",),
+           "Adhesiones a contratos de centrales de compras": ("Adhesión al contrato derivado del acuerdo marco inventado",)}
 
 app = None
 
@@ -297,7 +363,8 @@ class Web(unittest.TestCase):
         self.assertIn("Adjudicado a 3 empresas", h)
         self.assertIn("prorroga-badge", h)
         tabla = h.split('class="stats-bar">', 1)[1].split("Ingresos del ayuntamiento", 1)[0]
-        for t in ("Enajenación de la parcela", "Acuerdo marco inventado de suministro", "aparcamiento"):
+        for t in ("Enajenación de la parcela", "Acuerdo marco inventado de suministro", "aparcamiento",
+                  "Adhesión al contrato derivado"):
             self.assertNotIn(t, tabla, "fuera de la tabla de contratos")
         # la fila de R4 no enseña la empresa guardada
         fila_r4 = h.split("Obra inventada en tres lotes", 1)[0].rsplit("<tr>", 1)[1]
@@ -350,7 +417,7 @@ class Web(unittest.TestCase):
         con = sqlite3.connect(ruta)
         try:
             filas = {clave: con.execute("SELECT nota, suma, titulo FROM c WHERE clave=? ORDER BY titulo", (clave,)).fetchall()
-                     for clave in (NIF_UNO, NIF_DOS, NIF_TRES, NIF_PROM, NIF_CONC)}
+                     for clave in (NIF_UNO, NIF_DOS, NIF_TRES, NIF_PROM, NIF_CONC, NIF_ELEC)}
             imp = dict(con.execute("SELECT clave, imp_sin FROM empresas").fetchall())
         finally:
             con.close()
@@ -365,6 +432,8 @@ class Web(unittest.TestCase):
         self.assertIn("techo-am", [f[0] for f in filas[NIF_DOS]])
         self.assertAlmostEqual(imp[NIF_CONC], 1_000_000)
         self.assertIn("concesion", [f[0] for f in filas[NIF_CONC]])
+        self.assertEqual([(f[0], f[1]) for f in filas[NIF_ELEC]], [("adhesion-central", 0.0)])
+        self.assertAlmostEqual(imp.get(NIF_ELEC, 0.0), 0.0)
 
     def test_entidad(self):
         app._entidades_tablas()
@@ -378,6 +447,8 @@ class Web(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("Ingresos de la entidad por ventas y cesiones", h)
         self.assertIn("Acuerdos marco y sistemas dinámicos: techo de gasto", h)
+        self.assertIn("Adhesiones a contratos de centrales de compras", h)
+        self.assertIn("no lo que le toca a la entidad", h)
 
 
 ENTRY = """<entry><id>https://ejemplo.invalid/entry/INVLOTES</id>

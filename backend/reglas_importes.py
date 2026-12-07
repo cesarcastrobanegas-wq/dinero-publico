@@ -1,5 +1,5 @@
 # encoding: utf-8
-"""Reglas de importes R1-R6 de los contratos formales (07-12-2026, aprobadas por César el 07-12).
+"""Reglas de importes R1-R7 de los contratos formales (07-12-2026, aprobadas por César el 07-12).
 
 Qué cifra SUMA como gasto de un ayuntamiento (o entidad) y de una empresa, y qué se enseña aparte. Lo guardado no
 cambia: las reglas se aplican al LEER para enseñar o calcular (app._sin_fallidas, como las licitaciones que no
@@ -22,6 +22,12 @@ llegaron a contrato del #107), y al guardar se deshacen (app._con_fallidas).
       expediente, sin contar «Fase N»; si a uno le falta el expediente, la misma fecha) se cuenta una vez: se queda
       el más antiguo. Dos expedientes distintos nunca son el mismo contrato.
   R6  Prórrogas publicadas aparte: suman (son gasto de más), con la etiqueta «prórroga».
+  R7  Adhesiones a contratos de centrales de compras (acuerdos marco, contratos derivados, federaciones, diputaciones)
+      cuyo importe es el presupuesto del contrato entero al que se adhiere la entidad, no lo que le toca a ella: el
+      título dice «adhesión» y nombra el contrato de la central, el importe es un presupuesto (no una adjudicación a la
+      entidad) y no es una «adhesión específica» (en la que la entidad tramita su propio contrato con su propio
+      importe). Como R2: es un techo, se enseña aparte y no suma (añadida el 07-12-2026 por el caso de Capdepera:
+      62,5 M€ del contrato derivado de electricidad de toda la federación).
 
 Los códigos de PLACE (tipo_place, sistema_place, valor_estimado_num, presupuesto_licitacion_num, n_adjudicatarios)
 los guarda app._entry_to_contratos en lo nuevo y los rellena en lo ya guardado app._aplicar_tipos_place con el fichero
@@ -37,7 +43,9 @@ VENTAS_CESIONES = "ventas_cesiones"              # R1
 TECHOS_ACUERDO_MARCO = "techos_acuerdo_marco"    # R2
 CONCESIONES_FACTURACION = "concesiones_facturacion"  # R3
 REPETIDOS_OTRO_ENLACE = "repetidos_otro_enlace"  # R5
-BLOQUES_APARTE = (VENTAS_CESIONES, TECHOS_ACUERDO_MARCO, CONCESIONES_FACTURACION, REPETIDOS_OTRO_ENLACE)
+ADHESIONES_CENTRALES = "adhesiones_centrales"    # R7
+BLOQUES_APARTE = (VENTAS_CESIONES, TECHOS_ACUERDO_MARCO, CONCESIONES_FACTURACION, REPETIDOS_OTRO_ENLACE,
+                  ADHESIONES_CENTRALES)
 
 VARIAS_EMPRESAS = "Varias empresas"              # R4: lo que se enseña en lugar de la primera adjudicataria
 CLAVE_ORIGINAL_R4 = "_r4"                        # en la copia leída: empresa, nif, directivo y cargo guardados
@@ -74,11 +82,34 @@ _RE_GASTO_PATRIMONIAL = re.compile(
     r"\b(?:oficinas?|sede|dependencias|archivo|almacen|deposito|uso municipal|servicios? municipal\w*"
     r"|aparcamiento publico|policia|juzgado|centro de salud|centro social|escuela|colegio|biblioteca"
     r"|vivienda social|realojo|ubicar|albergar|instalar (?:el|la|los|las) (?:servicio|oficina|sede))\b")
-_RE_TECHO = re.compile(r"\b(?:acuerdo marco|acuerdos marco|acord marc|acords marc|homologacion|homologacio"
-                       r"|sistema dinamico|sistema dinamic|esparru akordio)\b")
-_RE_BASADO = re.compile(r"\b(?:basado|basada|basados|basadas|basat|basats|basada|derivado|derivada|derivat|derivats"
+# «Homologación» solo cuando es de proveedores (no el certificado de homologación de un vehículo, 07-12-2026)
+_RE_TECHO = re.compile(r"\b(?:acuerdo marco|acuerdos marco|acord marc|acords marc|esparru akordio"
+                       r"|(?:acuerdo|acord|sistema|procedimiento|procediment|expediente) de homologacion?"
+                       r"|homologacion de (?:proveedores|empresas|profesionales|servicios|suministradores)"
+                       r"|homologacio de (?:proveidors|empreses|professionals|serveis)"
+                       r"|sistema dinamico|sistema dinamic)\b")
+# Por el título solo es el acuerdo AL CREARSE si el título EMPIEZA por él (tras un número de expediente o «Contrato
+# de...»): «Acuerdo marco para...». Si lo nombra después («Asfaltado de la avenida X - acuerdo marco 2021», «Lote 2
+# ampliación de acera Acuerdo Marco 2024-2026»), es una obra o un encargo DENTRO del acuerdo (revisión a mano de
+# Navarra, 07-12-2026).
+_RE_TECHO_AL_INICIO = re.compile(r"^(?:\S*\d\S*\s+){0,3}" + _INICIO[1:] + r"(?:" + _RE_TECHO.pattern + r")")
+_RE_BASADO = re.compile(r"\b(?:basado|basada|basados|basadas|basat|basats|bassat|basada|derivado|derivada|derivat|derivats"
                         r"|en base a|en base al|al amparo|a l empara|adhesion|adhesio|lote derivado"
-                        r"|contrato especifico|contracte especific|invitacion|segunda licitacion)\b")
+                        r"|contrato especifico|contracte especific|invitacion|segunda licitacion"
+                        # Revisión a mano del 07-12-2026 (Cataluña y Navarra, sin códigos de PLACE): el contrato de la
+                        # entidad DENTRO de un acuerdo marco ajeno o un encargo del acuerdo, con su propio importe
+                        r"|mitjancant|mediante|a traves|en el marco|en el ambit|encargo|encarrec|encargos"
+                        r"|destinacio a les entitats locals|destino a las entidades locales|entitats locals de catalunya"
+                        r"|destinacio als ens locals|destino a los entes locales"
+                        r"|acm|ccdl|localret|no inclos|no incluido|no incluidos|fuera del"
+                        # número de expediente de un acuerdo marco de la ACM o del CCDL: «(Exp. 2019.08)»
+                        r"|exp 20\d\d \d\d)\b")
+_RE_ADHESION = re.compile(r"\b(?:adhesion|adhesio|adhesiones|adhesions|adherirse|adherir se)\b")
+_RE_CONTRATO_CENTRAL = re.compile(
+    r"\b(?:centrale?s? de (?:compras|compres|contratacion|contractacio)|femp|felib|fmc|federacio|federacion"
+    r"|acuerdos? marco|acords? marc|convenio marco|conveni marc|contrato derivado|contracte derivat|derivado|derivat"
+    r"|sistema dinamico|sistema dinamic|contratacion centralizada|contractacio centralitzada|diputacion|diputacio)\b")
+_RE_ADHESION_ESPECIFICA = re.compile(r"\b(?:adhesion|adhesio) especific")
 _RE_PRORROGA_TITULO = re.compile(r"\bprorroga\b|\bprorrogues\b|\bprorrogacion\b")
 _RE_PRORROGA_EXPEDIENTE = re.compile(r"(?:^|[\s_/.\-])PRO\s?-?\d{1,2}$|PR[OÓ]RROGA", re.I)
 
@@ -113,7 +144,7 @@ def es_techo_acuerdo_marco(c):
     if sistema:                 # 0 (no aplica), 3 o 4 (basados): el código manda
         return False
     t = normal(c.get("titulo"))
-    return bool(_RE_TECHO.search(t)) and not _RE_BASADO.search(t)
+    return bool(_RE_TECHO_AL_INICIO.search(t)) and not _RE_BASADO.search(t)
 
 
 def es_concesion_facturacion(c):
@@ -127,12 +158,23 @@ def es_concesion_facturacion(c):
     return pres <= 0 or abs(pres - ve) <= MARGEN_VALOR_ESTIMADO * ve
 
 
+def es_adhesion_central(c):
+    """R7."""
+    if c.get("importe_tipo") != "presupuesto" or _importe(c) <= 0:
+        return False
+    t = normal(c.get("titulo"))
+    return (bool(_RE_ADHESION.search(t)) and bool(_RE_CONTRATO_CENTRAL.search(t))
+            and not _RE_ADHESION_ESPECIFICA.search(t))
+
+
 def bloque_aparte(c):
-    """El bloque al que va el contrato por R1, R2 o R3 (en ese orden), o "" si suma como gasto."""
+    """El bloque al que va el contrato por R1, R2, R7 o R3 (en ese orden), o "" si suma como gasto."""
     if es_venta_cesion(c):
         return VENTAS_CESIONES
     if es_techo_acuerdo_marco(c):
         return TECHOS_ACUERDO_MARCO
+    if es_adhesion_central(c):
+        return ADHESIONES_CENTRALES
     if es_concesion_facturacion(c):
         return CONCESIONES_FACTURACION
     return ""
@@ -251,5 +293,5 @@ def restaurar(c):
 
 
 def suma(c):
-    """Lo que suma un contrato suelto como gasto según R1-R3 (R5 necesita la ficha entera: ver separar)."""
+    """Lo que suma un contrato suelto como gasto según R1-R3 y R7 (R5 necesita la ficha entera: ver separar)."""
     return 0.0 if bloque_aparte(c) else _importe(c)

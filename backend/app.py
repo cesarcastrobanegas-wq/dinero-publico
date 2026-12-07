@@ -8024,8 +8024,8 @@ _EMPRESA_NO_ATRIBUIBLE = ("No localizada", "Desierto", RIMP.VARIAS_EMPRESAS)
 def _sin_fallidas(d):
     """Copia de la ficha `d` para ENSEÑAR o CALCULAR: las licitaciones que no llegaron a contrato fuera de
     d["contratos"] y en d["licitaciones_fallidas"], y las reglas de importes R1-R6 aplicadas (ver RIMP: bloques
-    aparte en d[RIMP.VENTAS_CESIONES], d[RIMP.TECHOS_ACUERDO_MARCO], d[RIMP.CONCESIONES_FACTURACION] y
-    d[RIMP.REPETIDOS_OTRO_ENLACE]). total_contratos se rebaja en los que salen. No toca `d`. Idempotente."""
+    aparte en d[RIMP.VENTAS_CESIONES], d[RIMP.TECHOS_ACUERDO_MARCO], d[RIMP.CONCESIONES_FACTURACION],
+    d[RIMP.ADHESIONES_CENTRALES] (R7) y d[RIMP.REPETIDOS_OTRO_ENLACE]). total_contratos se rebaja en los que salen. No toca `d`. Idempotente."""
     if not isinstance(d, dict):
         return d
     if all(k in d for k in _CLAVES_LECTURA_FICHA):
@@ -25259,6 +25259,12 @@ def _reglas_textos(quien):
             _t("En estas concesiones el importe publicado es el valor estimado: lo que prevé cobrar el concesionario a los usuarios durante todos los años de la concesión, no un pago de la administración.")
             + " " + _t("Por eso no cuenta en el importe total, el reparto entre empresas ni los rankings."),
             _t("Valor estimado")),
+        RIMP.ADHESIONES_CENTRALES: (
+            _t("Adhesiones a contratos de centrales de compras"),
+            (_t("El ayuntamiento se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca al ayuntamiento.")
+             if ayto else _t("La entidad se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca a la entidad."))
+            + " " + _t("Como un techo de gasto, no cuenta en el importe total, el reparto entre empresas ni los rankings."),
+            _t("Presupuesto del contrato entero")),
     }
 
 
@@ -33013,7 +33019,7 @@ def _empresa_nombre_html(empresa, nif="", cls="empresa-link"):
 
 # Reglas de importes (07-12-2026): nota de la fila de empresa para los bloques aparte de R1-R3 y para R4/R6
 _NOTA_EMPRESA_REGLA = {RIMP.VENTAS_CESIONES: "venta-cesion", RIMP.TECHOS_ACUERDO_MARCO: "techo-am",
-                       RIMP.CONCESIONES_FACTURACION: "concesion"}
+                       RIMP.CONCESIONES_FACTURACION: "concesion", RIMP.ADHESIONES_CENTRALES: "adhesion-central"}
 
 
 def _empresas_filas_ficha(d, municipio, provincia, entidad=""):
@@ -33327,6 +33333,8 @@ _NOTA_REGLA_TEXTO = {
                            "contratos basados en él.") + " " + _t("No se cuenta en las sumas."),
     "concesion": lambda: _t("Concesión: el importe es lo que prevé facturar el concesionario a los usuarios, no un "
                             "pago del ayuntamiento.") + " " + _t("No se cuenta en las sumas."),
+    "adhesion-central": lambda: _t("Adhesión al contrato de una central de compras: el importe es el presupuesto del "
+                                   "contrato entero, no lo que le toca a esta administración.") + " " + _t("No se cuenta en las sumas."),
     "varias-empresas": lambda: _t("Adjudicado a varias empresas y la fuente no dice cuánto lleva cada una: el importe "
                                   "no se atribuye a ninguna."),
     "prorroga": lambda: _t("prórroga"),

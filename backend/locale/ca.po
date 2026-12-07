@@ -3856,3 +3856,27 @@ msgstr "{n} contracte apareix dues vegades a la Plataforma de Contractació amb 
 #: app.py (07-12-2026, reglas de importes R1-R6)
 msgid "{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez."
 msgstr "{n} contractes apareixen dues vegades a la Plataforma de Contractació amb un altre enllaç (mateix objecte, import, empresa i expedient o data): es compten una sola vegada."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesiones a contratos de centrales de compras"
+msgstr "Adhesions a contractes de centrals de compres"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "El ayuntamiento se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca al ayuntamiento."
+msgstr "L'ajuntament es va adherir a un contracte que va tramitar una central de compres (una diputació, una federació de municipis...). L'import publicat és el pressupost de tot aquest contracte, que comparteixen diverses administracions, no el que li toca a l'ajuntament."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "La entidad se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca a la entidad."
+msgstr "L'entitat es va adherir a un contracte que va tramitar una central de compres (una diputació, una federació de municipis...). L'import publicat és el pressupost de tot aquest contracte, que comparteixen diverses administracions, no el que li toca a l'entitat."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Como un techo de gasto, no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Com un sostre de despesa, no compta en l'import total, el repartiment entre empreses ni els rànquings."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Presupuesto del contrato entero"
+msgstr "Pressupost del contracte sencer"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
+msgstr "Adhesió al contracte d'una central de compres: l'import és el pressupost del contracte sencer, no el que li toca a aquesta administració."

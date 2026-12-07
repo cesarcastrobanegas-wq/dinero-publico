@@ -3856,3 +3856,27 @@ msgstr "{n} contrato aparece dúas veces na Plataforma de Contratación con outr
 #: app.py (07-12-2026, reglas de importes R1-R6)
 msgid "{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez."
 msgstr "{n} contratos aparecen dúas veces na Plataforma de Contratación con outra ligazón (mesmo obxecto, importe, empresa e expediente ou data): cóntanse unha soa vez."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesiones a contratos de centrales de compras"
+msgstr "Adhesións a contratos de centrais de compras"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "El ayuntamiento se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca al ayuntamiento."
+msgstr "O concello adheriuse a un contrato que tramitou unha central de compras (unha deputación, unha federación de municipios...). O importe publicado é o orzamento de todo ese contrato, que comparten varias administracións, non o que lle corresponde ao concello."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "La entidad se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca a la entidad."
+msgstr "A entidade adheriuse a un contrato que tramitou unha central de compras (unha deputación, unha federación de municipios...). O importe publicado é o orzamento de todo ese contrato, que comparten varias administracións, non o que lle corresponde á entidade."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Como un techo de gasto, no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Como un teito de gasto, non conta no importe total, no reparto entre empresas nin nas clasificacións."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Presupuesto del contrato entero"
+msgstr "Orzamento do contrato enteiro"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
+msgstr "Adhesión ao contrato dunha central de compras: o importe é o orzamento do contrato enteiro, non o que lle corresponde a esta administración."
