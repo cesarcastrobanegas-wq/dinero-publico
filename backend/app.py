@@ -25000,7 +25000,9 @@ def _licitaciones_fallidas_html(fallidas, quien):
     filas = []
     for c in lista[:_FALLIDAS_MAX_FILAS]:
         titulo = esc((c.get("titulo") or "").strip() or _t("Licitación sin título"))
-        url = c.get("url") or ""
+        # las direcciones de PLACE se guardan con "&amp;" (como en la tabla de contratos): sin descodificarlas, esc()
+        # las dejaba en "&amp;amp;" y el enlace no abría la ficha de PLACE (07-12-2026)
+        url = html.unescape(c.get("url") or "")
         enlace = f'<a href="{esc(url)}" target="_blank" rel="noopener nofollow">{titulo}</a>' if url else titulo
         organo = f'<br><span class="lid">{esc(c.get("organo") or "")}</span>' if c.get("organo") else ""
         imp = c.get("importe_num") or 0.0
@@ -25868,7 +25870,7 @@ def _mayor_contrato_html(datos):
     municipio, provincia = muni_mayor.get("municipio", ""), muni_mayor.get("provincia", "")
     url_ficha = f'/?muni={quote_plus(municipio)}{_q_prov(provincia)}'
     fuente = mayor.get("fuente", "PLACE") or "PLACE"
-    url = mayor.get("url", "")
+    url = html.unescape(mayor.get("url", "") or "")   # "&amp;" guardado: sin esto salía "&amp;amp;" (07-12-2026)
     titulo_html = (f'<a class="dd-titulo-contrato" href="{esc(url)}" target="_blank" rel="noopener">{esc(titulo_corto)} ↗</a>'
                    if url.startswith("http") else f'<span class="dd-titulo-contrato">{esc(titulo_corto)}</span>')
     return f"""<div class="dd-tarjeta">
