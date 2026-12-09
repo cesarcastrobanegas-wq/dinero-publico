@@ -61,6 +61,10 @@ try:
 except ImportError:
     import lista_espera as LESP
 try:
+    from . import informe_gratis as IGRA
+except ImportError:
+    import informe_gratis as IGRA
+try:
     from . import licitaciones_guia as _LIC_GUIA
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
@@ -2320,6 +2324,9 @@ def _cache_db_comprimir(origen, destino):
 _RANGO_PETICION = contextvars.ContextVar("rango_peticion", default="")   # cabecera Range de la petición en curso
 _TOKEN_CABECERA = contextvars.ContextVar("token_cabecera", default="")   # cabecera X-Admin-Token de la petición en curso
 _COOKIE_PETICION = contextvars.ContextVar("cookie_peticion", default="")  # cabecera Cookie (sesión de /admin/revision)
+# 09-12-2026: IP del cliente de la petición en curso, SOLO para el límite por IP del formulario de /informe-gratis (ver
+# informe_gratis.py: va en memoria, con una huella que cambia en cada arranque; nunca se guarda).
+_IP_PETICION = contextvars.ContextVar("ip_peticion", default="")
 
 
 def _token_admin_valido(token):
@@ -17190,6 +17197,7 @@ def _revision_cola_html(qs, cookie):
               f'<p class="sub"><a href="/admin/revision/comentarios"><b>Comentarios pendientes de aprobar: '
               f'{comentarios_pendientes}</b></a> (en spam: {comentarios_spam}) · '
               f'<a href="/admin/revision/alertas">Alertas por correo</a> · '
+              f'<a href="/admin/revision/interesados">Informe gratis (interesados)</a> · '
               + (f'<a href="/admin/revision/socios">Perfiles del filtro</a> · ' if FILTRO_FORMULARIO else '') +
               f'<a href="/admin/revision/visitas">Visitas</a> · <a href="/admin/revision/redes">Redes sociales</a> · '
               f'<a href="/admin/revision/plazos">Plazos</a></p>'
@@ -17543,6 +17551,9 @@ def _revision_wsgi(method, path, qs, environ):
             elif p("s").isdigit() and p("accion") == "baja":
                 hecho = "baja" if _alertas_almacen().baja(int(p("s")), motivo="panel") else ""
             return 303, {"Location": f"/admin/revision/alertas?hecho={hecho}", "Content-Length": "0"}, b""
+        if path == "/admin/revision/interesados/accion":
+            hecho = _informe_gratis_panel_accion(p("accion"), p("s"))
+            return 303, {"Location": f"/admin/revision/interesados?hecho={hecho}", "Content-Length": "0"}, b""
         if path == "/admin/revision/socios/accion":
             hecho = ""
             if FILTRO_FORMULARIO and p("p").isdigit() and p("accion") == "baja":
@@ -17601,6 +17612,10 @@ def _revision_wsgi(method, path, qs, environ):
         return _alertas_panel_html(cookie, qs.get("hecho", [""])[0])
     if path == "/admin/revision/socios":
         return _socios_panel_html(cookie, qs.get("hecho", [""])[0])
+    if path == "/admin/revision/interesados":
+        return _informe_gratis_panel_html(cookie, qs.get("hecho", [""])[0])
+    if path == "/admin/revision/interesados.csv":
+        return _informe_gratis_csv()
     if path == "/admin/revision/socios/vista" and FILTRO_FORMULARIO:
         return _socios_vista_html(qs.get("p", [""])[0])
     if path == "/admin/revision/visitas":
@@ -18843,6 +18858,8 @@ def _arrancar_hilos_de_fondo():
         threading.Thread(target=_lista_espera_limpieza_bg, name="lista-espera-limpieza", daemon=True).start()
     if FILTRO_FORMULARIO:                    # borrado automático de perfiles del filtro (ver _socios_limpieza_bg)
         threading.Thread(target=_socios_limpieza_bg, name="socios-limpieza", daemon=True).start()
+    if INFORME_GRATIS_ACTIVO:                # informe gratis: pendientes de 7 días y confirmadas de 12 meses fuera
+        threading.Thread(target=_informe_gratis_limpieza_bg, name="informe-gratis-limpieza", daemon=True).start()
     # Noticias UE (2026-10-01): desde que solo se muestran las de España, si no hay al menos 3 guardadas se piden ya
     # al RSS (búsqueda text=España) en vez de esperar al cron diario.
     if len(_db_noticias_ue(limit=3)) < 3:
@@ -20862,6 +20879,7 @@ def _footer_html(provincia="todas"):
     <a href="/sueldos-concejales">{_t("Sueldos Concejales")}</a>
     <a href="/fondos-ue">{_t("Fondos UE")}</a>
     <a href="/convocatorias">{_t("Convocatorias abiertas")}</a>
+    {_informe_gratis_pie_html()}
     <a href="/aviso-legal">{_t("Aviso Legal")}</a>
     <a href="#" id="cookie-preferencias">{_t("Preferencias de cookies")}</a>
     <a href="/quien-soy">{_t("Quién soy")}</a>
@@ -26259,8 +26277,13 @@ def _portada_empresas_html():
     if FILTRO_FORMULARIO:
         botones += (f'<a class="emp-btn emp-btn-secundario" href="{esc(FFORM.RUTA)}" data-dp-evento="portada_aviso">'
                     f'🔔 {_t("Avisarme de las de mi sector")}</a>')
+    # 09-12-2026: informe gratis de contratación pública (solo con INFORME_GRATIS_ACTIVO=1). Con él encendido sustituye
+    # al botón de la lista de espera, que pide lo mismo sin doble confirmación (los dos a la vez confundirían).
+    if INFORME_GRATIS_ACTIVO:
+        botones += (f'<a class="emp-btn emp-btn-secundario" href="{IGRA.RUTA}" data-dp-evento="portada_informe_gratis">'
+                    f'📄 {_t("Pide gratis un informe de tu sector y provincia")}</a>')
     # 02-12-2026: lista de espera de empresas (informe de muestra / empresa piloto), solo con LISTA_ESPERA_ACTIVA=1.
-    if LISTA_ESPERA_ACTIVA:
+    elif LISTA_ESPERA_ACTIVA:
         botones += (f'<a class="emp-btn emp-btn-secundario" href="{esc(LESP.RUTA)}" data-dp-evento="portada_piloto">'
                     f'📄 {_t("Pide gratis un informe de muestra de tu sector")}</a>')
     filas = ""
@@ -30917,7 +30940,8 @@ def render_aviso_legal_html():
   <h2 id="alertas">{_t("Alertas por correo")}</h2>
   <p>{_t("Si te apuntas a una alerta por correo, guardamos tu dirección de correo electrónico, el idioma en que te apuntaste y los filtros de tus alertas. No pedimos nombre, teléfono ni ningún otro dato, y no guardamos tu dirección IP.")}</p>
   <p>{_t("Usamos tu correo únicamente para enviarte los avisos que has pedido: no lo cedemos a nadie ni lo usamos para publicidad. La base legal es tu consentimiento (art. 6.1.a del RGPD), que confirmas desde un enlace que te enviamos; sin esa confirmación no se envía nada más y la solicitud se borra a los 7 días.")}</p>
-  <p>{_t("Los correos se envían a través de Resend (Resend, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo.")}</p>
+  <p>{_t('Los correos se envían a través de Resend (Plus Five Five, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo. La transferencia de estos datos a Estados Unidos se hace con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), como recoge su <a href="https://resend.com/legal/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>, que indica además que la empresa está adherida al Marco de Privacidad de Datos UE-EE. UU.')}</p>
+  <p>{_t('Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href="https://render.com/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>.')}</p>
   <p>{_t('Puedes darte de baja en cualquier momento con el enlace que va en cada correo: al hacerlo borramos de inmediato tu dirección y tus alertas. También puedes pedirlo en <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>.')}</p>
 """ if ALERTAS_ACTIVAS else ""
     body = f"""<div class="static-page">
@@ -30949,6 +30973,7 @@ def render_aviso_legal_html():
   <p>{_t('Para ejercer tus derechos de acceso, rectificación, supresión, oposición o limitación del tratamiento, escribe a <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>.')}</p>
 
   {alertas_legal}
+  {_informe_gratis_legal_html()}
   <h2 id="cookies">{_t("Cookies y publicidad")}</h2>
   <p>{_t("Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:")}</p>
   <ul>
@@ -31378,6 +31403,386 @@ def _lista_espera_resp(metodo, params):
     else:
         _lista_espera_avisar(dict(datos, id=sid), como)
     return _filtro_html(_lista_espera_gracias_html())
+
+
+# ── informe gratis de contratación pública (informe_gratis.db, 09-12-2026) ───────────────────────────────────────
+# Encargo de César: /informe-gratis, enlazada desde la portada, el pie y las fichas de empresa. Formulario (nombre,
+# empresa, correo, provincia, sector o CPV principal, comentario) con dos casillas SEPARADAS y sin marcar: privacidad
+# (obligatoria) y aviso del servicio (opcional); de cada una se guarda la fecha y el texto exacto. Doble confirmación:
+# el correo lleva un enlace y, sin pulsarlo, no se hace nada más. Al confirmar, aviso a César con los datos y correo
+# de «recibido» a la persona. El informe lo prepara César a mano (informe_mercado.py). Panel en
+# /admin/revision/interesados (sesión con el ADMIN_TOKEN; /admin/interesados lleva allí): lista, CSV, «informe
+# enviado» y borrar. Sin precios ni planes: «servicio en preparación». Reglas y almacén en informe_gratis.py; fichero
+# propio en DATA_DIR (en Render, /var/data), nunca en el repositorio ni en cache.db.
+# APAGADO salvo INFORME_GRATIS_ACTIVO=1: sin ella, /informe-gratis* da 404, no hay enlaces, el aviso legal no cambia y
+# no se abre ni se crea el fichero. Encendido (decisiones de César del 09-12): /empresas/piloto (lista de espera) lleva a
+# /informe-gratis, la página del formulario es indexable y va en el mapa del sitio.
+INFORME_GRATIS_ACTIVO = os.environ.get("INFORME_GRATIS_ACTIVO", "") == "1"
+_INFORME_GRATIS_ALMACEN = None
+_informe_gratis_lock = threading.Lock()
+_INFORME_GRATIS_LIMPIEZA_CADA_S = 6 * 3600
+
+
+def _informe_gratis_ruta_db():
+    return os.path.join(DATA_DIR, "informe_gratis.db")
+
+
+def _informe_gratis_almacen():
+    global _INFORME_GRATIS_ALMACEN
+    with _informe_gratis_lock:
+        if _INFORME_GRATIS_ALMACEN is None:
+            _INFORME_GRATIS_ALMACEN = IGRA.Almacen(_informe_gratis_ruta_db())
+        return _INFORME_GRATIS_ALMACEN
+
+
+def _informe_gratis_limpieza_bg():
+    while True:
+        try:
+            r = _informe_gratis_almacen().limpiar()
+            if any(r.values()):
+                print(f"[informe-gratis] limpieza: {r}", flush=True)
+        except Exception as e:
+            print(f"[informe-gratis] limpieza: ERROR ({type(e).__name__}: {e})", flush=True)
+        time.sleep(_INFORME_GRATIS_LIMPIEZA_CADA_S)
+
+
+# ── enlaces desde otras páginas ──────────────────────────────────────────────────────────────────────────────────
+def _informe_gratis_pie_html():
+    return f'<a href="{IGRA.RUTA}">{_t("Informe gratis para empresas")}</a>' if INFORME_GRATIS_ACTIVO else ""
+
+
+def _informe_gratis_ficha_html():
+    """Aviso discreto al final de la ficha de empresa."""
+    if not INFORME_GRATIS_ACTIVO:
+        return ""
+    return (f'<p class="empresa-informe-gratis" style="font-size:13px;opacity:.85;margin-top:18px">'
+            f'{_t("¿Tu empresa trabaja o quiere trabajar con la Administración?")} '
+            f'<a href="{IGRA.RUTA}" data-dp-evento="ficha_informe_gratis">'
+            f'{_t("Pide gratis un informe de contratación pública de tu sector y provincia")}</a>.</p>')
+
+
+# ── textos de las casillas (lo que se guarda como prueba del consentimiento) ─────────────────────────────────────
+def _informe_gratis_textos():
+    """(casilla 1 en HTML, casilla 1 para guardar, casilla 2 tal como se ve, casilla 2 para guardar), en el idioma de
+    la petición. Se guarda el texto tal como lo ve la persona, sin etiquetas, y detrás, entre corchetes, el idioma, la
+    fecha de la versión y dónde está la política (eso no se enseña en el formulario)."""
+    enlace = f'<a href="/aviso-legal#informe-gratis" target="_blank" rel="noopener">{_t("política de privacidad")}</a>'
+    privacidad_html = _t("He leído y acepto la {politica}.").format(politica=enlace)
+    privacidad_txt = re.sub(r"<[^>]+>", "", privacidad_html)
+    aviso_txt = _t("Quiero recibir un aviso cuando el servicio de alertas e informes esté disponible.")
+    sufijo = f" [{_i18n_idioma()}, texto del {IGRA.TEXTO_VERSION}, {SITE_URL}/aviso-legal#informe-gratis]"
+    return privacidad_html, privacidad_txt + sufijo, aviso_txt, aviso_txt + sufijo
+
+
+def _informe_gratis_sector_txt(sol):
+    partes = []
+    if sol.get("sector"):
+        partes.append(_t(IGRA.SECTOR_ETIQUETA.get(sol["sector"], sol["sector"])))
+    if sol.get("cpv"):
+        partes.append(f"CPV {sol['cpv']}")
+    return " · ".join(partes)
+
+
+# ── formulario ───────────────────────────────────────────────────────────────────────────────────────────────────
+_INFORME_GRATIS_CSS = """<style>
+.lesp-form textarea{font:inherit;padding:9px 10px;border:1px solid var(--border);border-radius:6px;background:var(--card-bg,#fff);color:inherit;min-height:84px;resize:vertical}
+.lesp-form .ig-ayuda{font-weight:400;font-size:13px;opacity:.8}
+.ig-opc{font-weight:400;opacity:.75}
+</style>"""
+
+
+def _informe_gratis_form_html(datos=None, errores=()):
+    datos = datos or {}
+    err = lambda k, txt: f'<span class="lesp-error" role="alert">{txt}</span>' if k in errores else ""
+    sel = lambda v, actual: " selected" if v == actual else ""
+    sectores = "".join(f'<option value="{esc(c)}"{sel(c, datos.get("sector"))}>{esc(_t(e))}</option>'
+                       for c, e, _p in IGRA.SECTORES)
+    provincias = "".join(f'<option value="{esc(p)}"{sel(p, datos.get("provincia"))}>{esc(_t(p))}</option>'
+                         for p in IGRA.PROVINCIAS)
+    privacidad_html, _, aviso_txt, _ = _informe_gratis_textos()
+    aviso = (f'<p class="lesp-error" role="alert">{_t("Revisa los campos marcados.")}</p>' if errores else "")
+    opcional = f'<span class="ig-opc">({_t("opcional")})</span>'
+    body = f"""{_LISTA_ESPERA_CSS}{_INFORME_GRATIS_CSS}<div class="static-page">
+  <h1>{_t("Informe gratis de contratación pública para tu empresa")}</h1>
+  <p><b>{_t("¿Tu empresa trabaja o quiere trabajar con la Administración? Pide gratis un informe de contratación pública de tu sector y provincia.")}</b></p>
+  <p>{_t("El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días.")}</p>
+  <p>{_t("Es gratis. El servicio de alertas e informes para empresas está en preparación.")}</p>
+  {aviso}
+  <form class="lesp-form" method="post" action="{IGRA.RUTA}">
+    <label>{_t("Tu nombre")} {err("nombre", _t("Escribe tu nombre."))}
+      <input type="text" name="nombre" maxlength="{IGRA.MAX_NOMBRE}" required autocomplete="name" value="{esc(datos.get("nombre", ""))}"></label>
+    <label>{_t("Empresa")} {err("empresa", _t("Escribe el nombre de la empresa."))}
+      <input type="text" name="empresa" maxlength="{IGRA.MAX_EMPRESA}" required autocomplete="organization" value="{esc(datos.get("empresa", ""))}"></label>
+    <label>{_t("Correo electrónico")} {err("correo", _t("Escribe un correo válido."))}
+      <input type="email" name="correo" maxlength="120" required autocomplete="email" value="{esc(datos.get("correo", ""))}"></label>
+    <label>{_t("Provincia")} {err("provincia", _t("Elige una provincia."))}
+      <select name="provincia" required><option value="">{_t("Elige una provincia")}</option>{provincias}</select></label>
+    <label>{_t("Sector")} {err("sector", _t("Elige un sector o escribe un código CPV."))}
+      <select name="sector"><option value="">{_t("Elige un sector")}</option>{sectores}</select></label>
+    <label>{_t("Código CPV principal")} {opcional} {err("cpv", _t("El código CPV tiene de 2 a 8 cifras (por ejemplo, 45233000)."))}
+      <input type="text" name="cpv" maxlength="10" inputmode="numeric" pattern="[0-9]{{2,8}}(-[0-9])?" value="{esc(datos.get("cpv", ""))}">
+      <span class="ig-ayuda">{_t("Si lo conoces. Basta con el sector o con el CPV.")}</span></label>
+    <label>{_t("Comentario")} {opcional}
+      <textarea name="comentario" maxlength="{IGRA.MAX_COMENTARIO}" placeholder="{esc(_t("Por ejemplo, el tipo de contratos que te interesan."))}">{esc(datos.get("comentario", ""))}</textarea></label>
+    <div class="lesp-trampa" aria-hidden="true"><label>Web <input type="text" name="web" tabindex="-1" autocomplete="off"></label></div>
+    <p class="lesp-info">{_t("Responsable: César Castro Banegas. Usaremos tus datos solo para enviarte el informe y, si marcas la segunda casilla, para avisarte cuando el servicio esté disponible. Te pediremos que confirmes tu correo, y en cada mensaje podrás darte de baja con un clic.")}</p>
+    <label class="lesp-casilla"><input type="checkbox" name="privacidad" value="si" required>
+      <span>{privacidad_html} {err("privacidad", _t("Para pedir el informe tienes que aceptar la política de privacidad."))}</span></label>
+    <label class="lesp-casilla"><input type="checkbox" name="aviso_servicio" value="si">
+      <span>{esc(aviso_txt)} {opcional}</span></label>
+    <button type="submit">{_t("Pedir el informe gratis")}</button>
+  </form>
+</div>"""
+    return _page_shell(_t("Informe gratis de contratación pública para empresas"), body,
+                       description=_t("Pide gratis un informe de contratación pública de tu sector y provincia."),
+                       og_path=IGRA.RUTA)
+
+
+def _informe_gratis_revisa_html():
+    body = f"""<div class="static-page">
+  <h1>{_t("Revisa tu correo")}</h1>
+  <p>{_t("Si la dirección es correcta, te acabamos de enviar un mensaje con un enlace. Púlsalo para confirmar tu correo y te prepararemos el informe.")}</p>
+  <p>{_t("Si no lo ves en unos minutos, mira en la carpeta de correo no deseado. Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días.")}</p>
+  <p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")} →</a></p>
+</div>"""
+    return _page_shell(_t("Revisa tu correo"), body, og_path=IGRA.RUTA)
+
+
+# ── correos ──────────────────────────────────────────────────────────────────────────────────────────────────────
+def _informe_gratis_enlace(alm, accion, sol):
+    return (f"{_alertas_base(sol['idioma'])}{IGRA.RUTA}/{accion}?s={sol['id']}"
+            f"&k={alm.firma(accion, sol['id'])}")
+
+
+def _informe_gratis_payload(alm, sol, asunto, parrafos, boton=None):
+    """Correo a la persona: texto y HTML sencillos, siempre con la baja de un clic (enlace en el pie y cabeceras
+    List-Unsubscribe). `parrafos` ya en su idioma; `boton` = (url, texto) o None."""
+    baja = _informe_gratis_enlace(alm, "baja", sol)
+    pie = _t("Si no quieres recibir nada más, date de baja con un clic: borramos tus datos al momento.")
+    texto = "\n\n".join(parrafos + ([f"{boton[1]}:\n{boton[0]}"] if boton else []) + [f"{pie}\n{baja}", "Dinero Público"])
+    p_html = "".join(f'<p>{esc(p)}</p>' for p in parrafos)
+    b_html = (f'<p><a href="{esc(boton[0])}" style="display:inline-block;padding:10px 18px;background:#1b2f5c;'
+              f'color:#fff;border-radius:6px;text-decoration:none;font-weight:700">{esc(boton[1])}</a></p>' if boton else "")
+    html_ = (f'<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d2433;max-width:560px">'
+             f'{p_html}{b_html}<p style="font-size:12px;color:#5b6475;margin-top:28px">{esc(pie)} '
+             f'<a href="{esc(baja)}">{_t("Darme de baja")}</a></p><p style="font-size:12px;color:#5b6475">Dinero Público</p></div>')
+    cabeceras = {"List-Unsubscribe": f"<{SITE_URL}{IGRA.RUTA}/baja-correo?s={sol['id']}&k={alm.firma('baja', sol['id'])}>",
+                 "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return {"from": _avisos_remitente(), "to": [sol["correo"]], "subject": asunto[:150], "text": texto,
+            "html": html_, "headers": cabeceras}
+
+
+def _informe_gratis_correo_confirmacion(alm, sol):
+    datos = _t("{empresa} ({sector}, {provincia})").format(empresa=sol["empresa"], sector=_informe_gratis_sector_txt(sol),
+                                                           provincia=_t(sol["provincia"]))
+    parrafos = [_t("Hola, {nombre}:").format(nombre=sol["nombre"]),
+                _t("Has pedido en Dinero Público un informe gratis de contratación pública para {datos}.").format(datos=datos),
+                _t("Para confirmar tu dirección de correo, pulsa el botón. Sin confirmarla no haremos nada más y la solicitud se borrará sola en 7 días."),
+                _t("Si no lo has pedido tú, no hagas nada.")]
+    return _informe_gratis_payload(alm, sol, _t("Confirma tu correo para recibir el informe de contratación pública"),
+                                   parrafos, (_informe_gratis_enlace(alm, "confirmar", sol), _t("Confirmar mi correo")))
+
+
+def _informe_gratis_correo_recibido(alm, sol):
+    datos = _t("{empresa} ({sector}, {provincia})").format(empresa=sol["empresa"], sector=_informe_gratis_sector_txt(sol),
+                                                           provincia=_t(sol["provincia"]))
+    parrafos = [_t("Hola, {nombre}:").format(nombre=sol["nombre"]),
+                _t("Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en unos días.").format(datos=datos)]
+    if sol["aviso_servicio"]:
+        parrafos.append(_t("Como nos lo has pedido, también te avisaremos cuando el servicio de alertas e informes esté disponible."))
+    parrafos.append(_t("Gracias por tu interés."))
+    return _informe_gratis_payload(alm, sol, _t("Hemos recibido tu solicitud de informe"), parrafos)
+
+
+def _informe_gratis_correo_aviso(sol):
+    """Aviso a César (en castellano), con «responder a» la persona."""
+    f = lambda ts: _ahora_madrid(ts).strftime("%d/%m/%Y %H:%M") if ts else "—"
+    sector = IGRA.SECTOR_ETIQUETA.get(sol["sector"], sol["sector"]) or "—"
+    cuerpo = (f"Nueva solicitud CONFIRMADA de informe gratis de contratación pública\n\n"
+              f"Nombre: {sol['nombre']}\nEmpresa: {sol['empresa']}\nCorreo: {sol['correo']}\n"
+              f"Provincia: {sol['provincia']}\nSector: {sector}\nCPV principal: {sol['cpv'] or '—'}\n"
+              f"Comentario: {sol['comentario'] or '—'}\nIdioma: {sol['idioma']}\n\n"
+              f"Alta: {f(sol['creado'])} · confirmada: {f(sol['confirmado'])} (hora peninsular)\n"
+              f"Casilla 1 (privacidad), {f(sol['privacidad_ts'])}: {sol['privacidad_texto']}\n"
+              f"Casilla 2 (aviso del servicio): "
+              + (f"sí, {f(sol['aviso_ts'])}: {sol['aviso_texto']}" if sol["aviso_servicio"] else "no") +
+              f"\n\nPanel: {SITE_URL}/admin/revision/interesados\n"
+              f"El informe se prepara a mano con informe_mercado.py. Si respondes a este correo, le escribes a la persona.\n")
+    return {"from": _avisos_remitente(), "to": [_avisos_destino()[0]], "reply_to": sol["correo"],
+            "subject": f"Informe gratis: {sol['empresa']} · {sector if sol['sector'] else 'CPV ' + sol['cpv']} · {sol['provincia']}"[:150],
+            "text": cuerpo}
+
+
+def _informe_gratis_enviar(clase, sid, payload):
+    """Envía un correo en un hilo aparte (la página no espera a Resend) y lo anota en informe_gratis.db sin la
+    dirección. Todo pasa por _aviso_comentarios_enviar (reintento, registro en avisos_correo)."""
+    alm = _informe_gratis_almacen()
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key or not payload["to"][0]:
+        alm.registrar_envio(clase, sid, None, "falta RESEND_API_KEY o la dirección de destino")
+        _aviso_registrar(f"informe-gratis-{clase}", None, "falta RESEND_API_KEY o la dirección de destino en el entorno")
+        return
+
+    def _hilo():
+        try:
+            codigo, texto = _aviso_comentarios_enviar(payload, api_key, f"informe-gratis-{clase}")
+            alm.registrar_envio(clase, sid, codigo, "" if codigo and codigo < 300 else _RE_CORREO_EN_TEXTO.sub("***@***", texto))
+        except Exception as e:
+            alm.registrar_envio(clase, sid, None, type(e).__name__)
+    threading.Thread(target=_hilo, daemon=True, name=f"informe-gratis-{clase}").start()
+
+
+# ── páginas públicas ─────────────────────────────────────────────────────────────────────────────────────────────
+def _informe_gratis_get(path, qs):
+    g = lambda k: (qs.get(k, [""])[0] or "").strip()
+    if path == IGRA.RUTA:
+        # Decisión 09-12: indexable en Google (sin noindex); las demás páginas de /informe-gratis/* siguen con noindex.
+        return _resp(_informe_gratis_form_html(), headers={"Cache-Control": "no-store"})   # lo de la dirección se ignora
+    if path == IGRA.RUTA + "/revisa":
+        return _filtro_html(_informe_gratis_revisa_html())
+    if path in (IGRA.RUTA + "/confirmar", IGRA.RUTA + "/baja"):
+        accion = path.rsplit("/", 1)[1]
+        alm = _informe_gratis_almacen()
+        if not (g("s").isdigit() and alm.firma_valida(accion, g("s"), g("k"))):
+            return _alertas_pagina_simple(_t("Enlace no válido"), f'<div class="caja">{_t("Este enlace no es válido o ha caducado.")}</div>')
+        boton = _t("Confirmar mi correo") if accion == "confirmar" else _t("Borrar mis datos")
+        titulo = _t("Confirmar tu correo") if accion == "confirmar" else _t("Darte de baja")
+        return _alertas_pagina_simple(titulo, f'<div class="caja"><form method="POST" action="{IGRA.RUTA}/{accion}" id="auto">'
+                                      f'<input type="hidden" name="s" value="{esc(g("s"))}"><input type="hidden" name="k" value="{esc(g("k"))}">'
+                                      f'<button type="submit">{boton}</button></form></div>', autoenviar=True)
+    return None
+
+
+def _informe_gratis_post(path, params):
+    p = lambda k: (params.get(k, [""])[0] or "").strip()
+    if path == IGRA.RUTA:
+        datos, errores = IGRA.validar(params)
+        datos["idioma"] = _i18n_idioma()
+        if datos["trampa"]:                              # robot: la misma respuesta, sin guardar ni enviar nada
+            return _redirect_resp(IGRA.RUTA + "/revisa")
+        if errores:
+            code, h, b = _filtro_html(_informe_gratis_form_html(datos, errores))
+            return 400, h, b
+        _, privacidad_txt, _, aviso_txt = _informe_gratis_textos()
+        alm = _informe_gratis_almacen()
+        sol, motivo = alm.alta(datos, privacidad_txt, aviso_txt, ip=_IP_PETICION.get())
+        if motivo in ("nueva", "repetida"):
+            alm.anotar_correo(sol["id"])
+            _informe_gratis_enviar("confirmacion", sol["id"],
+                                   _alertas_en_idioma(sol["idioma"], _informe_gratis_correo_confirmacion, alm, sol))
+        elif motivo in ("tope", "tope_ip"):
+            print(f"[informe-gratis] {motivo}: no se guarda", flush=True)
+        return _redirect_resp(IGRA.RUTA + "/revisa")
+    if path == IGRA.RUTA + "/confirmar":
+        alm = _informe_gratis_almacen()
+        sol, ya = (alm.confirmar(int(p("s"))) if p("s").isdigit() and alm.firma_valida("confirmar", p("s"), p("k"))
+                   else (None, False))
+        if not sol:
+            return _alertas_pagina_simple(_t("No se ha podido confirmar"), f'<div class="caja">{_t("Este enlace ya no es válido: la solicitud ha caducado o se ha borrado. Puedes pedir el informe otra vez.")}</div><p><a href="{IGRA.RUTA}">{_t("Pedir el informe gratis")}</a></p>')
+        if not ya:
+            _informe_gratis_enviar("aviso", sol["id"], _informe_gratis_correo_aviso(sol))
+            _informe_gratis_enviar("recibido", sol["id"],
+                                   _alertas_en_idioma(sol["idioma"], _informe_gratis_correo_recibido, alm, sol))
+        return _alertas_pagina_simple(_t("Correo confirmado"), f'<div class="caja"><p>{_t("Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en unos días.")}</p><p class="sub">{_t("En cada correo tendrás un enlace para darte de baja con un clic.")}</p></div><p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")}</a></p>')
+    if path == IGRA.RUTA + "/baja":
+        alm = _informe_gratis_almacen()
+        if p("s").isdigit() and alm.firma_valida("baja", p("s"), p("k")):
+            alm.borrar(int(p("s")))
+        return _alertas_pagina_simple(_t("Te has dado de baja"), f'<div class="caja"><p>{_t("Hemos borrado tus datos. No recibirás más mensajes.")}</p></div><p><a href="/">{_t("Volver al inicio")}</a></p>')
+    return None
+
+
+# ── política de privacidad (apartado del aviso legal, solo con el interruptor encendido) ────────────────────────
+def _informe_gratis_legal_html():
+    if not INFORME_GRATIS_ACTIVO:
+        return ""
+    correo = '<a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>'
+    return f"""
+  <h2 id="informe-gratis">{_t("Informe gratis para empresas: privacidad")}</h2>
+  <p>{_t("<b>Responsable del tratamiento:</b> César Castro Banegas, titular de Dinero Público. Contacto: {correo}.").format(correo=correo)}</p>
+  <p>{_t("<b>Qué datos guardamos:</b> los que escribes en el formulario (nombre, empresa, correo electrónico, provincia, sector o código CPV y, si lo escribes, el comentario), el idioma, las fechas de la solicitud y de la confirmación, y la fecha y el texto exacto de cada casilla que marcas. No guardamos tu dirección IP: para frenar los envíos automáticos se usa solo en la memoria del servidor durante una hora.")}</p>
+  <p>{_t("<b>Para qué:</b> 1) enviarte el informe de contratación pública que pides; 2) solo si marcas la segunda casilla, avisarte cuando el servicio de alertas e informes esté disponible. No usamos tus datos para nada más, no los usamos para publicidad y no los cedemos a nadie.")}</p>
+  <p>{_t("<b>Base legal:</b> tu consentimiento (art. 6.1.a del RGPD), por separado para cada una de las dos finalidades. Puedes retirarlo cuando quieras, sin que afecte a lo hecho antes.")}</p>
+  <p>{_t("<b>Confirmación del correo:</b> te enviamos un mensaje con un enlace. Hasta que no lo pulsas no hacemos nada más, y si no lo pulsas la solicitud se borra sola a los 7 días.")}</p>
+  <p>{_t("<b>Cuánto tiempo:</b> hasta 12 meses desde que confirmas tu correo; después se borran. Antes, si te das de baja o nos lo pides.")}</p>
+  <p>{_t('Los correos se envían a través de Resend (Plus Five Five, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo. La transferencia de estos datos a Estados Unidos se hace con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), como recoge su <a href="https://resend.com/legal/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>, que indica además que la empresa está adherida al Marco de Privacidad de Datos UE-EE. UU.')}</p>
+  <p>{_t('Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href="https://render.com/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>.')}</p>
+  <p>{_t("<b>Tus derechos:</b> puedes pedir el acceso, la rectificación, la supresión, la oposición, la limitación del tratamiento y la portabilidad de tus datos escribiendo a {correo}. Si crees que no los tratamos bien, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).").format(correo=correo)}</p>
+  <p>{_t("<b>Baja con un clic:</b> cada correo que te enviamos lleva un enlace para darte de baja; al pulsarlo borramos todos tus datos al momento.")}</p>
+"""
+
+
+# ── panel de administración (/admin/revision/interesados, con la sesión del panel) ───────────────────────────────
+def _informe_gratis_panel_accion(accion, sid):
+    if not sid.isdigit() or not os.path.exists(_informe_gratis_ruta_db()):
+        return ""
+    alm = _informe_gratis_almacen()
+    if accion == "enviado":
+        return "enviado" if alm.marcar_enviado(int(sid)) else ""
+    if accion == "no_enviado":
+        return "no_enviado" if alm.marcar_enviado(int(sid), enviado=False) else ""
+    if accion == "borrar":
+        return "borrado" if alm.borrar(int(sid)) else ""
+    return ""
+
+
+def _informe_gratis_panel_html(cookie, hecho=""):
+    estado = ('<div class="aviso"><b>Encendido</b> (INFORME_GRATIS_ACTIVO=1).</div>' if INFORME_GRATIS_ACTIVO else
+              '<div class="aviso"><b>APAGADO.</b> Falta INFORME_GRATIS_ACTIVO=1 en Render: /informe-gratis da 404, no '
+              'hay enlaces y no se guarda nada.</div>')
+    cab = ('<h1>Informe gratis: interesados</h1><p class="sub"><a href="/admin/revision">← Cola de revisión</a> · '
+           'horas peninsulares · el informe se prepara a mano con informe_mercado.py</p>')
+    if not os.path.exists(_informe_gratis_ruta_db()):
+        return _revision_pagina("Informe gratis: interesados", cab + estado + '<p class="sub">Todavía no hay ninguna solicitud.</p>')
+    alm = _informe_gratis_almacen()
+    f = lambda ts: _ahora_madrid(ts).strftime("%d/%m/%Y %H:%M") if ts else "—"
+    csrf = f'<input type="hidden" name="csrf" value="{_revision_csrf(cookie)}">'
+    r = alm.resumen()
+    resumen = (f'<p>Confirmadas: <b>{r.get("confirmada", 0)}</b> · informe enviado: {r["informe_enviado"]} · '
+               f'quieren el aviso del servicio: {r["aviso_servicio"]} · sin confirmar: {r.get("pendiente", 0)} '
+               f'(se borran solas a los 7 días) · <a href="/admin/revision/interesados.csv"><b>Exportar CSV</b></a></p>')
+
+    def acciones(s):
+        if s["estado"] != "confirmada":
+            botones = ""
+        elif s["informe_enviado"]:
+            botones = '<button type="submit" name="accion" value="no_enviado" class="sec">Quitar «enviado»</button> '
+        else:
+            botones = '<button type="submit" name="accion" value="enviado">Marcar informe enviado</button> '
+        return (f'<form method="post" action="/admin/revision/interesados/accion" class="acc">{csrf}'
+                f'<input type="hidden" name="s" value="{s["id"]}">{botones}'
+                f'<button type="submit" name="accion" value="borrar" class="sec" '
+                f'onclick="return confirm(\'¿Borrar todos los datos de esta solicitud? No se puede deshacer.\')">'
+                f'Borrar (a petición)</button></form>')
+    filas = "".join(
+        f'<tr><td>{f(s["creado"])}</td><td>{"confirmada " + f(s["confirmado"]) if s["estado"] == "confirmada" else "<i>sin confirmar</i>"}</td>'
+        f'<td>{esc(s["nombre"])}</td><td>{esc(s["empresa"])}</td><td>{esc(s["correo"])}</td><td>{esc(s["provincia"])}</td>'
+        f'<td>{esc(IGRA.SECTOR_ETIQUETA.get(s["sector"], s["sector"]))}{"<br>CPV " + esc(s["cpv"]) if s["cpv"] else ""}</td>'
+        f'<td>{esc(s["comentario"])}</td><td>{"sí" if s["aviso_servicio"] else "no"}</td><td>{esc(s["idioma"])}</td>'
+        f'<td>{f(s["informe_enviado"]) if s["informe_enviado"] else "—"}</td><td>{acciones(s)}</td></tr>'
+        for s in alm.lista())
+    envios = "".join(
+        f'<tr><td>{f(e["ts"])}</td><td>{esc(e["clase"])}</td><td>{e["solicitud_id"] or ""}</td>'
+        f'<td>{"sí" if e["codigo"] and e["codigo"] < 300 else "NO"} ({e["codigo"]})</td><td>{esc(e["detalle"] or "")}</td></tr>'
+        for e in alm.envios())
+    aviso = {"enviado": "Marcado como enviado.", "no_enviado": "Quitada la marca de enviado.",
+             "borrado": "Solicitud borrada."}.get(hecho, "")
+    vacio = lambda n: f'<tr><td colspan="{n}" class="sub">Nada todavía.</td></tr>'
+    return _revision_pagina("Informe gratis: interesados", f"""<style>.t{{border-collapse:collapse;width:100%;background:#fff;font-size:13px;margin:8px 0 22px}}
+.t th,.t td{{border:1px solid #dde1e7;padding:6px 8px;text-align:left;vertical-align:top}}.t th{{background:#eef1f6}}</style>
+{cab}{estado}{f'<div class="aviso">{esc(aviso)}</div>' if aviso else ''}{resumen}
+<table class="t"><tr><th>Alta</th><th>Estado</th><th>Nombre</th><th>Empresa</th><th>Correo</th><th>Provincia</th><th>Sector / CPV</th><th>Comentario</th><th>Aviso del servicio</th><th>Idioma</th><th>Informe enviado</th><th></th></tr>{filas or vacio(12)}</table>
+<p class="sub">El texto exacto y la fecha de cada casilla aceptada van en el CSV (columnas privacidad_* y aviso_*).</p>
+<h2 style="font-size:16px">Correos (los 50 últimos, sin la dirección)</h2>
+<table class="t"><tr><th>Cuándo</th><th>Clase</th><th>Solicitud</th><th>Aceptado por Resend</th><th>Respuesta</th></tr>{envios or vacio(5)}</table>""")
+
+
+def _informe_gratis_csv():
+    filas = _informe_gratis_almacen().lista() if os.path.exists(_informe_gratis_ruta_db()) else []
+    cuerpo = IGRA.csv_texto(filas).encode("utf-8")
+    nombre = f"interesados_informe_gratis_{_ahora_madrid().strftime('%Y-%m-%d')}.csv"
+    return 200, {"Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
+                 "Content-Disposition": f'attachment; filename="{nombre}"', "Content-Length": str(len(cuerpo))}, cuerpo
 
 
 # ── perfiles del filtro (socios.db, 2026-10-28) ──────────────────────────────────────────────────────────────────
@@ -33274,6 +33679,7 @@ def _render_empresa(con, ident, qs):
     <h2>{_t("¿Necesitas el informe completo de esta empresa?")}</h2>
     <p>{_t("Escríbenos y te contamos qué incluye:")} <a href="mailto:contacto@dinero-publico.com?subject={asunto}">contacto@dinero-publico.com</a></p>
   </div>
+  {_informe_gratis_ficha_html()}
 </div>"""
     indexable = bool(sociedad) and n_total >= EMPRESAS_MIN_CONTRATOS_INDEXAR and pag_f == 1 and pag_m == 1
     titulo = _t("{nombre}: contratos públicos").format(nombre=nombre)
@@ -33321,8 +33727,14 @@ def _route_get(path, qs, gzip_ok=False):
         return _filtro_embudo_resp("GET", {})          # lo que venga en la dirección se ignora: nada en los registros
     if FILTRO_FORMULARIO and path == FFORM.RUTA:
         return _filtro_formulario_resp("GET", qs)
+    if INFORME_GRATIS_ACTIVO and path.rstrip("/") == LESP.RUTA:
+        return 302, {"Location": IGRA.RUTA, "Content-Length": "0"}, b""   # decisión 09-12: sustituye a la lista de espera
     if LISTA_ESPERA_ACTIVA and path.rstrip("/") == LESP.RUTA:
         return _lista_espera_resp("GET", {})          # lo que venga en la dirección se ignora
+    if INFORME_GRATIS_ACTIVO and (path.rstrip("/") == IGRA.RUTA or path.startswith(IGRA.RUTA + "/")):
+        respuesta = _informe_gratis_get(path.rstrip("/"), qs)
+        if respuesta:
+            return respuesta
     if FILTRO_FORMULARIO and path.startswith(FFORM.RUTA + "/"):
         respuesta = _socios_get(path, qs)
         if respuesta:
@@ -33596,6 +34008,8 @@ def _route_get(path, qs, gzip_ok=False):
                 f"  <url><loc>{esc(SITE_URL)}/rankings</loc><changefreq>daily</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/fondos-ue</loc><changefreq>weekly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/convocatorias</loc><changefreq>daily</changefreq></url>",
+                *([f"  <url><loc>{esc(SITE_URL)}{IGRA.RUTA}</loc><changefreq>monthly</changefreq></url>"]
+                  if INFORME_GRATIS_ACTIVO else []),
                 f"  <url><loc>{esc(SITE_URL)}/quien-soy</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/mapa-cobertura</loc><changefreq>weekly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}{_LIC_GUIA.GUIA_RUTA}</loc><changefreq>monthly</changefreq></url>",
@@ -33914,8 +34328,14 @@ def _route_post(path, params):
             return _filtro_embudo_resp("POST", params)
         if FILTRO_FORMULARIO and path == FFORM.RUTA:
             return _filtro_formulario_resp("POST", params)
+        if INFORME_GRATIS_ACTIVO and path.rstrip("/") == LESP.RUTA:
+            return _redirect_resp(IGRA.RUTA)          # 303: el formulario viejo no guarda nada, lleva al nuevo
         if LISTA_ESPERA_ACTIVA and path.rstrip("/") == LESP.RUTA:
             return _lista_espera_resp("POST", params)
+        if INFORME_GRATIS_ACTIVO and (path.rstrip("/") == IGRA.RUTA or path.startswith(IGRA.RUTA + "/")):
+            respuesta = _informe_gratis_post(path.rstrip("/"), params)
+            if respuesta:
+                return respuesta
         if FILTRO_FORMULARIO and path.startswith(FFORM.RUTA + "/"):
             respuesta = _socios_post(path, params)
             if respuesta:
@@ -35327,11 +35747,14 @@ def app(environ, start_response):
     try:
         t_token = _TOKEN_CABECERA.set(environ.get("HTTP_X_ADMIN_TOKEN", "") or "")
         t_cookie = _COOKIE_PETICION.set(environ.get("HTTP_COOKIE", "") or "")
+        t_ip = _IP_PETICION.set((environ.get("HTTP_X_FORWARDED_FOR", "") or environ.get("REMOTE_ADDR", "")
+                                 or "").split(",")[0].strip())
         t_web = _EN_PETICION_WEB.set(True)          # lecturas sin el cerrojo compartido (ver _db_leer)
         try:
             respuesta = _app_wsgi(environ, _anotando)
         finally:
             _EN_PETICION_WEB.reset(t_web)
+            _IP_PETICION.reset(t_ip)
             _COOKIE_PETICION.reset(t_cookie)
             _TOKEN_CABECERA.reset(t_token)
         return respuesta
@@ -35356,6 +35779,15 @@ def _app_wsgi(environ, start_response):
 
     if path == "/admin/revision" or path.startswith("/admin/revision/"):
         code, headers, body = _revision_wsgi(method, path, qs, environ)
+    elif path.rstrip("/") == "/admin/interesados":
+        # 09-12-2026: el panel de interesados vive dentro de /admin/revision (sesión con el ADMIN_TOKEN).
+        code, headers, body = 303, {"Location": "/admin/revision/interesados", "Content-Length": "0"}, b""
+    elif INFORME_GRATIS_ACTIVO and method == "POST" and path == IGRA.RUTA + "/baja-correo":
+        # Baja de un clic desde el programa de correo (RFC 8058): borra la solicitud entera.
+        sid, firma = qs.get("s", [""])[0], qs.get("k", [""])[0]
+        if sid.isdigit() and _informe_gratis_almacen().firma_valida("baja", sid, firma):
+            _informe_gratis_almacen().borrar(int(sid))
+        code, headers, body = _resp("ok", content_type="text/plain; charset=utf-8")
     elif ALERTAS_ACTIVAS and method == "POST" and path == "/alertas/baja-correo":
         # Baja de un clic desde el programa de correo (RFC 8058): la clave viaja en la dirección de la cabecera
         # List-Unsubscribe, no en el cuerpo.
@@ -35605,9 +36037,11 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(length).decode("utf-8") if length else ""
             params = parse_qs(raw, keep_blank_values=True)
             t_token = _TOKEN_CABECERA.set(self.headers.get("X-Admin-Token", "") or "")
+            t_ip = _IP_PETICION.set(self.client_address[0] if self.client_address else "")
             try:
                 self._write(*_route_post_i18n(urlparse(self.path).path, params))
             finally:
+                _IP_PETICION.reset(t_ip)
                 _TOKEN_CABECERA.reset(t_token)
         except Exception as e:
             self._write(*_error_resp(f"Error: {e}", 500))
