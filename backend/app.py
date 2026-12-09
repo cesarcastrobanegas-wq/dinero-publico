@@ -30940,7 +30940,8 @@ def render_aviso_legal_html():
   <h2 id="alertas">{_t("Alertas por correo")}</h2>
   <p>{_t("Si te apuntas a una alerta por correo, guardamos tu dirección de correo electrónico, el idioma en que te apuntaste y los filtros de tus alertas. No pedimos nombre, teléfono ni ningún otro dato, y no guardamos tu dirección IP.")}</p>
   <p>{_t("Usamos tu correo únicamente para enviarte los avisos que has pedido: no lo cedemos a nadie ni lo usamos para publicidad. La base legal es tu consentimiento (art. 6.1.a del RGPD), que confirmas desde un enlace que te enviamos; sin esa confirmación no se envía nada más y la solicitud se borra a los 7 días.")}</p>
-  <p>{_t("Los correos se envían a través de Resend (Resend, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo.")}</p>
+  <p>{_t('Los correos se envían a través de Resend (Plus Five Five, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo. La transferencia de estos datos a Estados Unidos se hace con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), como recoge su <a href="https://resend.com/legal/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>, que indica además que la empresa está adherida al Marco de Privacidad de Datos UE-EE. UU.')}</p>
+  <p>{_t('Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href="https://render.com/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>.')}</p>
   <p>{_t('Puedes darte de baja en cualquier momento con el enlace que va en cada correo: al hacerlo borramos de inmediato tu dirección y tus alertas. También puedes pedirlo en <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>.')}</p>
 """ if ALERTAS_ACTIVAS else ""
     body = f"""<div class="static-page">
@@ -31414,7 +31415,8 @@ def _lista_espera_resp(metodo, params):
 # enviado» y borrar. Sin precios ni planes: «servicio en preparación». Reglas y almacén en informe_gratis.py; fichero
 # propio en DATA_DIR (en Render, /var/data), nunca en el repositorio ni en cache.db.
 # APAGADO salvo INFORME_GRATIS_ACTIVO=1: sin ella, /informe-gratis* da 404, no hay enlaces, el aviso legal no cambia y
-# no se abre ni se crea el fichero.
+# no se abre ni se crea el fichero. Encendido (decisiones de César del 09-12): /empresas/piloto (lista de espera) lleva a
+# /informe-gratis, la página del formulario es indexable y va en el mapa del sitio.
 INFORME_GRATIS_ACTIVO = os.environ.get("INFORME_GRATIS_ACTIVO", "") == "1"
 _INFORME_GRATIS_ALMACEN = None
 _informe_gratis_lock = threading.Lock()
@@ -31634,7 +31636,8 @@ def _informe_gratis_enviar(clase, sid, payload):
 def _informe_gratis_get(path, qs):
     g = lambda k: (qs.get(k, [""])[0] or "").strip()
     if path == IGRA.RUTA:
-        return _filtro_html(_informe_gratis_form_html())       # lo que venga en la dirección se ignora
+        # Decisión 09-12: indexable en Google (sin noindex); las demás páginas de /informe-gratis/* siguen con noindex.
+        return _resp(_informe_gratis_form_html(), headers={"Cache-Control": "no-store"})   # lo de la dirección se ignora
     if path == IGRA.RUTA + "/revisa":
         return _filtro_html(_informe_gratis_revisa_html())
     if path in (IGRA.RUTA + "/confirmar", IGRA.RUTA + "/baja"):
@@ -31702,7 +31705,8 @@ def _informe_gratis_legal_html():
   <p>{_t("<b>Base legal:</b> tu consentimiento (art. 6.1.a del RGPD), por separado para cada una de las dos finalidades. Puedes retirarlo cuando quieras, sin que afecte a lo hecho antes.")}</p>
   <p>{_t("<b>Confirmación del correo:</b> te enviamos un mensaje con un enlace. Hasta que no lo pulsas no hacemos nada más, y si no lo pulsas la solicitud se borra sola a los 7 días.")}</p>
   <p>{_t("<b>Cuánto tiempo:</b> hasta 12 meses desde que confirmas tu correo; después se borran. Antes, si te das de baja o nos lo pides.")}</p>
-  <p>{_t("Los correos se envían a través de Resend (Resend, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo.")}</p>
+  <p>{_t('Los correos se envían a través de Resend (Plus Five Five, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo. La transferencia de estos datos a Estados Unidos se hace con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), como recoge su <a href="https://resend.com/legal/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>, que indica además que la empresa está adherida al Marco de Privacidad de Datos UE-EE. UU.')}</p>
+  <p>{_t('Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href="https://render.com/dpa" target="_blank" rel="noopener">acuerdo de tratamiento de datos</a>.')}</p>
   <p>{_t("<b>Tus derechos:</b> puedes pedir el acceso, la rectificación, la supresión, la oposición, la limitación del tratamiento y la portabilidad de tus datos escribiendo a {correo}. Si crees que no los tratamos bien, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).").format(correo=correo)}</p>
   <p>{_t("<b>Baja con un clic:</b> cada correo que te enviamos lleva un enlace para darte de baja; al pulsarlo borramos todos tus datos al momento.")}</p>
 """
@@ -33723,6 +33727,8 @@ def _route_get(path, qs, gzip_ok=False):
         return _filtro_embudo_resp("GET", {})          # lo que venga en la dirección se ignora: nada en los registros
     if FILTRO_FORMULARIO and path == FFORM.RUTA:
         return _filtro_formulario_resp("GET", qs)
+    if INFORME_GRATIS_ACTIVO and path.rstrip("/") == LESP.RUTA:
+        return 302, {"Location": IGRA.RUTA, "Content-Length": "0"}, b""   # decisión 09-12: sustituye a la lista de espera
     if LISTA_ESPERA_ACTIVA and path.rstrip("/") == LESP.RUTA:
         return _lista_espera_resp("GET", {})          # lo que venga en la dirección se ignora
     if INFORME_GRATIS_ACTIVO and (path.rstrip("/") == IGRA.RUTA or path.startswith(IGRA.RUTA + "/")):
@@ -34002,6 +34008,8 @@ def _route_get(path, qs, gzip_ok=False):
                 f"  <url><loc>{esc(SITE_URL)}/rankings</loc><changefreq>daily</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/fondos-ue</loc><changefreq>weekly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/convocatorias</loc><changefreq>daily</changefreq></url>",
+                *([f"  <url><loc>{esc(SITE_URL)}{IGRA.RUTA}</loc><changefreq>monthly</changefreq></url>"]
+                  if INFORME_GRATIS_ACTIVO else []),
                 f"  <url><loc>{esc(SITE_URL)}/quien-soy</loc><changefreq>monthly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/mapa-cobertura</loc><changefreq>weekly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}{_LIC_GUIA.GUIA_RUTA}</loc><changefreq>monthly</changefreq></url>",
@@ -34320,6 +34328,8 @@ def _route_post(path, params):
             return _filtro_embudo_resp("POST", params)
         if FILTRO_FORMULARIO and path == FFORM.RUTA:
             return _filtro_formulario_resp("POST", params)
+        if INFORME_GRATIS_ACTIVO and path.rstrip("/") == LESP.RUTA:
+            return _redirect_resp(IGRA.RUTA)          # 303: el formulario viejo no guarda nada, lleva al nuevo
         if LISTA_ESPERA_ACTIVA and path.rstrip("/") == LESP.RUTA:
             return _lista_espera_resp("POST", params)
         if INFORME_GRATIS_ACTIVO and (path.rstrip("/") == IGRA.RUTA or path.startswith(IGRA.RUTA + "/")):

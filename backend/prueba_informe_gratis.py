@@ -42,7 +42,7 @@ def main():
     data_dir = tempfile.mkdtemp(prefix="informe_gratis_")
     os.environ.update(DATA_DIR=data_dir, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                       RESEND_API_KEY="re_prueba_sin_red", AVISO_COMENTARIOS_EMAIL="avisos@example.com",
-                      ADMIN_TOKEN="clave-de-prueba-informe-gratis")
+                      ADMIN_TOKEN="clave-de-prueba-informe-gratis", I18N_PUBLICADOS="gl,ca,eu")   # como en Render
     os.environ.pop("INFORME_GRATIS_ACTIVO", None)
     real = sys.stdout
     sys.stdout = io.StringIO()                       # app.py habla mucho al importar
@@ -100,6 +100,12 @@ def main():
     comprobar(app._informe_gratis_ficha_html() == "", "apagado: sin aviso en la ficha de empresa")
     comprobar('id="informe-gratis"' not in app.render_aviso_legal_html(), "apagado: el aviso legal no cambia")
     comprobar(not enviados, "apagado: no sale ningún correo")
+    _c, _h, b = get("/sitemap.xml")
+    comprobar("/informe-gratis" not in b, "apagado: fuera del mapa del sitio")
+    app.LISTA_ESPERA_ACTIVA = True
+    code, h, _b = get("/empresas/piloto")
+    comprobar(code == 200 and "Location" not in h, f"apagado: la lista de espera sigue como estaba ({code})")
+    app.LISTA_ESPERA_ACTIVA = False
 
     # ── encendido: formulario y enlaces ──────────────────────────────────────────────────────────────────────────
     app.INFORME_GRATIS_ACTIVO = True
@@ -108,8 +114,8 @@ def main():
         code, h, b = get(ruta)
         accion = "/informe-gratis" if lang == "es" else f"/{lang}/informe-gratis"
         comprobar(code == 200 and f'action="{accion}"' in b, f"{lang}: formulario con su action ({code})")
-        comprobar("no-store" in h.get("Cache-Control", "") and "noindex" in h.get("X-Robots-Tag", ""),
-                  f"{lang}: sin caché y noindex")
+        comprobar("no-store" in h.get("Cache-Control", "") and "noindex" not in h.get("X-Robots-Tag", "")
+                  and "noindex" not in b.split("</head>")[0], f"{lang}: sin caché e INDEXABLE (sin noindex)")
         casillas = re.findall(r'<input type="checkbox"[^>]*>', b)
         comprobar(len(casillas) == 2 and not any("checked" in c for c in casillas), f"{lang}: dos casillas sin marcar")
         comprobar('name="privacidad" value="si" required' in b and "required" not in casillas[1],
@@ -133,6 +139,31 @@ def main():
     for trozo in ('id="informe-gratis"', "César Castro Banegas", "12 meses", "7 días", "6.1.a", "segunda casilla",
                   "Resend", "aepd.es", "Baja con un clic"):
         comprobar(trozo in legal, f"política de privacidad: «{trozo}»")
+    seccion = legal.split('id="informe-gratis"', 1)[-1]
+    for trozo in ("Plus Five Five, Inc.", "https://resend.com/legal/dpa", "https://render.com/dpa",
+                  "Decisión 2021/914", "Marco de Privacidad de Datos UE-EE. UU.", "Render (Estados Unidos)"):
+        comprobar(trozo in seccion, f"política: encargados con su garantía «{trozo}»")
+    comprobar("Resend, Inc." not in legal, "política: ya no dice «Resend, Inc.»")
+    app.ALERTAS_ACTIVAS = True
+    alertas = app.render_aviso_legal_html().split('id="alertas"', 1)[-1].split('id="informe-gratis"', 1)[0]
+    app.ALERTAS_ACTIVAS = False
+    comprobar("https://resend.com/legal/dpa" in alertas and "https://render.com/dpa" in alertas,
+              "apartado de alertas: Resend y Render con su garantía y enlace")
+    legal_ca = app._alertas_en_idioma("ca", app.render_aviso_legal_html)
+    comprobar("Marc de Privacitat de Dades" in legal_ca and "clàusules contractuals tipus" in legal_ca, "política en catalán: encargados traducidos")
+    _c, _h, b = get("/sitemap.xml")
+    comprobar("/informe-gratis</loc>" in b, "encendido: en el mapa del sitio")
+    comprobar("/ca/informe-gratis" in b and "/eu/informe-gratis" in b, "encendido: en el mapa con sus idiomas")
+    code, h, _b = get("/empresas/piloto")
+    comprobar(code == 302 and h.get("Location") == "/informe-gratis", f"lista de espera: GET lleva a /informe-gratis ({code})")
+    code, h, _b = get("/ca/empresas/piloto")
+    comprobar(code == 302 and h.get("Location") == "/ca/informe-gratis", f"lista de espera en catalán ({h.get('Location')})")
+    code, h, _b = post("/empresas/piloto", empresa="Prueba SL", sector="obras", provincia="Murcia",
+                       correo="piloto@example.com", consentimiento="si")
+    comprobar(code == 303 and h.get("Location") == "/informe-gratis" and
+              not os.path.exists(os.path.join(data_dir, "lista_espera.db")), "lista de espera: POST lleva al nuevo sin guardar")
+    _c, _h, b = get("/informe-gratis/revisa")
+    comprobar("noindex" in _h.get("X-Robots-Tag", ""), "revisa: sigue con noindex")
 
     # ── errores: 400 y nada guardado ─────────────────────────────────────────────────────────────────────────────
     for cambio, que in ((dict(privacidad=""), "sin la casilla de privacidad"), (dict(correo="no-es-correo"), "correo"),
