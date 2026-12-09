@@ -196,6 +196,7 @@ def revisar_web(base, n_fichas, fecha=None, rutas=()):
 
     # Las rutas de administración siguen cerradas.
     for ruta, datos in (("/admin/revision", None), ("/admin/revision/comentarios", None), ("/admin/revision/alertas", None),
+                        ("/admin/revision/interesados", None), ("/admin/revision/interesados.csv", None),
                         ("/admin/cache-db", None), ("/admin/alertas-db", b"token="), ("/admin/aviso-comentarios-prueba", b"token=")):
         codigo, cuerpo = web.pedir(ruta, datos, con_token=False, max_bytes=65536)   # como un visitante, sin la clave
         cerrado = codigo in (401, 403, 404, 405) or (codigo == 200 and "Acceso restringido" in cuerpo and "<table" not in cuerpo)

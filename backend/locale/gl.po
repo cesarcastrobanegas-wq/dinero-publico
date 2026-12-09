@@ -3752,3 +3752,291 @@ msgstr "Licitacións que publicou a entidade e que non remataron en contrato: qu
 #: app.py (06-12-2026, licitaciones que no llegaron a contrato)
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "Non houbo adxudicatario nin contrato, así que non contan nos contratos, as empresas, o importe total, o reparto entre empresas, os rankings nin o Índice de Transparencia. O importe é o orzamento de licitación sen IVE."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis para empresas"
+msgstr "Informe gratuíto para empresas"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "¿Tu empresa trabaja o quiere trabajar con la Administración?"
+msgstr "A túa empresa traballa ou quere traballar coa Administración?"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de contratación pública de tu sector y provincia"
+msgstr "Pide de balde un informe de contratación pública do teu sector e provincia"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de contratación pública de tu sector y provincia."
+msgstr "Pide de balde un informe de contratación pública do teu sector e provincia."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "¿Tu empresa trabaja o quiere trabajar con la Administración? Pide gratis un informe de contratación pública de tu sector y provincia."
+msgstr "A túa empresa traballa ou quere traballar coa Administración? Pide de balde un informe de contratación pública do teu sector e provincia."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de tu sector y provincia"
+msgstr "Pide de balde un informe do teu sector e provincia"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Quiero recibir un aviso cuando el servicio de alertas e informes esté disponible."
+msgstr "Quero recibir un aviso cando o servizo de alertas e informes estea dispoñible."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "política de privacidad"
+msgstr "política de privacidade"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "He leído y acepto la {politica}."
+msgstr "Lin e acepto a {politica}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis de contratación pública para empresas"
+msgstr "Informe gratuíto de contratación pública para empresas"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis de contratación pública para tu empresa"
+msgstr "Informe gratuíto de contratación pública para a túa empresa"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "opcional"
+msgstr "opcional"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días."
+msgstr "O informe recolle as licitacións abertas do teu sector na túa provincia, que empresas gañaron os últimos contratos e por canto, e que administracións contratan máis. Preparámolo a man e enviámoscho por correo nuns días."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Es gratis. El servicio de alertas e informes para empresas está en preparación."
+msgstr "É gratuíto. O servizo de alertas e informes para empresas está en preparación."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Tu nombre"
+msgstr "O teu nome"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Correo electrónico"
+msgstr "Correo electrónico"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige una provincia"
+msgstr "Escolle unha provincia"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Sector"
+msgstr "Sector"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige un sector"
+msgstr "Escolle un sector"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Código CPV principal"
+msgstr "Código CPV principal"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si lo conoces. Basta con el sector o con el CPV."
+msgstr "Se o coñeces. Abonda co sector ou co CPV."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Comentario"
+msgstr "Comentario"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Responsable: César Castro Banegas. Usaremos tus datos solo para enviarte el informe y, si marcas la segunda casilla, para avisarte cuando el servicio esté disponible. Te pediremos que confirmes tu correo, y en cada mensaje podrás darte de baja con un clic."
+msgstr "Responsable: César Castro Banegas. Usaremos os teus datos só para enviarche o informe e, se marcas a segunda caixa, para avisarte cando o servizo estea dispoñible. Pedirémosche que confirmes o teu correo, e en cada mensaxe poderás darte de baixa cun clic."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pedir el informe gratis"
+msgstr "Pedir o informe gratuíto"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Revisa los campos marcados."
+msgstr "Revisa os campos marcados."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe tu nombre."
+msgstr "Escribe o teu nome."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe el nombre de la empresa."
+msgstr "Escribe o nome da empresa."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe un correo válido."
+msgstr "Escribe un correo válido."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige un sector o escribe un código CPV."
+msgstr "Escolle un sector ou escribe un código CPV."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "El código CPV tiene de 2 a 8 cifras (por ejemplo, 45233000)."
+msgstr "O código CPV ten de 2 a 8 cifras (por exemplo, 45233000)."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Por ejemplo, el tipo de contratos que te interesan."
+msgstr "Por exemplo, o tipo de contratos que che interesan."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Para pedir el informe tienes que aceptar la política de privacidad."
+msgstr "Para pedir o informe tes que aceptar a política de privacidade."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si la dirección es correcta, te acabamos de enviar un mensaje con un enlace. Púlsalo para confirmar tu correo y te prepararemos el informe."
+msgstr "Se o enderezo é correcto, acabamos de enviarche unha mensaxe cunha ligazón. Prémea para confirmar o teu correo e prepararémosche o informe."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no lo ves en unos minutos, mira en la carpeta de correo no deseado. Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días."
+msgstr "Se non o ves nuns minutos, mira no cartafol de correo non desexado. Sen confirmar non facemos nada máis e a solicitude bórrase soa en 7 días."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no quieres recibir nada más, date de baja con un clic: borramos tus datos al momento."
+msgstr "Se non queres recibir nada máis, dáte de baixa cun clic: borramos os teus datos ao momento."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Para confirmar tu dirección de correo, pulsa el botón. Sin confirmarla no haremos nada más y la solicitud se borrará sola en 7 días."
+msgstr "Para confirmar o teu enderezo de correo, preme o botón. Sen confirmalo non faremos nada máis e a solicitude borrarase soa en 7 días."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no lo has pedido tú, no hagas nada."
+msgstr "Se non o pediches ti, non fagas nada."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirma tu correo para recibir el informe de contratación pública"
+msgstr "Confirma o teu correo para recibir o informe de contratación pública"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "{empresa} ({sector}, {provincia})"
+msgstr "{empresa} ({sector}, {provincia})"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirmar mi correo"
+msgstr "Confirmar o meu correo"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hola, {nombre}:"
+msgstr "Ola, {nombre}:"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Has pedido en Dinero Público un informe gratis de contratación pública para {datos}."
+msgstr "Pediches en Dinero Público un informe gratuíto de contratación pública para {datos}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Gracias por tu interés."
+msgstr "Grazas polo teu interese."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos recibido tu solicitud de informe"
+msgstr "Recibimos a túa solicitude de informe"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Como nos lo has pedido, también te avisaremos cuando el servicio de alertas e informes esté disponible."
+msgstr "Como nolo pediches, tamén te avisaremos cando o servizo de alertas e informes estea dispoñible."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en unos días."
+msgstr "Recibimos a túa solicitude de informe de contratación pública para {datos}. Enviarémoscho a este correo nuns días."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Borrar mis datos"
+msgstr "Borrar os meus datos"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirmar tu correo"
+msgstr "Confirmar o teu correo"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Correo confirmado"
+msgstr "Correo confirmado"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "No se ha podido confirmar"
+msgstr "Non se puido confirmar"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en unos días."
+msgstr "Grazas. Recibimos a túa solicitude e enviarémosche o informe ao teu correo nuns días."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos borrado tus datos. No recibirás más mensajes."
+msgstr "Borramos os teus datos. Non recibirás máis mensaxes."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Este enlace ya no es válido: la solicitud ha caducado o se ha borrado. Puedes pedir el informe otra vez."
+msgstr "Esta ligazón xa non é válida: a solicitude caducou ou borrouse. Podes pedir o informe outra vez."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis para empresas: privacidad"
+msgstr "Informe gratuíto para empresas: privacidade"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Responsable del tratamiento:</b> César Castro Banegas, titular de Dinero Público. Contacto: {correo}."
+msgstr "<b>Responsable do tratamento:</b> César Castro Banegas, titular de Dinero Público. Contacto: {correo}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Qué datos guardamos:</b> los que escribes en el formulario (nombre, empresa, correo electrónico, provincia, sector o código CPV y, si lo escribes, el comentario), el idioma, las fechas de la solicitud y de la confirmación, y la fecha y el texto exacto de cada casilla que marcas. No guardamos tu dirección IP: para frenar los envíos automáticos se usa solo en la memoria del servidor durante una hora."
+msgstr "<b>Que datos gardamos:</b> os que escribes no formulario (nome, empresa, correo electrónico, provincia, sector ou código CPV e, se o escribes, o comentario), o idioma, as datas da solicitude e da confirmación, e a data e o texto exacto de cada caixa que marcas. Non gardamos o teu enderezo IP: para frear os envíos automáticos úsase só na memoria do servidor durante unha hora."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Para qué:</b> 1) enviarte el informe de contratación pública que pides; 2) solo si marcas la segunda casilla, avisarte cuando el servicio de alertas e informes esté disponible. No usamos tus datos para nada más, no los usamos para publicidad y no los cedemos a nadie."
+msgstr "<b>Para que:</b> 1) enviarche o informe de contratación pública que pides; 2) só se marcas a segunda caixa, avisarte cando o servizo de alertas e informes estea dispoñible. Non usamos os teus datos para nada máis, non os usamos para publicidade e non os cedemos a ninguén."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Base legal:</b> tu consentimiento (art. 6.1.a del RGPD), por separado para cada una de las dos finalidades. Puedes retirarlo cuando quieras, sin que afecte a lo hecho antes."
+msgstr "<b>Base legal:</b> o teu consentimento (art. 6.1.a do RGPD), por separado para cada unha das dúas finalidades. Podes retiralo cando queiras, sen que afecte ao feito antes."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Confirmación del correo:</b> te enviamos un mensaje con un enlace. Hasta que no lo pulsas no hacemos nada más, y si no lo pulsas la solicitud se borra sola a los 7 días."
+msgstr "<b>Confirmación do correo:</b> enviámosche unha mensaxe cunha ligazón. Ata que non a premes non facemos nada máis, e se non a premes a solicitude bórrase soa aos 7 días."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Cuánto tiempo:</b> hasta 12 meses desde que confirmas tu correo; después se borran. Antes, si te das de baja o nos lo pides."
+msgstr "<b>Canto tempo:</b> ata 12 meses desde que confirmas o teu correo; despois bórranse. Antes, se te dás de baixa ou nolo pides."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Tus derechos:</b> puedes pedir el acceso, la rectificación, la supresión, la oposición, la limitación del tratamiento y la portabilidad de tus datos escribiendo a {correo}. Si crees que no los tratamos bien, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es)."
+msgstr "<b>Os teus dereitos:</b> podes pedir o acceso, a rectificación, a supresión, a oposición, a limitación do tratamento e a portabilidade dos teus datos escribindo a {correo}. Se cres que non os tratamos ben, podes reclamar ante a Axencia Española de Protección de Datos (aepd.es)."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Baja con un clic:</b> cada correo que te enviamos lleva un enlace para darte de baja; al pulsarlo borramos todos tus datos al momento."
+msgstr "<b>Baixa cun clic:</b> cada correo que che enviamos leva unha ligazón para darte de baixa; ao premela borramos todos os teus datos ao momento."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Obras y construcción"
+msgstr "Obras e construción"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Limpieza"
+msgstr "Limpeza"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informática y servicios digitales"
+msgstr "Informática e servizos dixitais"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Mantenimiento e instalaciones"
+msgstr "Mantemento e instalacións"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Suministros y material"
+msgstr "Subministracións e material"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Consultoría, ingeniería y asesoría"
+msgstr "Consultoría, enxeñaría e asesoría"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Sanidad y servicios sociales"
+msgstr "Sanidade e servizos sociais"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Formación, cultura y ocio"
+msgstr "Formación, cultura e lecer"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Jardinería, residuos y medio ambiente"
+msgstr "Xardinaría, residuos e medio ambiente"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Otro sector"
+msgstr "Outro sector"

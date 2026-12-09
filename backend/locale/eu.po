@@ -3733,3 +3733,291 @@ msgstr "Erakundeak argitaratu zituen eta kontratuan amaitu ez ziren lizitazioak:
 #: app.py (06-12-2026, licitaciones que no llegaron a contrato)
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "Ez zen esleipendunik ez kontraturik izan; beraz, ez dira kontatzen kontratuetan, enpresetan, zenbateko osoan, enpresen arteko banaketan, rankingetan ezta Gardentasun Indizean ere. Zenbatekoa lizitazioaren aurrekontua da, BEZik gabe."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis para empresas"
+msgstr "Doako txostena enpresentzat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "¿Tu empresa trabaja o quiere trabajar con la Administración?"
+msgstr "Zure enpresak Administrazioarekin lan egiten du edo egin nahi du?"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de contratación pública de tu sector y provincia"
+msgstr "Eskatu doan zure sektoreko eta probintziako kontratazio publikoaren txosten bat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de contratación pública de tu sector y provincia."
+msgstr "Eskatu doan zure sektoreko eta probintziako kontratazio publikoaren txosten bat."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "¿Tu empresa trabaja o quiere trabajar con la Administración? Pide gratis un informe de contratación pública de tu sector y provincia."
+msgstr "Zure enpresak Administrazioarekin lan egiten du edo egin nahi du? Eskatu doan zure sektoreko eta probintziako kontratazio publikoaren txosten bat."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de tu sector y provincia"
+msgstr "Eskatu doan zure sektoreko eta probintziako txosten bat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Quiero recibir un aviso cuando el servicio de alertas e informes esté disponible."
+msgstr "Abisu bat jaso nahi dut alerta eta txosten zerbitzua erabilgarri dagoenean."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "política de privacidad"
+msgstr "pribatutasun-politika"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "He leído y acepto la {politica}."
+msgstr "Irakurri dut eta onartzen dut: {politica}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis de contratación pública para empresas"
+msgstr "Kontratazio publikoaren doako txostena enpresentzat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis de contratación pública para tu empresa"
+msgstr "Kontratazio publikoaren doako txostena zure enpresarentzat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "opcional"
+msgstr "aukerakoa"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días."
+msgstr "Txostenak jasotzen ditu zure sektoreak zure probintzian dituen lizitazio irekiak, azken kontratuak zein enpresak irabazi dituen eta zenbatean, eta zein administraziok kontratatzen duten gehien. Eskuz prestatzen dugu eta egun gutxiren buruan bidaltzen dizugu posta elektronikoz."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Es gratis. El servicio de alertas e informes para empresas está en preparación."
+msgstr "Doakoa da. Enpresentzako alerta eta txosten zerbitzua prestatzen ari gara."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Tu nombre"
+msgstr "Zure izena"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Correo electrónico"
+msgstr "Posta elektronikoa"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige una provincia"
+msgstr "Aukeratu probintzia bat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Sector"
+msgstr "Sektorea"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige un sector"
+msgstr "Aukeratu sektore bat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Código CPV principal"
+msgstr "CPV kode nagusia"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si lo conoces. Basta con el sector o con el CPV."
+msgstr "Ezagutzen baduzu. Sektorea edo CPV kodea nahikoa da."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Comentario"
+msgstr "Iruzkina"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Responsable: César Castro Banegas. Usaremos tus datos solo para enviarte el informe y, si marcas la segunda casilla, para avisarte cuando el servicio esté disponible. Te pediremos que confirmes tu correo, y en cada mensaje podrás darte de baja con un clic."
+msgstr "Arduraduna: César Castro Banegas. Zure datuak txostena bidaltzeko bakarrik erabiliko ditugu eta, bigarren laukia markatzen baduzu, zerbitzua erabilgarri dagoenean abisatzeko. Zure posta elektronikoa berresteko eskatuko dizugu, eta mezu bakoitzean klik batekin eman ahal izango duzu baja."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pedir el informe gratis"
+msgstr "Eskatu doako txostena"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Revisa los campos marcados."
+msgstr "Berrikusi markatutako eremuak."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe tu nombre."
+msgstr "Idatzi zure izena."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe el nombre de la empresa."
+msgstr "Idatzi enpresaren izena."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe un correo válido."
+msgstr "Idatzi baliozko helbide elektroniko bat."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige un sector o escribe un código CPV."
+msgstr "Aukeratu sektore bat edo idatzi CPV kode bat."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "El código CPV tiene de 2 a 8 cifras (por ejemplo, 45233000)."
+msgstr "CPV kodeak 2tik 8ra zifra ditu (adibidez, 45233000)."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Por ejemplo, el tipo de contratos que te interesan."
+msgstr "Adibidez, interesatzen zaizkizun kontratu motak."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Para pedir el informe tienes que aceptar la política de privacidad."
+msgstr "Txostena eskatzeko pribatutasun-politika onartu behar duzu."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si la dirección es correcta, te acabamos de enviar un mensaje con un enlace. Púlsalo para confirmar tu correo y te prepararemos el informe."
+msgstr "Helbidea zuzena bada, esteka bat duen mezu bat bidali berri dizugu. Sakatu zure posta elektronikoa berresteko, eta txostena prestatuko dizugu."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no lo ves en unos minutos, mira en la carpeta de correo no deseado. Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días."
+msgstr "Minutu batzuetan ikusten ez baduzu, begiratu nahi ez den postaren karpetan. Berretsi gabe ez dugu ezer gehiago egiten, eta eskaera bera bakarrik ezabatzen da 7 egunetan."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no quieres recibir nada más, date de baja con un clic: borramos tus datos al momento."
+msgstr "Ezer gehiago jaso nahi ez baduzu, eman baja klik batekin: zure datuak berehala ezabatuko ditugu."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Para confirmar tu dirección de correo, pulsa el botón. Sin confirmarla no haremos nada más y la solicitud se borrará sola en 7 días."
+msgstr "Zure helbide elektronikoa berresteko, sakatu botoia. Berretsi gabe ez dugu ezer gehiago egingo, eta eskaera bera bakarrik ezabatuko da 7 egunetan."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no lo has pedido tú, no hagas nada."
+msgstr "Zuk eskatu ez baduzu, ez egin ezer."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirma tu correo para recibir el informe de contratación pública"
+msgstr "Berretsi zure posta elektronikoa kontratazio publikoaren txostena jasotzeko"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "{empresa} ({sector}, {provincia})"
+msgstr "{empresa} ({sector}, {provincia})"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirmar mi correo"
+msgstr "Berretsi nire posta elektronikoa"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hola, {nombre}:"
+msgstr "Kaixo, {nombre}:"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Has pedido en Dinero Público un informe gratis de contratación pública para {datos}."
+msgstr "Kontratazio publikoaren doako txosten bat eskatu duzu Dinero Público-n. Datuak: {datos}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Gracias por tu interés."
+msgstr "Eskerrik asko zure interesagatik."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos recibido tu solicitud de informe"
+msgstr "Zure txosten-eskaera jaso dugu"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Como nos lo has pedido, también te avisaremos cuando el servicio de alertas e informes esté disponible."
+msgstr "Eskatu diguzunez, alerta eta txosten zerbitzua erabilgarri dagoenean ere abisatuko dizugu."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en unos días."
+msgstr "Kontratazio publikoaren txosten-eskaera jaso dugu. Datuak: {datos}. Egun gutxiren buruan bidaliko dizugu helbide honetara."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Borrar mis datos"
+msgstr "Ezabatu nire datuak"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirmar tu correo"
+msgstr "Berretsi zure posta elektronikoa"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Correo confirmado"
+msgstr "Posta elektronikoa berretsita"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "No se ha podido confirmar"
+msgstr "Ezin izan da berretsi"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en unos días."
+msgstr "Eskerrik asko. Zure eskaera jaso dugu, eta egun gutxiren buruan bidaliko dizugu txostena posta elektronikoz."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos borrado tus datos. No recibirás más mensajes."
+msgstr "Zure datuak ezabatu ditugu. Ez duzu mezu gehiagorik jasoko."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Este enlace ya no es válido: la solicitud ha caducado o se ha borrado. Puedes pedir el informe otra vez."
+msgstr "Esteka hau ez da baliozkoa jada: eskaera iraungi egin da edo ezabatu egin da. Txostena berriro eskatu dezakezu."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis para empresas: privacidad"
+msgstr "Doako txostena enpresentzat: pribatutasuna"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Responsable del tratamiento:</b> César Castro Banegas, titular de Dinero Público. Contacto: {correo}."
+msgstr "<b>Tratamenduaren arduraduna:</b> César Castro Banegas, Dinero Público-ren titularra. Harremana: {correo}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Qué datos guardamos:</b> los que escribes en el formulario (nombre, empresa, correo electrónico, provincia, sector o código CPV y, si lo escribes, el comentario), el idioma, las fechas de la solicitud y de la confirmación, y la fecha y el texto exacto de cada casilla que marcas. No guardamos tu dirección IP: para frenar los envíos automáticos se usa solo en la memoria del servidor durante una hora."
+msgstr "<b>Zer datu gordetzen ditugun:</b> formularioan idazten dituzunak (izena, enpresa, helbide elektronikoa, probintzia, sektorea edo CPV kodea eta, idazten baduzu, iruzkina), hizkuntza, eskaeraren eta berrespenaren datak, eta markatzen duzun lauki bakoitzaren data eta testu zehatza. Ez dugu zure IP helbidea gordetzen: bidalketa automatikoak geldiarazteko, zerbitzariaren memorian bakarrik erabiltzen da ordubetez."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Para qué:</b> 1) enviarte el informe de contratación pública que pides; 2) solo si marcas la segunda casilla, avisarte cuando el servicio de alertas e informes esté disponible. No usamos tus datos para nada más, no los usamos para publicidad y no los cedemos a nadie."
+msgstr "<b>Zertarako:</b> 1) eskatzen duzun kontratazio publikoaren txostena bidaltzeko; 2) bigarren laukia markatzen baduzu bakarrik, alerta eta txosten zerbitzua erabilgarri dagoenean abisatzeko. Ez ditugu zure datuak beste ezertarako erabiltzen, ez publizitaterako, eta ez dizkiogu inori lagatzen."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Base legal:</b> tu consentimiento (art. 6.1.a del RGPD), por separado para cada una de las dos finalidades. Puedes retirarlo cuando quieras, sin que afecte a lo hecho antes."
+msgstr "<b>Lege-oinarria:</b> zure baimena (DBEO, 6.1.a art.), bi helburuetako bakoitzerako bereizita. Nahi duzunean kendu dezakezu, aurretik egindakoari eragin gabe."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Confirmación del correo:</b> te enviamos un mensaje con un enlace. Hasta que no lo pulsas no hacemos nada más, y si no lo pulsas la solicitud se borra sola a los 7 días."
+msgstr "<b>Posta elektronikoaren berrespena:</b> esteka bat duen mezu bat bidaltzen dizugu. Sakatu arte ez dugu ezer gehiago egiten, eta sakatzen ez baduzu eskaera bera bakarrik ezabatzen da 7 egunera."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Cuánto tiempo:</b> hasta 12 meses desde que confirmas tu correo; después se borran. Antes, si te das de baja o nos lo pides."
+msgstr "<b>Zenbat denbora:</b> gehienez 12 hilabete, posta elektronikoa berresten duzunetik; gero ezabatu egiten dira. Lehenago, baja ematen baduzu edo eskatzen badiguzu."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Tus derechos:</b> puedes pedir el acceso, la rectificación, la supresión, la oposición, la limitación del tratamiento y la portabilidad de tus datos escribiendo a {correo}. Si crees que no los tratamos bien, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es)."
+msgstr "<b>Zure eskubideak:</b> zure datuetarako sarbidea, zuzenketa, ezabaketa, aurkaratzea, tratamenduaren mugaketa eta eramangarritasuna eska ditzakezu helbide honetara idatzita: {correo}. Datuak ondo tratatzen ez ditugula uste baduzu, Datuak Babesteko Espainiako Agentzian erreklamatu dezakezu (aepd.es)."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Baja con un clic:</b> cada correo que te enviamos lleva un enlace para darte de baja; al pulsarlo borramos todos tus datos al momento."
+msgstr "<b>Baja klik batekin:</b> bidaltzen dizugun mezu bakoitzak baja emateko esteka bat du; sakatzean zure datu guztiak berehala ezabatzen ditugu."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Obras y construcción"
+msgstr "Obrak eta eraikuntza"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Limpieza"
+msgstr "Garbiketa"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informática y servicios digitales"
+msgstr "Informatika eta zerbitzu digitalak"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Mantenimiento e instalaciones"
+msgstr "Mantentze-lanak eta instalazioak"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Suministros y material"
+msgstr "Hornidurak eta materiala"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Consultoría, ingeniería y asesoría"
+msgstr "Aholkularitza eta ingeniaritza"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Sanidad y servicios sociales"
+msgstr "Osasuna eta gizarte-zerbitzuak"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Formación, cultura y ocio"
+msgstr "Prestakuntza, kultura eta aisia"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Jardinería, residuos y medio ambiente"
+msgstr "Lorezaintza, hondakinak eta ingurumena"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Otro sector"
+msgstr "Beste sektore bat"
