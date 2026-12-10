@@ -3752,3 +3752,299 @@ msgstr "Licitacions que va publicar l'entitat i que no van acabar en contracte: 
 #: app.py (06-12-2026, licitaciones que no llegaron a contrato)
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "No hi va haver adjudicatari ni contracte, així que no compten en els contractes, les empreses, l'import total, el repartiment entre empreses, els rànquings ni l'Índex de Transparència. L'import és el pressupost de licitació sense IVA."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis para empresas"
+msgstr "Informe gratuït per a empreses"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "¿Tu empresa trabaja o quiere trabajar con la Administración?"
+msgstr "La teva empresa treballa o vol treballar amb l'Administració?"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de contratación pública de tu sector y provincia"
+msgstr "Demana gratis un informe de contractació pública del teu sector i la teva província"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de contratación pública de tu sector y provincia."
+msgstr "Demana gratis un informe de contractació pública del teu sector i la teva província."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "¿Tu empresa trabaja o quiere trabajar con la Administración? Pide gratis un informe de contratación pública de tu sector y provincia."
+msgstr "La teva empresa treballa o vol treballar amb l'Administració? Demana gratis un informe de contractació pública del teu sector i la teva província."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pide gratis un informe de tu sector y provincia"
+msgstr "Demana gratis un informe del teu sector i província"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Quiero recibir un aviso cuando el servicio de alertas e informes esté disponible."
+msgstr "Vull rebre un avís quan el servei d'alertes i informes estigui disponible."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "política de privacidad"
+msgstr "política de privacitat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "He leído y acepto la {politica}."
+msgstr "He llegit i accepto la {politica}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis de contratación pública para empresas"
+msgstr "Informe gratuït de contractació pública per a empreses"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis de contratación pública para tu empresa"
+msgstr "Informe gratuït de contractació pública per a la teva empresa"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "opcional"
+msgstr "opcional"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días."
+msgstr "L'informe recull les licitacions obertes del teu sector a la teva província, quines empreses han guanyat els últims contractes i per quant, i quines administracions contracten més. El preparem a mà i te l'enviem per correu en uns dies."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Es gratis. El servicio de alertas e informes para empresas está en preparación."
+msgstr "És gratuït. El servei d'alertes i informes per a empreses està en preparació."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Tu nombre"
+msgstr "El teu nom"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Correo electrónico"
+msgstr "Correu electrònic"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige una provincia"
+msgstr "Tria una província"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Sector"
+msgstr "Sector"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige un sector"
+msgstr "Tria un sector"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Código CPV principal"
+msgstr "Codi CPV principal"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si lo conoces. Basta con el sector o con el CPV."
+msgstr "Si el coneixes. N'hi ha prou amb el sector o amb el CPV."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Comentario"
+msgstr "Comentari"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Responsable: César Castro Banegas. Usaremos tus datos solo para enviarte el informe y, si marcas la segunda casilla, para avisarte cuando el servicio esté disponible. Te pediremos que confirmes tu correo, y en cada mensaje podrás darte de baja con un clic."
+msgstr "Responsable: César Castro Banegas. Farem servir les teves dades només per enviar-te l'informe i, si marques la segona casella, per avisar-te quan el servei estigui disponible. Et demanarem que confirmis el teu correu, i a cada missatge podràs donar-te de baixa amb un clic."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Pedir el informe gratis"
+msgstr "Demanar l'informe gratuït"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Revisa los campos marcados."
+msgstr "Revisa els camps marcats."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe tu nombre."
+msgstr "Escriu el teu nom."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe el nombre de la empresa."
+msgstr "Escriu el nom de l'empresa."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Escribe un correo válido."
+msgstr "Escriu un correu vàlid."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Elige un sector o escribe un código CPV."
+msgstr "Tria un sector o escriu un codi CPV."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "El código CPV tiene de 2 a 8 cifras (por ejemplo, 45233000)."
+msgstr "El codi CPV té de 2 a 8 xifres (per exemple, 45233000)."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Por ejemplo, el tipo de contratos que te interesan."
+msgstr "Per exemple, el tipus de contractes que t'interessen."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Para pedir el informe tienes que aceptar la política de privacidad."
+msgstr "Per demanar l'informe has d'acceptar la política de privacitat."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si la dirección es correcta, te acabamos de enviar un mensaje con un enlace. Púlsalo para confirmar tu correo y te prepararemos el informe."
+msgstr "Si l'adreça és correcta, t'acabem d'enviar un missatge amb un enllaç. Prem-lo per confirmar el teu correu i et prepararem l'informe."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no lo ves en unos minutos, mira en la carpeta de correo no deseado. Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días."
+msgstr "Si no el veus en uns minuts, mira a la carpeta de correu no desitjat. Sense confirmar no fem res més i la sol·licitud s'esborra sola en 7 dies."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no quieres recibir nada más, date de baja con un clic: borramos tus datos al momento."
+msgstr "Si no vols rebre res més, dona't de baixa amb un clic: esborrem les teves dades a l'instant."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Para confirmar tu dirección de correo, pulsa el botón. Sin confirmarla no haremos nada más y la solicitud se borrará sola en 7 días."
+msgstr "Per confirmar la teva adreça de correu, prem el botó. Sense confirmar-la no farem res més i la sol·licitud s'esborrarà sola en 7 dies."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Si no lo has pedido tú, no hagas nada."
+msgstr "Si no ho has demanat tu, no facis res."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirma tu correo para recibir el informe de contratación pública"
+msgstr "Confirma el teu correu per rebre l'informe de contractació pública"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "{empresa} ({sector}, {provincia})"
+msgstr "{empresa} ({sector}, {provincia})"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirmar mi correo"
+msgstr "Confirmar el meu correu"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hola, {nombre}:"
+msgstr "Hola, {nombre}:"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Has pedido en Dinero Público un informe gratis de contratación pública para {datos}."
+msgstr "Has demanat a Dinero Público un informe gratuït de contractació pública per a {datos}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Gracias por tu interés."
+msgstr "Gràcies pel teu interès."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos recibido tu solicitud de informe"
+msgstr "Hem rebut la teva sol·licitud d'informe"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Como nos lo has pedido, también te avisaremos cuando el servicio de alertas e informes esté disponible."
+msgstr "Com que ens ho has demanat, també t'avisarem quan el servei d'alertes i informes estigui disponible."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en unos días."
+msgstr "Hem rebut la teva sol·licitud d'informe de contractació pública per a {datos}. Te l'enviarem a aquest correu en uns dies."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Borrar mis datos"
+msgstr "Esborrar les meves dades"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Confirmar tu correo"
+msgstr "Confirmar el teu correu"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Correo confirmado"
+msgstr "Correu confirmat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "No se ha podido confirmar"
+msgstr "No s'ha pogut confirmar"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en unos días."
+msgstr "Gràcies. Hem rebut la teva sol·licitud i t'enviarem l'informe al teu correu en uns dies."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Hemos borrado tus datos. No recibirás más mensajes."
+msgstr "Hem esborrat les teves dades. No rebràs més missatges."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Este enlace ya no es válido: la solicitud ha caducado o se ha borrado. Puedes pedir el informe otra vez."
+msgstr "Aquest enllaç ja no és vàlid: la sol·licitud ha caducat o s'ha esborrat. Pots tornar a demanar l'informe."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informe gratis para empresas: privacidad"
+msgstr "Informe gratuït per a empreses: privacitat"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Responsable del tratamiento:</b> César Castro Banegas, titular de Dinero Público. Contacto: {correo}."
+msgstr "<b>Responsable del tractament:</b> César Castro Banegas, titular de Dinero Público. Contacte: {correo}."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Qué datos guardamos:</b> los que escribes en el formulario (nombre, empresa, correo electrónico, provincia, sector o código CPV y, si lo escribes, el comentario), el idioma, las fechas de la solicitud y de la confirmación, y la fecha y el texto exacto de cada casilla que marcas. No guardamos tu dirección IP: para frenar los envíos automáticos se usa solo en la memoria del servidor durante una hora."
+msgstr "<b>Quines dades guardem:</b> les que escrius al formulari (nom, empresa, correu electrònic, província, sector o codi CPV i, si l'escrius, el comentari), l'idioma, les dates de la sol·licitud i de la confirmació, i la data i el text exacte de cada casella que marques. No guardem la teva adreça IP: per frenar els enviaments automàtics només s'utilitza a la memòria del servidor durant una hora."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Para qué:</b> 1) enviarte el informe de contratación pública que pides; 2) solo si marcas la segunda casilla, avisarte cuando el servicio de alertas e informes esté disponible. No usamos tus datos para nada más, no los usamos para publicidad y no los cedemos a nadie."
+msgstr "<b>Per a què:</b> 1) enviar-te l'informe de contractació pública que demanes; 2) només si marques la segona casella, avisar-te quan el servei d'alertes i informes estigui disponible. No fem servir les teves dades per a res més, no les fem servir per a publicitat i no les cedim a ningú."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Base legal:</b> tu consentimiento (art. 6.1.a del RGPD), por separado para cada una de las dos finalidades. Puedes retirarlo cuando quieras, sin que afecte a lo hecho antes."
+msgstr "<b>Base legal:</b> el teu consentiment (art. 6.1.a del RGPD), per separat per a cadascuna de les dues finalitats. El pots retirar quan vulguis, sense que afecti el que s'ha fet abans."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Confirmación del correo:</b> te enviamos un mensaje con un enlace. Hasta que no lo pulsas no hacemos nada más, y si no lo pulsas la solicitud se borra sola a los 7 días."
+msgstr "<b>Confirmació del correu:</b> t'enviem un missatge amb un enllaç. Fins que no el prems no fem res més, i si no el prems la sol·licitud s'esborra sola als 7 dies."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Cuánto tiempo:</b> hasta 12 meses desde que confirmas tu correo; después se borran. Antes, si te das de baja o nos lo pides."
+msgstr "<b>Quant de temps:</b> fins a 12 mesos des que confirmes el teu correu; després s'esborren. Abans, si et dones de baixa o ens ho demanes."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Tus derechos:</b> puedes pedir el acceso, la rectificación, la supresión, la oposición, la limitación del tratamiento y la portabilidad de tus datos escribiendo a {correo}. Si crees que no los tratamos bien, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es)."
+msgstr "<b>Els teus drets:</b> pots demanar l'accés, la rectificació, la supressió, l'oposició, la limitació del tractament i la portabilitat de les teves dades escrivint a {correo}. Si creus que no les tractem bé, pots reclamar davant l'Agència Espanyola de Protecció de Dades (aepd.es)."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "<b>Baja con un clic:</b> cada correo que te enviamos lleva un enlace para darte de baja; al pulsarlo borramos todos tus datos al momento."
+msgstr "<b>Baixa amb un clic:</b> cada correu que t'enviem porta un enllaç per donar-te de baixa; en prémer-lo esborrem totes les teves dades a l'instant."
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Obras y construcción"
+msgstr "Obres i construcció"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Limpieza"
+msgstr "Neteja"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Informática y servicios digitales"
+msgstr "Informàtica i serveis digitals"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Mantenimiento e instalaciones"
+msgstr "Manteniment i instal·lacions"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Suministros y material"
+msgstr "Subministraments i material"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Consultoría, ingeniería y asesoría"
+msgstr "Consultoria, enginyeria i assessoria"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Sanidad y servicios sociales"
+msgstr "Sanitat i serveis socials"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Formación, cultura y ocio"
+msgstr "Formació, cultura i lleure"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Jardinería, residuos y medio ambiente"
+msgstr "Jardineria, residus i medi ambient"
+
+#: app.py (informe gratis, 09-12-2026)
+msgid "Otro sector"
+msgstr "Un altre sector"
+
+#: app.py (encargados Resend y Render, 09-12-2026)
+msgid "Los correos se envían a través de Resend (Plus Five Five, Inc., Estados Unidos), que actúa como encargado del tratamiento: recibe tu dirección y el contenido de cada mensaje, y los usa solo para entregarlo. La transferencia de estos datos a Estados Unidos se hace con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), como recoge su <a href=\"https://resend.com/legal/dpa\" target=\"_blank\" rel=\"noopener\">acuerdo de tratamiento de datos</a>, que indica además que la empresa está adherida al Marco de Privacidad de Datos UE-EE. UU."
+msgstr "Els correus s'envien a través de Resend (Plus Five Five, Inc., Estats Units), que actua com a encarregat del tractament: rep la teva adreça i el contingut de cada missatge, i els fa servir només per lliurar-lo. La transferència d'aquestes dades als Estats Units es fa amb les clàusules contractuals tipus aprovades per la Comissió Europea (Decisió 2021/914), tal com recull el seu <a href=\"https://resend.com/legal/dpa\" target=\"_blank\" rel=\"noopener\">acord de tractament de dades</a>, que indica a més que l'empresa està adherida al Marc de Privacitat de Dades UE-EUA."
+
+#: app.py (encargados Resend y Render, 09-12-2026)
+msgid "Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">acuerdo de tratamiento de datos</a>."
+msgstr "Les dades es guarden als servidors de Render (Estats Units), l'allotjament del web, que actua com a encarregat del tractament. La transferència als Estats Units es fa a l'empara del Marc de Privacitat de Dades UE-EUA, al qual Render està adherida, i, si deixés d'aplicar-se, amb les clàusules contractuals tipus aprovades per la Comissió Europea (Decisió 2021/914), segons el seu <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">acord de tractament de dades</a>."
