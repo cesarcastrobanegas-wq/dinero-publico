@@ -24,7 +24,17 @@ Deja en --salida:
 Se procesa del mes más reciente al más antiguo: de cada licitación vale su estado más reciente.
 
 Uso (desde backend/):
-    python generar_asignacion_place.py 202610 202109 --salida ../asignacion_place [--zip-local place_cache] [--minutos 300]"""
+    python generar_asignacion_place.py 202610 202109 --salida ../asignacion_place [--zip-local place_cache] [--minutos 300]
+
+Desde el PC con los 64 ZIP ya bajados (06-12-2026; ~50 min, sin pedir nada a PLACE):
+    python generar_asignacion_place.py 202612 202109 --solo-local --zip-local ".../PLACE_ZIPS" --salida DIR \
+        --base COPIA_ACTUAL_DE_PRODUCCION.db
+    python subir_asignacion_formales.py DIR/prov            (enseña; --de-verdad para subir, con el OK de César)
+Decisiones de César del 06-12-2026 que aplica: empresas, fundaciones, patronatos, distritos, áreas de gobierno y
+organismos autónomos municipales en la ficha de su ayuntamiento (ya lo hacía el asignador); Ceuta y Melilla (la
+ciudad, sus consejerías y sus entes) en su ficha (AsignadorPlace.ciudad_autonoma); las desiertas/desistidas/renuncias
+de los ayuntamientos entran (la web las enseña aparte y no las suma, #107), las de entidades propias no; con --base,
+nada que ya esté en la web; solo lo adjudicado dentro de la ventana de 5 años. Prueba: prueba_formales_64.py."""
 import argparse
 import collections
 import gzip
@@ -55,6 +65,43 @@ def clave_entidad(A, provincia, nombre):
     return f"{provincia or 'sin_provincia'}:" + re.sub(r"[^a-z0-9]+", "-", A.normalizar(nombre)).strip("-")[:120]
 
 
+# Licitación sin adjudicatario por decisión de la fuente (desierta 3/6/7, desistida 4, renuncia 5: los códigos de
+# app._RESULTADO_SIN_ADJUDICATARIO). Desde el 06-12-2026 (decisión de César) las de los ayuntamientos también entran en
+# la ficha, donde la web las enseña aparte y no las suma (_sin_fallidas, PR #107). A las entidades propias no van.
+_RE_FALLIDA = re.compile(r"<cbc:ResultCode[^>]*>\s*[34567]\s*<")
+
+
+def urls_de_la_base(ruta):
+    """Claves (URL de PLACE sin el «#adj-...») de TODOS los contratos que ya tiene una copia de cache.db, en cualquier
+    sitio: fichas de municipio (también las especiales), archivo de formales, contratos sin ficha y entidades locales.
+    Lo que ya está en la web no se vuelve a meter en otra ficha (cero duplicados)."""
+    import sqlite3
+    con = sqlite3.connect(f"file:{ruta}?mode=ro", uri=True)
+    claves = set()
+
+    def meter(c):
+        u = (c.get("url") or "").split("#")[0]
+        if "contrataciondelestado.es" in u:
+            claves.add(u)
+
+    tablas = {t for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for (data,) in con.execute("SELECT data FROM municipios"):
+        for c in json.loads(data).get("contratos") or []:
+            meter(c)
+    for tabla in ("contratos_formales_archivo", "contratos_sin_ficha"):
+        if tabla in tablas:
+            for (data,) in con.execute(f"SELECT data FROM {tabla}"):
+                meter(json.loads(data))
+    if "entidades_locales" in tablas:
+        for (data,) in con.execute("SELECT data FROM entidades_locales"):
+            d = json.loads(data)
+            for c in (d.get("contratos") if isinstance(d, dict) else d) or []:
+                if isinstance(c, dict):
+                    meter(c)
+    con.close()
+    return claves
+
+
 def meses_atras(desde, hasta):
     a, m = int(desde[:4]), int(desde[4:])
     while f"{a}{m:02d}" >= hasta:
@@ -71,6 +118,10 @@ def main():
     ap.add_argument("--salida", required=True)
     ap.add_argument("--zip-local", default="", help="directorio con place_AAAAMM.zip ya descargados")
     ap.add_argument("--minutos", type=int, default=0, help="no empezar un mes nuevo pasado este tiempo")
+    ap.add_argument("--solo-local", action="store_true",
+                    help="no bajar nada: solo los ZIP de --zip-local (en el PC, sin pedir nada a PLACE)")
+    ap.add_argument("--base", default="", help="copia de cache.db de producción: lo que ya tenga no sale en prov/ "
+                                               "(cero duplicados). Obligatoria antes de subir nada a la web")
     args = ap.parse_args()
     t_ini = time.time()
     salida = os.path.abspath(args.salida)
@@ -121,8 +172,12 @@ def main():
             break
         ruta, propio = "", False
         cand = os.path.join(zip_local, f"place_{mes}.zip") if zip_local else ""
-        if cand and os.path.exists(cand) and os.path.getsize(cand) > 1_000_000:
+        if cand and os.path.exists(cand) and (os.path.getsize(cand) > 1_000_000 or args.solo_local):
             ruta = cand
+        if not ruta and args.solo_local:
+            log(f"{mes}: no está en {zip_local} y con --solo-local no se baja; paro.")
+            completo = False
+            break
         t0 = time.time()
         if not ruta:
             ruta, estado = G.descargar(mes, os.path.join(tmp, f"place_{mes}.zip"))
@@ -138,11 +193,11 @@ def main():
             for nombre in z.namelist():
                 x = z.read(nombre).decode("utf-8", "replace")
                 for e in x.split("<entry>")[1:]:
-                    if "<cac:WinningParty>" not in e:
+                    if "<cac:WinningParty>" not in e and not _RE_FALLIDA.search(e):
                         continue
                     e = "<entry>" + e.split("</entry>")[0] + "</entry>"
                     r = M.parsear(e)
-                    if not asg.es_local(r):
+                    if not (asg.es_local(r) or asg.ciudad_autonoma(r)):
                         continue
                     if r["id"] in vistos:
                         ya += 1
@@ -159,7 +214,8 @@ def main():
                         "nif_org": r["nif_org"], "ciudad": r["ciudad"], "padres": r["padres"], "fecha": r["fecha"],
                         "cs": [{"organo": c.get("organo", ""), "cp": c.get("cp", "")} for c in cs], "n": len(cs),
                         "imp": round(sum(c["importe_num"] for c in cs if isinstance(c.get("importe_num"), (int, float))), 2),
-                        "act": [list(a) for a in act]}
+                        "act": [list(a) for a in act],
+                        "fallida": all(A._es_licitacion_fallida(c) for c in cs)}
                     if act:
                         contratos.pop(r["id"], None)
                     else:
@@ -246,22 +302,38 @@ def main():
                 pierden[(r["organo"][:80], str(sorted(act)), "sin destino")] += 1
     escribir(os.path.join(salida, "asignacion_place.json.gz"),
              {"generado": time.strftime("%Y-%m-%d"), "meses": sorted(hechos), "municipios": municipios, "entidades": entidades})
-    # paso 4: contratos de las que ganan municipio, un fichero por provincia
+    # paso 4: contratos de las que ganan municipio, un fichero por provincia. Sin lo que ya tenga la base (--base) y
+    # sin lo adjudicado antes de la ventana de 5 años (la web tampoco lo deja entrar: _recortar_nuevos_al_alcance).
+    en_base = urls_de_la_base(args.base) if args.base else set()
+    if args.base:
+        log(f"base {args.base}: {len(en_base):,} licitaciones de PLACE ya guardadas")
+    else:
+        log("AVISO: sin --base. Sirve para medir, NO para subir a la web (podría repetir contratos ya guardados).")
+    corte = A.alcance_desde()
     por_prov = collections.defaultdict(lambda: collections.defaultdict(list))
-    n_con = 0
+    n_con, fuera4 = 0, collections.Counter()
     for m in hechos:
         for id_lic, cs in leer(ruta_con(m)).items():
             if id_lic in municipios:
+                if any((c.get("url") or "").split("#")[0] in en_base for c in cs):
+                    fuera4["ya en la base (licitaciones)"] += 1
+                    continue
+                cs = [c for c in cs if not (c.get("fecha") and c["fecha"] < corte)]
+                if not cs:
+                    fuera4["adjudicadas antes de la ventana de 5 años (licitaciones)"] += 1
+                    continue
                 prov, muni_app = municipios[id_lic][:2]
                 por_prov[prov][muni_app].extend(cs)
                 n_con += len(cs)
+                fuera4["fallidas que entran (contratos)"] += sum(1 for c in cs if A._es_licitacion_fallida(c))
+                fuera4["Ciudad Autónoma (contratos)"] += len(cs) if municipios[id_lic][2] == "Ciudad Autónoma" else 0
     dir_prov = os.path.join(salida, "prov")
     os.makedirs(dir_prov, exist_ok=True)
     for viejo in os.listdir(dir_prov):
         os.remove(os.path.join(dir_prov, viejo))
     for prov, munis in por_prov.items():
         escribir(os.path.join(dir_prov, f"{prov}.json.gz"), {"municipios": munis})
-    log(f"paso 4: {n_con:,} contratos de {len(municipios):,} licitaciones en {len(por_prov)} provincias")
+    log(f"paso 4: {n_con:,} contratos de {len(municipios):,} licitaciones en {len(por_prov)} provincias | {dict(fuera4)}")
     del por_prov
     # paso 5: contratos de las entidades propias, un fichero por provincia de la entidad
     prefijo_cp = {}
@@ -289,6 +361,9 @@ def main():
     for m in hechos:
         for id_lic, cs in leer(ruta_con(m)).items():
             if id_lic in entidades:
+                cs = [c for c in cs if not A._es_licitacion_fallida(c)]     # las fallidas solo van a municipios
+                if not cs:
+                    continue
                 k = grupo[tuple(entidades[id_lic][:2])]
                 cs_ent[k].extend(cs)
                 for c in cs:
@@ -331,6 +406,7 @@ def main():
     with open(os.path.join(salida, "asignacion_place_resumen.txt"), "w", encoding="utf-8") as f:
         w = lambda *a: print(*a, file=f)
         w(f"meses: {hechos[-1]}..{hechos[0]} ({len(hechos)}) | órganos aprendidos: {n_apr:,} | cambian en la segunda pasada: {segunda:,}")
+        w(f"paso 4 (prov/): {n_con:,} contratos | {dict(fuera4)} | base: {args.base or 'NINGUNA (solo para medir)'}")
         for k, v in est.items():
             w(f"{v:9,}  {k}")
         w(f"{sum(imp_gana.values()) / 1e6:9,.0f}  M€ de las que ganan municipio, en {len(gana):,} municipios")
