@@ -28,6 +28,11 @@ MUNI, PROV = "Villafalsa de Prueba", "soria"
 BLOQUE = "Licitaciones que no llegaron a contrato"
 
 
+# como llegan del feed de PLACE y se guardan: con "&amp;" (07-12-2026)
+URL_PLACE_GUARDADA = ("https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&amp;"
+                      "idEvl=inventado%2BAbC%3D")
+
+
 def contrato(n, empresa, importe, rc="9", estado="RES", nif="B00000000"):
     return {"titulo": f"Contrato inventado {n}", "organo": "Ayuntamiento de Villafalsa", "empresa": empresa,
             "nif": nif, "importe": f"{importe:,.2f}", "importe_num": float(importe), "importe_tipo": "adjudicado",
@@ -43,7 +48,7 @@ CONTRATOS = [
     dict(contrato(4, "No localizada", 900_000_000, rc="4"), nif="", importe_tipo="presupuesto",
          titulo="Concesión inventada de abastecimiento"),
     dict(contrato(5, "No localizada", 300_000, rc="3"), nif="", importe_tipo="presupuesto",
-         titulo="Obra inventada desierta"),
+         titulo="Obra inventada desierta", url=URL_PLACE_GUARDADA),
     dict(contrato(6, "No localizada", 70_000, rc="5"), nif="", importe_tipo="presupuesto",
          titulo="Servicio inventado con renuncia"),
     # lote adjudicado aunque el código sea de desistimiento: hay empresa, es un contrato
@@ -122,6 +127,10 @@ class Ficha(unittest.TestCase):
             self.assertIn(f"<b>{m}</b>", bloque)
         self.assertNotIn("Resuelto", bloque)
         self.assertIn(app.fmt_eur(str(900_000_000.0)), bloque)
+        # el enlace a PLACE sale con "&amp;" una sola vez (antes salía "&amp;amp;" y no abría la ficha)
+        self.assertIn('href="https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&amp;'
+                      'idEvl=inventado%2BAbC%3D"', bloque)
+        self.assertNotIn("&amp;amp;", bloque)
         # y fuera del bloque no están: ni en la tabla de contratos ni en las cifras
         resto = h.replace(h.split(BLOQUE, 1)[1].split("</details>", 1)[0], "")
         self.assertNotIn("Concesión inventada de abastecimiento", resto)
