@@ -23,6 +23,8 @@ Uso:
   python backend/informe_mercado.py --db COPIA.db --zip place_202610.zip --zip place_202611.zip \
          (--nif B30000000 | --sector "Limpieza" [--provincia murcia]) --salida informe.pdf [--titulo "..."]
   python backend/informe_mercado.py --db COPIA.db --zip ... --cpv 45 --provincia murcia --salida obras.pdf
+  python backend/informe_mercado.py --db COPIA.db --licitaciones-web --cpv 909 --provincia murcia --salida l.pdf
+         (licitaciones del día desde dinero-publico.com/convocatorias, sin pedir nada a PLACE; 06-12-2026)
   python backend/informe_mercado.py --sectores        (lista los sectores)
 """
 import argparse
@@ -518,7 +520,122 @@ def _f(x):
         return 0.0
 
 
+# ─── LICITACIONES ABIERTAS DESDE NUESTRA PROPIA WEB (decisión de César, 06-12-2026) ──────────────────────────────────
+# El ZIP mensual de PLACE no trae nada del mes en curso hasta que PLACE lo monta (el de diciembre seguía en el 30-11 el
+# día 6): las licitaciones de los PDF se quedaban viejas. La web las refresca cada día desde PLACE (tabla
+# «licitaciones», página /convocatorias), así que el informe las toma de ahí, sin pedirle nada a PLACE:
+#   --licitaciones-web [URL]   la página PÚBLICA /convocatorias (la misma de cualquier visitante: provincia y división
+#                              CPV del sector, una petición por página de 50). Sin datos de nadie en la dirección.
+#   --licitaciones-db COPIA    la tabla «licitaciones» de una copia de cache.db (todos los campos, sin red).
+# Con la página pública no se sabe el CPV entero, solo su división (45, 72, 90...): dentro de la división, si varios
+# sectores la comparten (90: limpieza y residuos), manda el objeto del contrato (sector_por_texto).
+WEB_LICITACIONES = "https://dinero-publico.com/convocatorias"
+_RX_LIC_FILA = re.compile(r'<tr><td>(?:<a class="conv-tit" href="([^"]*)"[^>]*>(.*?)</a>|(.*?))<div class="lid">(.*?)</div></td>'
+                          r'<td class="fue-importe">(.*?)<div class="lid">.*?</div></td><td[^>]*>(.*?)<div class="lid">',
+                          re.S)
+_RX_FECHA_WEB = re.compile(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{2}:\d{2}))?")
+
+
+def _eur_web(txt):
+    t = _txt_html(txt).replace("€", "").replace("\xa0", " ").strip()
+    if not re.search(r"\d", t):
+        return 0.0
+    return _f(t.replace(".", "").replace(" ", "").replace(",", "."))
+
+
+def leer_licitaciones_html(pagina, provincia="", division=""):
+    """[{id, url, titulo, organo, presupuesto, fin_plazo, estado, provincia, cpv2}] de una página de /convocatorias
+    (pestaña Licitaciones)."""
+    res = []
+    for url, tit_a, tit_b, lid, imp, plazo in _RX_LIC_FILA.findall(pagina):
+        m = _RX_FECHA_WEB.search(_txt_html(plazo))
+        if not m:
+            continue
+        fin = f"{m.group(3)}-{m.group(2)}-{m.group(1)} {m.group(4) or '23:59'}"
+        detalles = [_txt_html(x) for x in lid.split("·")]
+        url = _txt_html(url)
+        res.append({"id": url or _txt_html(tit_a or tit_b), "url": url, "titulo": _txt_html(tit_a or tit_b),
+                    "organo": detalles[0] if detalles else "", "presupuesto": _eur_web(imp), "fin_plazo": fin,
+                    "estado": "PUB", "provincia": provincia, "cpv": "", "cpvs": [], "cpv2": division,
+                    "actualizado": ""})
+    return res
+
+
+def _abrir_web(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "DineroPublico-informe-local/1.0"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def cargar_licitaciones_web(provincia, divisiones, ahora, margen_dias=0, base=WEB_LICITACIONES, info=None,
+                            abrir=_abrir_web, max_paginas=40):
+    """Licitaciones abiertas de la provincia en las divisiones CPV dadas, tal como las enseña /convocatorias, con el
+    mismo margen que cargar_licitaciones. abrir(url) -> HTML (se cambia en las pruebas para no salir a la red)."""
+    vistas, todas = set(), []
+    for division in divisiones:
+        for pag in range(1, max_paginas + 1):
+            q = {"provincia": provincia, "sector": division}
+            if pag > 1:
+                q["pag"] = str(pag)
+            try:
+                pagina = abrir(base + "?" + urllib.parse.urlencode(q))
+            except OSError as ex:
+                raise SystemExit(f"licitaciones: la web no contesta ({type(ex).__name__}); prueba más tarde o usa --zip")
+            nuevas = [x for x in leer_licitaciones_html(pagina, provincia, division) if x["id"] not in vistas]
+            vistas.update(x["id"] for x in nuevas)
+            todas += nuevas
+            if not nuevas or f"pag={pag + 1}" not in pagina:
+                break
+    ya = ahora.strftime("%Y-%m-%d %H:%M")
+    corte = (ahora + timedelta(days=margen_dias)).strftime("%Y-%m-%d %H:%M")
+    en_plazo = [r for r in todas if r["fin_plazo"] >= ya]
+    if info is not None:
+        info["datos_hasta"] = ahora.strftime("%Y-%m-%d")
+        info["fuente"] = "web"
+        info["cierran_ya"] = sum(1 for r in en_plazo if r["fin_plazo"] < corte)
+        info["corte"] = corte
+    return [r for r in en_plazo if r["fin_plazo"] >= corte]
+
+
+def cargar_licitaciones_db(copia, provincia, ahora, margen_dias=0, info=None):
+    """Lo mismo desde la tabla «licitaciones» de una copia de cache.db (solo lectura, sin red)."""
+    con = sqlite3.connect(f"file:{copia}?mode=ro", uri=True)
+    try:
+        filas = con.execute("SELECT id, actualizado, estado, fin_plazo, titulo, url, organo, provincia, cpv, cpv2, tipo, "
+                            "procedimiento, presupuesto, lotes, requisitos FROM licitaciones WHERE estado = 'PUB' "
+                            "AND provincia = ?", (provincia,)).fetchall()
+    finally:
+        con.close()
+    ya = ahora.strftime("%Y-%m-%d %H:%M")
+    corte = (ahora + timedelta(days=margen_dias)).strftime("%Y-%m-%d %H:%M")
+    res, act = [], ""
+    for (i, actualizado, estado, fin, tit, url, org, prov, cpv, cpv2, tipo, proc, pres, lotes, req) in filas:
+        act = max(act, actualizado or "")
+        if (fin or "") < ya:
+            continue
+        try:
+            req = json.loads(req) if req else {}
+        except ValueError:
+            req = {}
+        res.append({"id": i, "actualizado": actualizado, "estado": estado, "fin_plazo": fin, "titulo": tit, "url": url,
+                    "organo": org, "provincia": prov, "cpv": cpv or "", "cpvs": [cpv] if cpv else [], "cpv2": cpv2 or "",
+                    "tipo": tipo, "procedimiento": proc or "", "presupuesto": pres, "req": req if isinstance(req, dict) else {}})
+    if info is not None:
+        info["datos_hasta"] = act[:10]
+        info["fuente"] = "copia"
+        info["cierran_ya"] = sum(1 for r in res if r["fin_plazo"] < corte)
+        info["corte"] = corte
+    return [r for r in res if r["fin_plazo"] >= corte]
+
+
 def encaja(lic, sectores, prefijos_propios=()):
+    if not (lic.get("cpv") or lic.get("cpvs")) and lic.get("cpv2"):
+        # de la página pública solo se sabe la división CPV: si es de un solo sector, ese; si la comparten varios
+        # (90: limpieza y residuos), el objeto del contrato decide entre ellos
+        de_division = {s[0] for s in SECTORES if s[1] == lic["cpv2"]}
+        if len(de_division) == 1:
+            return next(iter(de_division)) in sectores
+        return sector_por_texto(lic.get("titulo")) in (de_division & set(sectores))
     cpvs = [re.sub(r"\D", "", c) for c in (lic.get("cpvs") or [lic.get("cpv") or ""]) if c]
     principal = re.sub(r"\D", "", lic.get("cpv") or "") or (cpvs[0] if cpvs else "")
     s_principal = sector_por_cpv(principal)
@@ -803,7 +920,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             sub = f"Sector: {E(A['sectores'][0])} · {E(lugar)}"
         h.append(P(f"{sub}<br/>Contratos adjudicados {periodo} · Licitaciones abiertas a {fecha_larga(ahora)}"
                    + (f" (datos de PLACE del {fecha_corta(datos_lic)})" if datos_lic and datos_lic < ahora.date()
-                      .isoformat() else ""), "sub"))
+                      .isoformat() and info_lic.get("fuente") != "web" else ""), "sub"))
         ab = A["abiertas"]
         imp_ab = sum(_f(x.get("presupuesto")) for x in ab)
         h.append(kpis([
@@ -1037,7 +1154,9 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             "El sector "
             "sale del código CPV y, si no lo hay, del objeto del contrato. Licitaciones abiertas: las publicadas en "
             "la Plataforma con el plazo abierto en la fecha del informe"
-            + (f", según los datos de la Plataforma del {fecha_corta(datos_lic)}" if datos_lic else "")
+            + (", según la lista de dinero-publico.com/convocatorias de ese día, que se actualiza a diario desde la "
+               "Plataforma" if info_lic.get("fuente") == "web" else
+               f", según los datos de la Plataforma del {fecha_corta(datos_lic)}" if datos_lic else "")
             + " (no incluye las que un organismo publique "
             "solo en su propio perfil). Solo se identifican personas jurídicas; los contratos de autónomos y "
             "personas físicas se cuentan sin nombre. Compruebe siempre los pliegos en el anuncio oficial antes de "
@@ -1101,6 +1220,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--db")
     ap.add_argument("--zip", action="append", default=[])
+    ap.add_argument("--licitaciones-web", nargs="?", const=WEB_LICITACIONES, default="",
+                    help="licitaciones abiertas de la página pública /convocatorias de la web (en vez de los ZIP)")
+    ap.add_argument("--licitaciones-db", default="", help="licitaciones abiertas de la tabla de una copia de cache.db")
     ap.add_argument("--nif")
     ap.add_argument("--sector")
     ap.add_argument("--cpv", help="código CPV (o su principio, p. ej. 45 o 909): el sector es el que le corresponde")
@@ -1132,8 +1254,20 @@ def main(argv=None):
     desde = a.desde or f"{int(hasta[:4]) - 2}{hasta[4:]}"
     contratos = cargar_contratos(a.db, a.provincia, desde, hasta)
     info = {}
-    lic = cargar_licitaciones(a.zip, a.provincia, ahora, margen_dias=a.margen_dias, info=info) if a.zip else []
+    if sum(map(bool, (a.zip, a.licitaciones_web, a.licitaciones_db))) > 1:
+        ap.error("las licitaciones salen de un solo sitio: --zip, --licitaciones-web o --licitaciones-db")
+    if a.licitaciones_web:
+        divisiones = sorted({s[1] for s in SECTORES if s[0] == a.sector} if a.sector else
+                            {s[1] for s in SECTORES})     # con --nif: todas (el filtro por sector va después)
+        lic = cargar_licitaciones_web(a.provincia, divisiones, ahora, margen_dias=a.margen_dias,
+                                      base=a.licitaciones_web, info=info)
+    elif a.licitaciones_db:
+        lic = cargar_licitaciones_db(a.licitaciones_db, a.provincia, ahora, margen_dias=a.margen_dias, info=info)
+    else:
+        lic = cargar_licitaciones(a.zip, a.provincia, ahora, margen_dias=a.margen_dias, info=info) if a.zip else []
     A = analizar(contratos, lic, sector=a.sector, nif=a.nif)   # con --nif, --sector fija el sector
+    if a.licitaciones_web or a.licitaciones_db:
+        A["lic_info"] = info
     if a.zip:
         A["lic_info"] = info
         dh = (info.get("datos_hasta") or "")[:10]
