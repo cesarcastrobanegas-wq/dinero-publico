@@ -31726,7 +31726,7 @@ def _lista_espera_resp(metodo, params):
 # empresa, correo, provincia, sector o CPV principal, comentario) con dos casillas SEPARADAS y sin marcar: privacidad
 # (obligatoria) y aviso del servicio (opcional); de cada una se guarda la fecha y el texto exacto. Doble confirmación:
 # el correo lleva un enlace y, sin pulsarlo, no se hace nada más. Al confirmar, aviso a César con los datos y correo
-# de «recibido» a la persona. El informe lo prepara César a mano (informe_mercado.py). Panel en
+# de «recibido» a la persona. El informe se genera solo (informe_gratis_auto.py) y sale únicamente con «Enviar» del panel. Panel en
 # /admin/revision/interesados (sesión con el ADMIN_TOKEN; /admin/interesados lleva allí): lista, CSV, «informe
 # enviado» y borrar. Sin precios ni planes: «servicio en preparación». Reglas y almacén en informe_gratis.py; fichero
 # propio en DATA_DIR (en Render, /var/data), nunca en el repositorio ni en cache.db.
