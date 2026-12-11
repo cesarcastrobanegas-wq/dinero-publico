@@ -55,7 +55,7 @@ PROVINCIAS = _LE.PROVINCIAS
 _RE_CPV = re.compile(r"\d{2,8}(?:-\d)?")
 _CAMPOS = ("id", "creado", "nombre", "empresa", "correo", "provincia", "sector", "cpv", "comentario", "idioma",
            "estado", "confirmado", "informe_enviado", "privacidad_texto", "privacidad_ts", "aviso_servicio",
-           "aviso_texto", "aviso_ts", "ultimo_correo")
+           "aviso_texto", "aviso_ts", "ultimo_correo", "informe_estado", "informe_nota", "informe_ts")
 _ESQUEMA = """
 CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS solicitudes (
@@ -125,6 +125,13 @@ class Almacen:
         self.db = sqlite3.connect(ruta, check_same_thread=False, timeout=30)
         with self.lock:
             self.db.executescript(_ESQUEMA)
+            # 10-12-2026: el informe se genera solo al confirmar (informe_gratis_auto.py) y espera a César en el panel
+            for col in ("informe_estado TEXT NOT NULL DEFAULT ''", "informe_nota TEXT NOT NULL DEFAULT ''",
+                        "informe_ts REAL"):
+                try:
+                    self.db.execute(f"ALTER TABLE solicitudes ADD COLUMN {col}")
+                except sqlite3.OperationalError:
+                    pass
             if not self._ajuste("clave_firma"):
                 self.db.execute("INSERT INTO ajustes VALUES ('clave_firma', ?)", (secrets.token_hex(32),))
             self.db.commit()
@@ -231,6 +238,49 @@ class Almacen:
                                   (ahora if enviado else None, sid))
             self.db.commit()
             return cur.rowcount > 0
+
+    # ── informe generado solo (10-12-2026) ──────────────────────────────────────────────────────────────────────
+    def poner_informe(self, sid, estado, nota="", ahora=None):
+        """Anota el estado del informe (ver informe_gratis_auto). Solo en solicitudes confirmadas y nunca pisa
+        «enviado». Devuelve True si cambió."""
+        with self.lock:
+            cur = self.db.execute(
+                "UPDATE solicitudes SET informe_estado=?, informe_nota=?, informe_ts=? WHERE id=? AND "
+                "estado='confirmada' AND informe_estado NOT IN ('enviado', 'enviando')",
+                (estado, str(nota or "")[:300], time.time() if ahora is None else ahora, sid))
+            self.db.commit()
+            return cur.rowcount > 0
+
+    def tomar_para_enviar(self, sid):
+        """Paso previo al envío del informe: lo pasa a «enviando» SOLO si está confirmada, sin enviar y con el informe
+        hecho («pendiente_revisar» o «revisar_a_mano»). Así dos clics seguidos no mandan dos correos. Devuelve el
+        estado que tenía (para devolverlo si el envío falla) o "" si no se puede enviar."""
+        with self.lock:
+            s = self._solicitud(sid)
+            if (not s or s["estado"] != "confirmada" or s["informe_enviado"]
+                    or s["informe_estado"] not in ("pendiente_revisar", "revisar_a_mano")):
+                return ""
+            self.db.execute("UPDATE solicitudes SET informe_estado='enviando' WHERE id=?", (sid,))
+            self.db.commit()
+            return s["informe_estado"]
+
+    def informe_enviado(self, sid, ahora=None):
+        ahora = time.time() if ahora is None else ahora
+        with self.lock:
+            self.db.execute("UPDATE solicitudes SET informe_estado='enviado', informe_enviado=?, informe_ts=? "
+                            "WHERE id=?", (ahora, ahora, sid))
+            self.db.commit()
+
+    def devolver_estado(self, sid, estado):
+        """Si el envío falla, la solicitud vuelve al estado que tenía (se puede volver a pulsar «Enviar»)."""
+        with self.lock:
+            self.db.execute("UPDATE solicitudes SET informe_estado=? WHERE id=? AND informe_estado='enviando'",
+                            (estado, sid))
+            self.db.commit()
+
+    def ids(self):
+        with self.lock:
+            return {r[0] for r in self.db.execute("SELECT id FROM solicitudes")}
 
     def borrar(self, sid):
         with self.lock:

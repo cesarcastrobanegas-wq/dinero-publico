@@ -65,6 +65,10 @@ try:
 except ImportError:
     import informe_gratis as IGRA
 try:
+    from . import informe_gratis_auto as IGAUTO
+except ImportError:
+    import informe_gratis_auto as IGAUTO
+try:
     from . import licitaciones_guia as _LIC_GUIA
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
@@ -17814,6 +17818,16 @@ def _revision_wsgi(method, path, qs, environ):
         return _informe_gratis_panel_html(cookie, qs.get("hecho", [""])[0])
     if path == "/admin/revision/interesados.csv":
         return _informe_gratis_csv()
+    if path == "/admin/revision/interesados/informe":
+        sid = qs.get("s", [""])[0]
+        ruta = _informe_gratis_pdf(sid) if sid.isdigit() else ""
+        if not ruta or not os.path.exists(ruta):
+            return 404, {"Content-Type": "text/plain; charset=utf-8", "Content-Length": "17"}, b"No hay informe..."
+        with open(ruta, "rb") as fpdf:
+            cuerpo = fpdf.read()
+        return 200, {"Content-Type": "application/pdf", "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
+                     "Content-Disposition": f'inline; filename="informe-{sid}.pdf"',
+                     "Content-Length": str(len(cuerpo))}, cuerpo
     if path == "/admin/revision/socios/vista" and FILTRO_FORMULARIO:
         return _socios_vista_html(qs.get("p", [""])[0])
     if path == "/admin/revision/visitas":
@@ -31712,7 +31726,7 @@ def _lista_espera_resp(metodo, params):
 # empresa, correo, provincia, sector o CPV principal, comentario) con dos casillas SEPARADAS y sin marcar: privacidad
 # (obligatoria) y aviso del servicio (opcional); de cada una se guarda la fecha y el texto exacto. Doble confirmación:
 # el correo lleva un enlace y, sin pulsarlo, no se hace nada más. Al confirmar, aviso a César con los datos y correo
-# de «recibido» a la persona. El informe lo prepara César a mano (informe_mercado.py). Panel en
+# de «recibido» a la persona. El informe se genera solo (informe_gratis_auto.py) y sale únicamente con «Enviar» del panel. Panel en
 # /admin/revision/interesados (sesión con el ADMIN_TOKEN; /admin/interesados lleva allí): lista, CSV, «informe
 # enviado» y borrar. Sin precios ni planes: «servicio en preparación». Reglas y almacén en informe_gratis.py; fichero
 # propio en DATA_DIR (en Render, /var/data), nunca en el repositorio ni en cache.db.
@@ -31741,6 +31755,7 @@ def _informe_gratis_limpieza_bg():
     while True:
         try:
             r = _informe_gratis_almacen().limpiar()
+            r["pdf_huerfanos"] = _informe_gratis_pdfs_huerfanos()
             if any(r.values()):
                 print(f"[informe-gratis] limpieza: {r}", flush=True)
         except Exception as e:
@@ -31909,7 +31924,8 @@ def _informe_gratis_correo_aviso(sol):
               f"Casilla 2 (aviso del servicio): "
               + (f"sí, {f(sol['aviso_ts'])}: {sol['aviso_texto']}" if sol["aviso_servicio"] else "no") +
               f"\n\nPanel: {SITE_URL}/admin/revision/interesados\n"
-              f"El informe se prepara a mano con informe_mercado.py. Si respondes a este correo, le escribes a la persona.\n")
+              f"El informe se genera solo y queda en el panel como «Pendiente de revisar» o «Revisar a mano». NO se "
+              f"envía nada hasta que pulses «Enviar» en el panel. Si respondes a este correo, le escribes a la persona.\n")
     return {"from": _avisos_remitente(), "to": [_avisos_destino()[0]], "reply_to": sol["correo"],
             "subject": f"Informe gratis: {sol['empresa']} · {sector if sol['sector'] else 'CPV ' + sol['cpv']} · {sol['provincia']}"[:150],
             "text": cuerpo}
@@ -31932,6 +31948,144 @@ def _informe_gratis_enviar(clase, sid, payload):
         except Exception as e:
             alm.registrar_envio(clase, sid, None, type(e).__name__)
     threading.Thread(target=_hilo, daemon=True, name=f"informe-gratis-{clase}").start()
+
+
+# ── informe generado solo al confirmar (10-12-2026, ver informe_gratis_auto.py) ─────────────────────────────────
+# Al confirmar el correo, la solicitud entra en una cola y UN hilo genera los informes de uno en uno (cada uno lee las
+# fichas de una provincia: no se hacen dos a la vez). El PDF queda en DATA_DIR/informes_gratis/<id>.pdf (nunca en el
+# repositorio) y la solicitud en «Pendiente de revisar» o «Revisar a mano». NADA se envía solo: el correo con el PDF
+# sale únicamente desde el botón «Enviar» del panel (_informe_gratis_enviar_informe).
+_INFORME_GRATIS_COLA = None
+_informe_gratis_cola_lock = threading.Lock()
+
+
+def _informe_gratis_dir():
+    return os.path.join(DATA_DIR, "informes_gratis")
+
+
+def _informe_gratis_pdf(sid):
+    return os.path.join(_informe_gratis_dir(), f"{int(sid)}.pdf")
+
+
+def _informe_gratis_borrar_pdf(sid):
+    try:
+        os.remove(_informe_gratis_pdf(sid))
+    except OSError:
+        pass
+
+
+def _informe_gratis_borrar(sid):
+    """Baja o borrado desde el panel: la fila y su PDF."""
+    _informe_gratis_borrar_pdf(sid)
+    return _informe_gratis_almacen().borrar(int(sid))
+
+
+def _informe_gratis_pdfs_huerfanos():
+    """Borra los PDF cuya solicitud ya no existe (la limpieza de 7 días y 12 meses borra filas). Devuelve cuántos."""
+    try:
+        nombres = os.listdir(_informe_gratis_dir())
+    except OSError:
+        return 0
+    vivos, n = _informe_gratis_almacen().ids(), 0
+    for nombre in nombres:
+        base = nombre.split(".")[0]
+        if base.isdigit() and int(base) not in vivos:
+            try:
+                os.remove(os.path.join(_informe_gratis_dir(), nombre))
+                n += 1
+            except OSError:
+                pass
+    return n
+
+
+def _informe_gratis_generar(sid):
+    """Genera el informe de una solicitud confirmada (en el hilo de la cola). Nunca envía nada."""
+    alm = _informe_gratis_almacen()
+    sol = alm.solicitud(sid)
+    if not sol or sol["estado"] != "confirmada" or sol["informe_estado"] in ("enviado", "enviando"):
+        return None
+    try:
+        r = IGAUTO.generar(sol, DB_FILE, _filtro_licitaciones_abiertas(), _ahora_madrid().replace(tzinfo=None),
+                           _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA))
+    except Exception as e:
+        r = {"estado": IGAUTO.A_MANO, "nota": f"error al generar ({type(e).__name__}: {str(e)[:120]})", "pdf": ""}
+    if not r.get("pdf"):
+        _informe_gratis_borrar_pdf(sid)
+    alm.poner_informe(sid, r["estado"], r["nota"])
+    print(f"[informe-gratis] informe de la solicitud {sid}: {r['estado']} ({r['nota']})", flush=True)
+    return r
+
+
+def _informe_gratis_cola_hilo(cola):
+    while True:
+        sid = cola.get()
+        try:
+            _informe_gratis_generar(sid)
+        except Exception as e:
+            print(f"[informe-gratis] cola: ERROR con {sid} ({type(e).__name__}: {e})", flush=True)
+        finally:
+            cola.task_done()
+
+
+def _informe_gratis_encolar(sid):
+    """Pone la solicitud en «Generando…» y en la cola (un solo hilo para todas)."""
+    global _INFORME_GRATIS_COLA
+    import queue
+    if not _informe_gratis_almacen().poner_informe(sid, IGAUTO.GENERANDO, ""):
+        return False
+    with _informe_gratis_cola_lock:
+        if _INFORME_GRATIS_COLA is None:
+            _INFORME_GRATIS_COLA = queue.Queue()
+            threading.Thread(target=_informe_gratis_cola_hilo, args=(_INFORME_GRATIS_COLA,), daemon=True,
+                             name="informe-gratis-generar").start()
+    _INFORME_GRATIS_COLA.put(int(sid))
+    return True
+
+
+def _informe_gratis_correo_informe(alm, sol, pdf):
+    """El correo con el informe (en el idioma de la persona), con el PDF adjunto y la baja de un clic."""
+    datos = _t("{empresa} ({sector}, {provincia})").format(empresa=sol["empresa"], sector=_informe_gratis_sector_txt(sol),
+                                                           provincia=_t(sol["provincia"]))
+    parrafos = [_t("Hola, {nombre}:").format(nombre=sol["nombre"]),
+                _t("Te enviamos adjunto el informe de contratación pública que pediste para {datos}.").format(datos=datos),
+                _t("Está hecho con datos públicos de la Plataforma de Contratación del Sector Público, los boletines oficiales y los contratos menores que publican los ayuntamientos. Comprueba siempre los pliegos en el anuncio oficial antes de presentarte a una licitación."),
+                _t("Si tienes cualquier duda, responde a este correo.")]
+    payload = _informe_gratis_payload(alm, sol, _t("Tu informe de contratación pública"), parrafos)
+    payload["attachments"] = [{"filename": "informe-contratacion-publica.pdf",
+                               "content": base64.b64encode(pdf).decode("ascii")}]
+    destino = _avisos_destino()[0]
+    if destino:
+        payload["reply_to"] = destino
+    return payload
+
+
+def _informe_gratis_enviar_informe(sid):
+    """Botón «Enviar» del panel: el ÚNICO sitio desde el que sale el informe. Síncrono: solo queda «enviado» si Resend
+    lo acepta. Devuelve la clave del aviso del panel."""
+    alm = _informe_gratis_almacen()
+    sol = alm.solicitud(sid)
+    if not sol or not os.path.exists(_informe_gratis_pdf(sid)):
+        return "sin_informe"
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key:
+        alm.registrar_envio("informe", sid, None, "falta RESEND_API_KEY")
+        return "sin_resend"
+    previo = alm.tomar_para_enviar(sid)
+    if not previo:
+        return "no_enviable"
+    try:
+        with open(_informe_gratis_pdf(sid), "rb") as f:
+            pdf = f.read()
+        payload = _alertas_en_idioma(sol["idioma"], _informe_gratis_correo_informe, alm, sol, pdf)
+        codigo, texto = _aviso_comentarios_enviar(payload, api_key, "informe-gratis-informe")
+    except Exception as e:
+        codigo, texto = None, type(e).__name__
+    alm.registrar_envio("informe", sid, codigo, "" if codigo and codigo < 300 else _RE_CORREO_EN_TEXTO.sub("***@***", texto or ""))
+    if codigo and codigo < 300:
+        alm.informe_enviado(sid)
+        return "informe_enviado"
+    alm.devolver_estado(sid, previo)
+    return "fallo_envio"
 
 
 # ── páginas públicas ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -31985,11 +32139,12 @@ def _informe_gratis_post(path, params):
             _informe_gratis_enviar("aviso", sol["id"], _informe_gratis_correo_aviso(sol))
             _informe_gratis_enviar("recibido", sol["id"],
                                    _alertas_en_idioma(sol["idioma"], _informe_gratis_correo_recibido, alm, sol))
+            _informe_gratis_encolar(sol["id"])          # 10-12-2026: se genera solo; NO se envía hasta el panel
         return _alertas_pagina_simple(_t("Correo confirmado"), f'<div class="caja"><p>{_t("Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en unos días.")}</p><p class="sub">{_t("En cada correo tendrás un enlace para darte de baja con un clic.")}</p></div><p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")}</a></p>')
     if path == IGRA.RUTA + "/baja":
         alm = _informe_gratis_almacen()
         if p("s").isdigit() and alm.firma_valida("baja", p("s"), p("k")):
-            alm.borrar(int(p("s")))
+            _informe_gratis_borrar(p("s"))
         return _alertas_pagina_simple(_t("Te has dado de baja"), f'<div class="caja"><p>{_t("Hemos borrado tus datos. No recibirás más mensajes.")}</p></div><p><a href="/">{_t("Volver al inicio")}</a></p>')
     return None
 
@@ -32024,7 +32179,11 @@ def _informe_gratis_panel_accion(accion, sid):
     if accion == "no_enviado":
         return "no_enviado" if alm.marcar_enviado(int(sid), enviado=False) else ""
     if accion == "borrar":
-        return "borrado" if alm.borrar(int(sid)) else ""
+        return "borrado" if _informe_gratis_borrar(sid) else ""
+    if accion == "enviar_informe":
+        return _informe_gratis_enviar_informe(int(sid))
+    if accion == "regenerar":
+        return "regenerando" if _informe_gratis_encolar(int(sid)) else ""
     return ""
 
 
@@ -32033,7 +32192,8 @@ def _informe_gratis_panel_html(cookie, hecho=""):
               '<div class="aviso"><b>APAGADO.</b> Falta INFORME_GRATIS_ACTIVO=1 en Render: /informe-gratis da 404, no '
               'hay enlaces y no se guarda nada.</div>')
     cab = ('<h1>Informe gratis: interesados</h1><p class="sub"><a href="/admin/revision">← Cola de revisión</a> · '
-           'horas peninsulares · el informe se prepara a mano con informe_mercado.py</p>')
+           'horas peninsulares · el informe se genera solo al confirmar el correo y <b>no se envía nada hasta que '
+           'pulses «Enviar»</b></p>')
     if not os.path.exists(_informe_gratis_ruta_db()):
         return _revision_pagina("Informe gratis: interesados", cab + estado + '<p class="sub">Todavía no hay ninguna solicitud.</p>')
     alm = _informe_gratis_almacen()
@@ -32043,6 +32203,32 @@ def _informe_gratis_panel_html(cookie, hecho=""):
     resumen = (f'<p>Confirmadas: <b>{r.get("confirmada", 0)}</b> · informe enviado: {r["informe_enviado"]} · '
                f'quieren el aviso del servicio: {r["aviso_servicio"]} · sin confirmar: {r.get("pendiente", 0)} '
                f'(se borran solas a los 7 días) · <a href="/admin/revision/interesados.csv"><b>Exportar CSV</b></a></p>')
+
+    def informe(s):
+        """Columna «Informe»: estado, nota y botones (10-12-2026)."""
+        if s["estado"] != "confirmada":
+            return "—"
+        est = s.get("informe_estado") or ""
+        etiqueta = IGAUTO.ETIQUETA_ESTADO.get(est, est)
+        color = {"pendiente_revisar": "#1b5e20", "revisar_a_mano": "#b45309", "enviado": "#5b6475"}.get(est, "#1d2433")
+        h = f'<b style="color:{color}">{esc(etiqueta)}</b>'
+        if s.get("informe_nota"):
+            h += f'<br><span class="sub">{esc(s["informe_nota"])}</span>'
+        botones = ""
+        if os.path.exists(_informe_gratis_pdf(s["id"])):
+            botones += (f'<a href="/admin/revision/interesados/informe?s={s["id"]}" target="_blank" '
+                        f'rel="noopener">Ver informe</a> ')
+            if est in ("pendiente_revisar", "revisar_a_mano") and not s["informe_enviado"]:
+                aviso = ("Este informe está en «Revisar a mano». ¿Enviarlo igualmente a " if est == "revisar_a_mano"
+                         else "¿Enviar el informe a ") + s["correo"] + "?"
+                botones += (f'<button type="submit" name="accion" value="enviar_informe" '
+                            f'onclick="return confirm({esc(json.dumps(aviso))})">Enviar</button> ')
+        if est not in ("enviado", "enviando", "generando") and not s["informe_enviado"]:
+            botones += '<button type="submit" name="accion" value="regenerar" class="sec">Volver a generar</button>'
+        if botones:
+            h += (f'<form method="post" action="/admin/revision/interesados/accion" class="acc">{csrf}'
+                  f'<input type="hidden" name="s" value="{s["id"]}">{botones}</form>')
+        return h
 
     def acciones(s):
         if s["estado"] != "confirmada":
@@ -32061,19 +32247,24 @@ def _informe_gratis_panel_html(cookie, hecho=""):
         f'<td>{esc(s["nombre"])}</td><td>{esc(s["empresa"])}</td><td>{esc(s["correo"])}</td><td>{esc(s["provincia"])}</td>'
         f'<td>{esc(IGRA.SECTOR_ETIQUETA.get(s["sector"], s["sector"]))}{"<br>CPV " + esc(s["cpv"]) if s["cpv"] else ""}</td>'
         f'<td>{esc(s["comentario"])}</td><td>{"sí" if s["aviso_servicio"] else "no"}</td><td>{esc(s["idioma"])}</td>'
-        f'<td>{f(s["informe_enviado"]) if s["informe_enviado"] else "—"}</td><td>{acciones(s)}</td></tr>'
+        f'<td>{informe(s)}</td><td>{f(s["informe_enviado"]) if s["informe_enviado"] else "—"}</td><td>{acciones(s)}</td></tr>'
         for s in alm.lista())
     envios = "".join(
         f'<tr><td>{f(e["ts"])}</td><td>{esc(e["clase"])}</td><td>{e["solicitud_id"] or ""}</td>'
         f'<td>{"sí" if e["codigo"] and e["codigo"] < 300 else "NO"} ({e["codigo"]})</td><td>{esc(e["detalle"] or "")}</td></tr>'
         for e in alm.envios())
     aviso = {"enviado": "Marcado como enviado.", "no_enviado": "Quitada la marca de enviado.",
-             "borrado": "Solicitud borrada."}.get(hecho, "")
+             "borrado": "Solicitud borrada.", "informe_enviado": "Informe ENVIADO por correo (Resend lo ha aceptado).",
+             "fallo_envio": "NO se ha podido enviar: Resend no lo aceptó (ver «Correos» abajo). Sigue sin enviar.",
+             "sin_resend": "NO se ha enviado: falta RESEND_API_KEY en Render.",
+             "sin_informe": "No hay informe generado para esa solicitud.",
+             "no_enviable": "No se puede enviar: ya está enviado o en marcha.",
+             "regenerando": "Generando el informe otra vez: recarga la página en un momento."}.get(hecho, "")
     vacio = lambda n: f'<tr><td colspan="{n}" class="sub">Nada todavía.</td></tr>'
     return _revision_pagina("Informe gratis: interesados", f"""<style>.t{{border-collapse:collapse;width:100%;background:#fff;font-size:13px;margin:8px 0 22px}}
 .t th,.t td{{border:1px solid #dde1e7;padding:6px 8px;text-align:left;vertical-align:top}}.t th{{background:#eef1f6}}</style>
 {cab}{estado}{f'<div class="aviso">{esc(aviso)}</div>' if aviso else ''}{resumen}
-<table class="t"><tr><th>Alta</th><th>Estado</th><th>Nombre</th><th>Empresa</th><th>Correo</th><th>Provincia</th><th>Sector / CPV</th><th>Comentario</th><th>Aviso del servicio</th><th>Idioma</th><th>Informe enviado</th><th></th></tr>{filas or vacio(12)}</table>
+<table class="t"><tr><th>Alta</th><th>Estado</th><th>Nombre</th><th>Empresa</th><th>Correo</th><th>Provincia</th><th>Sector / CPV</th><th>Comentario</th><th>Aviso del servicio</th><th>Idioma</th><th>Informe</th><th>Informe enviado</th><th></th></tr>{filas or vacio(13)}</table>
 <p class="sub">El texto exacto y la fecha de cada casilla aceptada van en el CSV (columnas privacidad_* y aviso_*).</p>
 <h2 style="font-size:16px">Correos (los 50 últimos, sin la dirección)</h2>
 <table class="t"><tr><th>Cuándo</th><th>Clase</th><th>Solicitud</th><th>Aceptado por Resend</th><th>Respuesta</th></tr>{envios or vacio(5)}</table>""")
@@ -36136,7 +36327,7 @@ def _app_wsgi(environ, start_response):
         # Baja de un clic desde el programa de correo (RFC 8058): borra la solicitud entera.
         sid, firma = qs.get("s", [""])[0], qs.get("k", [""])[0]
         if sid.isdigit() and _informe_gratis_almacen().firma_valida("baja", sid, firma):
-            _informe_gratis_almacen().borrar(int(sid))
+            _informe_gratis_borrar(sid)
         code, headers, body = _resp("ok", content_type="text/plain; charset=utf-8")
     elif ALERTAS_ACTIVAS and method == "POST" and path == "/alertas/baja-correo":
         # Baja de un clic desde el programa de correo (RFC 8058): la clave viaja en la dirección de la cabecera

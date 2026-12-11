@@ -4165,3 +4165,19 @@ msgstr "Mezuak Resend-en bidez bidaltzen dira (Plus Five Five, Inc., Estatu Batu
 #: app.py (encargados Resend y Render, 09-12-2026)
 msgid "Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">acuerdo de tratamiento de datos</a>."
 msgstr "Datuak Render-en zerbitzarietan gordetzen dira (Estatu Batuak), webgunearen ostatuan, tratamenduaren eragile gisa. Estatu Batuetarako transferentzia EB-AEB Datuen Pribatutasun Esparruaren babesean egiten da (Render esparru horri atxikita dago) eta, esparru hori aplikatzeari utziko balitzaio, Europako Batzordeak onartutako kontratu-klausula estandarren bidez (2021/914 Erabakia), haren <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">datuen tratamendu-akordioaren</a> arabera."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Te enviamos adjunto el informe de contratación pública que pediste para {datos}."
+msgstr "Eskatu zenuen kontratazio publikoko txostena erantsita bidaltzen dizugu: {datos}."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Está hecho con datos públicos de la Plataforma de Contratación del Sector Público, los boletines oficiales y los contratos menores que publican los ayuntamientos. Comprueba siempre los pliegos en el anuncio oficial antes de presentarte a una licitación."
+msgstr "Datu publikoekin egina dago: Sektore Publikoko Kontratazio Plataforma, aldizkari ofizialak eta udalek argitaratzen dituzten kontratu txikiak. Lizitazio batera aurkeztu aurretik, egiaztatu beti pleguak iragarki ofizialean."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Si tienes cualquier duda, responde a este correo."
+msgstr "Zalantzarik baduzu, erantzun mezu honi."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Tu informe de contratación pública"
+msgstr "Zure kontratazio publikoko txostena"
