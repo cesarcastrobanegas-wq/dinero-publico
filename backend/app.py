@@ -5770,8 +5770,33 @@ def _arreglar_tildes(t):
     return t
 
 
+# Entidades HTML completas (con punto y coma): «&amp;», «&quot;», «&#39;», «&#xD;»... Sin punto y coma no se tocan,
+# para no comerse un «&GT» o un «&COPY» que sean parte de un nombre de empresa.
+_RE_ENTIDAD_HTML = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
+
+
+def texto_sin_entidades(t):
+    """Texto de una fuente tal como se guardó → texto plano. PLACE (feed de menores y formales), Getafe, la PSCP y
+    otras fuentes dejan en la base «&amp;», «&quot;» o «&#39;» (09-12-2026, copia del 05-11: unos 6.000 nombres de
+    adjudicatario y 53.000 objetos de contratos menores, 15 títulos de formales, nombres de entidades locales...).
+    Pasados por html.escape salían «&amp;amp;» y en la ficha se leía «LALUMIER EVENTOS &amp; COMUNICACIÓN» (Fortuna).
+    Dos pasadas como mucho: hay alguno codificado dos veces («&amp;lt;»)."""
+    t = str(t or "")
+    for _ in range(2):
+        if "&" not in t:
+            break
+        nuevo = _RE_ENTIDAD_HTML.sub(lambda m: html.unescape(m.group(0)), t)
+        if nuevo == t:
+            break
+        t = nuevo
+    return t
+
+
 def esc(s):
-    return html.escape(_arreglar_tildes(str(s or "")).translate(_TABLA_CONTROLES), quote=True)
+    """Texto listo para HTML (contenido y atributos). Primero se descodifican las entidades que traen las fuentes
+    (texto_sin_entidades): lo que sale va siempre escapado una sola vez, también las direcciones guardadas con
+    «&amp;», así que un esc(url) ya no deja «&amp;amp;» aunque se olvide el html.unescape (09-12-2026)."""
+    return html.escape(_arreglar_tildes(texto_sin_entidades(s)).translate(_TABLA_CONTROLES), quote=True)
 
 
 INDICE_CARGOS_PUBLICOS = _construir_indice_cargos_publicos()
@@ -26699,11 +26724,13 @@ def render_landing_html(datos, provincia="murcia"):
 
 
 def _contrato_json(c, municipio):
-    """Representación JSON de un contrato para el buscador avanzado (/api/buscar)."""
+    """Representación JSON de un contrato para el buscador avanzado (/api/buscar). Empresa, título y enlace sin las
+    entidades con que se guardan (09-12-2026): el navegador los pinta con textContent y a.href, así que «&amp;» salía
+    tal cual en el nombre y el enlace a PLACE («...&amp;idEvl=») no abría la ficha."""
     return {
         "municipio": municipio,
-        "empresa": c.get("empresa", ""),
-        "titulo": c.get("titulo", ""),
+        "empresa": texto_sin_entidades(c.get("empresa", "")),
+        "titulo": texto_sin_entidades(c.get("titulo", "")),
         "importe": c.get("importe", "") or "No localizado",
         "importe_num": c.get("importe_num", 0.0) or 0.0,
         "importe_tipo": c.get("importe_tipo", ""),
@@ -26711,7 +26738,7 @@ def _contrato_json(c, municipio):
         "directivo": _directivo_contrato(c)[0],
         "cargo": _directivo_contrato(c)[1],
         **_borme_fuente_api(c.get("empresa", ""), c.get("nif", "")),
-        "url": c.get("url", ""),
+        "url": texto_sin_entidades(c.get("url", "")),
         "licitacion_id": c.get("licitacion_id", ""),
     }
 
@@ -27062,7 +27089,7 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
                 g = grupos.get(emp)
                 if g is None:
                     directivo, cargo_dir = ix.dir_par[k]
-                    g = grupos[emp] = {"empresa": emp, "directivo": directivo, "cargo": cargo_dir, "contratos": [],
+                    g = grupos[emp] = {"empresa": texto_sin_entidades(emp), "directivo": directivo, "cargo": cargo_dir, "contratos": [],
                                        "total": 0.0}
                 g["contratos"].append(p)
                 g["total"] += imp[p]
@@ -27187,7 +27214,7 @@ def api_buscar(tipo, q, datos, provincia=None):
                 directivo, cargo_dir = _directivo_contrato(c)
                 if directivo and q_norm in normalizar(directivo):
                     emp = c.get("empresa", "")
-                    g = grupos.setdefault(emp, {"empresa": emp, "directivo": directivo,
+                    g = grupos.setdefault(emp, {"empresa": texto_sin_entidades(emp), "directivo": directivo,
                                                  "cargo": cargo_dir, "contratos": [], "total": 0.0})
                     g["contratos"].append(_contrato_json(c, muni))
                     g["total"] += c.get("importe_num", 0.0) or 0.0
