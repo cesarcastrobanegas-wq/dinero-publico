@@ -65,6 +65,10 @@ try:
 except ImportError:
     import informe_gratis as IGRA
 try:
+    from . import homonimos_place as HOM
+except ImportError:
+    import homonimos_place as HOM
+try:
     from . import licitaciones_guia as _LIC_GUIA
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
@@ -8223,6 +8227,9 @@ def _entry_to_contratos(entry_xml):
             cp_postal = _re_tag_block("PostalAddress", cp_party)
             if cp_postal:
                 cp_organo = _re_tag("PostalZone", cp_postal)
+    # Homónimos (09-12-2026, HOMONIMOS_REGLA_ORGANO): DIR3 del órgano y de sus padres en la jerarquía de PLACE, y NUTS
+    # del lugar de ejecución, para decidir la provincia sin depender del código postal (ver homonimos_place.py).
+    datos_organo = _datos_organo_place(entry_xml, cp_bloque) if HOMONIMOS_REGLA_ORGANO else {}
 
     # ── importe fallback ──────────────────────────────────────────────────────
     if not importe_raw:
@@ -8280,6 +8287,7 @@ def _entry_to_contratos(entry_xml):
         "titulo":        titulo[:200],
         "organo":        organo,
         "cp":            cp_organo,
+        **datos_organo,
         "empresa":       empresa or "No localizada",
         "nif":           nif,
         "importe":       importe or "No localizado",
@@ -9124,11 +9132,106 @@ def _cp_provincias_de_nombre(municipio):
     return _CP_PROVINCIAS_POR_NOMBRE.get(normalizar(municipio))
 
 
+# ── Homónimos por los datos del órgano (09-12-2026, encargo de César: medir y programar, NO aplicar) ──────────────
+# Apagada por defecto. Encendida (HOMONIMOS_REGLA_ORGANO=1): (a) lo que entra nuevo de PLACE guarda el DIR3 del órgano
+# y el NUTS del lugar de ejecución, y un homónimo decide su provincia por ellos (homonimos_place.py); (b) al arrancar,
+# UNA vez por versión, los contratos de PLACE ya guardados en la ficha homónima equivocada se pasan a la buena (si ya
+# estaban allí, solo se quitan de la mala) y se ARCHIVAN en contratos_formales_archivo, nunca se borran. Para lo
+# guardado, los datos del órgano salen de homonimos_place_evidencia.json (generado de los ZIP de PLACE: solo códigos
+# DIR3, CP y NUTS de órganos públicos, por idEvl).
+HOMONIMOS_REGLA_ORGANO = os.environ.get("HOMONIMOS_REGLA_ORGANO", "0") == "1"
+_HOMONIMOS_EVIDENCIA = (os.environ.get("HOMONIMOS_EVIDENCIA")
+                        or os.path.join(os.path.dirname(os.path.abspath(__file__)), "homonimos_place_evidencia.json"))
+_MIGRACION_HOMONIMOS_ORGANO = ("homonimos_regla_organo", "1")
+_RE_DIR3_PLACE = re.compile(r'<cbc:ID schemeName="DIR3">([^<]+)</cbc:ID>')
+_RE_NUTS_PLACE = re.compile(r"<cbc:CountrySubentityCode[^>]*>([^<]+)</cbc:CountrySubentityCode>")
+
+
+def _datos_organo_place(entry_xml, bloque_organo):
+    """{dir3_organo, dir3_padres, nuts_ejecucion} de una entrada de PLACE (solo los que vengan)."""
+    out = {}
+    if bloque_organo:
+        propio, _, padres = bloque_organo.partition("ParentLocatedParty>")
+        m = _RE_DIR3_PLACE.search(propio)
+        if m:
+            out["dir3_organo"] = m.group(1).strip()
+        dp = [x.strip() for x in _RE_DIR3_PLACE.findall(padres)]
+        if dp:
+            out["dir3_padres"] = dp
+    m = _RE_NUTS_PLACE.search(entry_xml or "")
+    if m:
+        out["nuts_ejecucion"] = m.group(1).strip()
+    return out
+
+
+def _homonimos_reubicar_por_organo(forzar=False):
+    """Con HOMONIMOS_REGLA_ORGANO: pasa a su ficha los contratos de PLACE guardados en el homónimo de otra provincia
+    (homonimos_place.plan_reubicacion). Una vez por versión. Devuelve el resumen {(nombre, de, a): (n, importe)}."""
+    if not (HOMONIMOS_REGLA_ORGANO or forzar) or not _DISCO_CONFIABLE:
+        return {}
+    clave_cfg, version = _MIGRACION_HOMONIMOS_ORGANO
+    with _db_lock:
+        fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (clave_cfg,)).fetchone()
+    if fila and fila[0] == version and not forzar:
+        return {}
+    try:
+        with open(_HOMONIMOS_EVIDENCIA, encoding="utf-8") as f:
+            evidencia = json.load(f)
+    except (OSError, ValueError):
+        evidencia = {}
+    homs = _nombres_homonimos()
+    with _db_lock:
+        claves = [r for r in _db.execute("SELECT municipio, provincia FROM municipios WHERE municipio LIKE '%|%'")
+                  .fetchall() if r[0].split("|")[0] in homs]
+        filas = [(k, pv, _db.execute("SELECT data FROM municipios WHERE municipio=?", (k,)).fetchone()[0])
+                 for k, pv in claves]
+    fichas, nombres = {}, {}
+    for clave, prov, data in filas:
+        try:
+            d = json.loads(data)
+        except (TypeError, ValueError):
+            continue
+        fichas[(clave.split("|")[0], prov)] = d.get("contratos") or []
+        nombres[(clave.split("|")[0], prov)] = d
+    plan = HOM.plan_reubicacion(fichas, evidencia)
+    quitar, poner, resumen = {}, {}, {}
+    for x in plan:
+        quitar.setdefault((x["nombre"], x["de"]), set()).add(x["indice"])
+        if x["destino_existe"] and not x["ya_en_destino"]:
+            poner.setdefault((x["nombre"], x["a"]), []).append(x["contrato"])
+        k = (x["nombre"], x["de"], x["a"])
+        n, imp = resumen.get(k, (0, 0.0))
+        resumen[k] = (n + 1, imp + (x["contrato"].get("importe_num") or 0.0))
+    for k in set(quitar) | set(poner):
+        d = nombres[k]
+        fuera = [c for i, c in enumerate(fichas[k]) if i in quitar.get(k, ())]
+        contratos = [c for i, c in enumerate(fichas[k]) if i not in quitar.get(k, ())] + poner.get(k, [])
+        _archivar_contratos_formales(d.get("municipio") or k[0], k[1], fuera)
+        nueva = dict(d)
+        nueva.update({"contratos": contratos, "total_contratos": len(contratos), "alertas": analizar_riesgo(contratos)})
+        _db_set_municipio(d.get("municipio") or k[0], nueva, provincia=k[1])
+    with _db_lock:
+        _db.execute("INSERT INTO settings (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET "
+                    "valor=excluded.valor", (clave_cfg, version))
+        _db.commit()
+    if resumen:
+        print(f"  [startup] homónimos por el órgano: {sum(n for n, _ in resumen.values())} contratos de PLACE pasados "
+              f"a su provincia ({', '.join(f'{a[0]} {a[1]}->{a[2]}: {n}' for a, (n, _i) in sorted(resumen.items()))})",
+              flush=True)
+    return resumen
+
+
 def _cp_de_otra_provincia(c, municipio, provincia=None):
     """Clave compuesta (2026-09-30): para un homónimo exacto con su provincia (Torrent de Valencia, Cieza de
     Cantabria...) el CP tiene que ser de ESA provincia, y un contrato sin CP válido no se puede atribuir a uno u otro:
     se descarta (True). Para el resto, la regla de siempre (_cp_de_otra_provincia_nombre)."""
     if provincia and es_homonimo(municipio):
+        if HOMONIMOS_REGLA_ORGANO:
+            # 09-12-2026: DIR3 del ayuntamiento, CP, provincia en el nombre del órgano o NUTS del lugar de ejecución
+            # (homonimos_place.provincia_del_organo). Sin ninguna señal, lo de siempre.
+            otra = HOM.es_de_otra_provincia(c, provincia)
+            if otra is not None:
+                return otra
         pref = _CP_PREFIJO_PROVINCIA.get(provincia)
         if not pref:
             return False
@@ -18570,6 +18673,7 @@ def _inicializar_datos():
     _result_cache."""
     _db_init()
     _migrar_claves_homonimos()
+    _homonimos_reubicar_por_organo()     # 09-12-2026: solo con HOMONIMOS_REGLA_ORGANO=1 (apagada)
     _aplicar_importes_aparte()
     _reclasificar_organos_murcia()
     _recolocar_contratos_sin_ficha()
