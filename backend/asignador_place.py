@@ -62,6 +62,8 @@ VALIDADAS = {
     "mercazaragoza": ("zaragoza", "Zaragoza"),   # 51 % ayuntamiento y 49 % Mercasa, sin socio privado (zaragoza.es, 2017)
     "aquaoleiros": ("a_coruna", "Oleiros"),      # BORME 27-12-2021: socio único, Ayuntamiento de Oleiros
 }
+# Nodos de la jerarquía que dicen que el órgano NO es de la Ciudad Autónoma de Ceuta o Melilla aunque esté allí.
+_RE_NO_CIUDAD_AUTONOMA = re.compile(r"administracion general del estado|estatales|mutuas|universidades")
 # Asociaciones y grupos de desarrollo rural: son de varios municipios aunque PLACE los cuelgue del de su sede.
 _RE_VARIOS = re.compile(r"\b(asociacion|associacio|grupo de (accion|desarrollo)|grup d'accio)\b")
 _RE_CARGO = re.compile(
@@ -135,6 +137,26 @@ class AsignadorPlace:
     def es_local(self, r):
         # "ENTIDADES LOCALES" o "SOCIEDADES, FUNDACIONES Y CONSORCIOS ENTIDADES LOCALES" (empresas municipales sin DIR3)
         return (r["dir3"] or "").startswith("L") or any("entidades locales" in self.norm(x) for x in r["padres"])
+
+    def ciudad_autonoma(self, r):
+        """(provincia, municipio) de la app si la licitación es de la Ciudad Autónoma de Ceuta o de Melilla (la ciudad,
+        sus consejerías y sus empresas, fundaciones y organismos); si no, None. Decisión de César (06-12-2026): Ceuta y
+        Melilla son a la vez municipio y comunidad y sus contratos van en su ficha, no en el sector público. Lo del
+        Estado en Ceuta o Melilla (ministerios, Autoridad Portuaria, Aena, Defensa, mutuas, UNED) no es de la ciudad."""
+        padres = [self.norm(x) for x in r["padres"]]
+        if any(_RE_NO_CIUDAD_AUTONOMA.search(x) for x in padres):
+            return None
+        organo = self.norm(r["organo"])
+        for prov, muni, gentilicio in (("ceuta", "Ceuta", "ceuti"), ("melilla", "Melilla", "melillense")):
+            if f"ciudad autonoma de {prov}" in padres:
+                return (prov, muni)
+            if padres and any(x.startswith("sociedades, fundaciones y consorcios") for x in padres):
+                if re.search(rf"\b({prov}|{gentilicio})\b", organo + " / " + padres[0]):
+                    return (prov, muni)
+            if not padres and (re.search(rf"\bciudad autonoma de {prov}\b", organo)
+                               or (self.norm(r.get("ciudad", "")) == prov and organo.startswith("consejeria"))):
+                return (prov, muni)
+        return None
 
     def aprender(self, registros):
         """Segunda pasada. Un mismo órgano aparece unas veces con jerarquía y otras sin ella (las áreas de gobierno y
@@ -241,6 +263,9 @@ class AsignadorPlace:
             res.update(destino="entidad", tipo=tipo, entidad=nombre, via=via)
             return res
 
+        ca = self.ciudad_autonoma(r)
+        if ca:
+            return muni(ca, "Ciudad Autónoma")
         if not self.es_local(r):
             res["via"] = "no es una entidad local"
             return res
