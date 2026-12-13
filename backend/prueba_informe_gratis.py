@@ -128,6 +128,13 @@ def main():
                       f"{lang}: sin «{prohibida}» en el formulario")
         for campo in ("nombre", "empresa", "correo", "provincia", "sector", "cpv", "comentario"):
             comprobar(f'name="{campo}"' in b, f"{lang}: campo {campo}")
+        # 13-12-2026: a medida, sin contar cómo se hace por dentro (nada de «a mano»)
+        a_medida = {"es": "Hecho a la medida de tu sector y tu provincia", "gl": "Feito á medida do teu sector",
+                    "ca": "Fet a la mida del teu sector", "eu": "probintziaren neurrira egina"}[lang]
+        comprobar(a_medida in b and ("¿Buscas algo más concreto?" in b) == (lang == "es"),
+                  f"{lang}: texto nuevo «a medida»")
+        for mano in ("a mano", "a man ", "a mà", "Eskuz", "Preparámolo", "preparamos a"):
+            comprobar(mano not in b, f"{lang}: sin «{mano}»")
     _c, _h, b = get("/ca/informe-gratis")
     comprobar("Informe gratuït de contractació pública" in b and "política de privacitat" in b, "ca: traducido")
     _c, _h, b = get("/eu/informe-gratis")

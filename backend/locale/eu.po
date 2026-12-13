@@ -3919,8 +3919,8 @@ msgid "opcional"
 msgstr "aukerakoa"
 
 #: app.py (informe gratis, 09-12-2026)
-msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días."
-msgstr "Txostenak jasotzen ditu zure sektoreak zure probintzian dituen lizitazio irekiak, azken kontratuak zein enpresak irabazi dituen eta zenbatean, eta zein administraziok kontratatzen duten gehien. Eskuz prestatzen dugu eta egun gutxiren buruan bidaltzen dizugu posta elektronikoz."
+msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Hecho a la medida de tu sector y tu provincia, y te llega a tu correo en pocos días. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos."
+msgstr "Txostenak jasotzen ditu zure sektoreak zure probintzian dituen lizitazio irekiak, azken kontratuak zein enpresak irabazi dituen eta zenbatean, eta zein administraziok kontratatzen duten gehien. Zure sektorearen eta probintziaren neurrira egina dago, eta egun gutxiren buruan iristen zaizu posta elektronikora. Zerbait zehatzagoa bilatzen duzu? Kontaiguzu iruzkinean eta egokituko gara."
 
 #: app.py (informe gratis, 09-12-2026)
 msgid "Es gratis. El servicio de alertas e informes para empresas está en preparación."
