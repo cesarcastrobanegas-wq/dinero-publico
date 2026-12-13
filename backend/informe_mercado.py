@@ -596,7 +596,22 @@ def _f(x):
         return 0.0
 
 
-def encaja(lic, sectores, prefijos_propios=()):
+def a_medida_encaja(a_medida, cpv, texto):
+    """Sector «a medida» (informe gratis, 13-12-2026): dict(nombre, prefijos, si, no). Con CPV manda SOLO el CPV (sus
+    prefijos); sin CPV, las palabras del objeto: alguna de «si» y ninguna de «no»."""
+    cpv = re.sub(r"\D", "", cpv or "")
+    if cpv:
+        return cpv.startswith(tuple(a_medida["prefijos"]))
+    t = " " + norm(texto) + " "
+    # «si» al principio de palabra: «FORMACION» no casa con «INFORMACION», ni «OCIO» con «PROMOCION»
+    return bool(re.search(r"\b(?:" + a_medida["si"] + ")", t)) and not re.search(a_medida["no"], t)
+
+
+def encaja(lic, sectores, prefijos_propios=(), a_medida=None):
+    if a_medida:
+        cpvs = [re.sub(r"\D", "", c) for c in (lic.get("cpvs") or [lic.get("cpv") or ""]) if c]
+        principal = re.sub(r"\D", "", lic.get("cpv") or "") or (cpvs[0] if cpvs else "")
+        return a_medida_encaja(a_medida, principal, lic.get("titulo"))
     cpvs = [re.sub(r"\D", "", c) for c in (lic.get("cpvs") or [lic.get("cpv") or ""]) if c]
     principal = re.sub(r"\D", "", lic.get("cpv") or "") or (cpvs[0] if cpvs else "")
     s_principal = sector_por_cpv(principal)
@@ -625,8 +640,15 @@ def requisitos_txt(lic):
 
 # ───────────────────────────── análisis ─────────────────────────────
 
-def analizar(contratos, licitaciones, sector=None, nif=None):
-    """Devuelve un dict con todo lo que pinta el PDF."""
+def analizar(contratos, licitaciones, sector=None, nif=None, a_medida=None):
+    """Devuelve un dict con todo lo que pinta el PDF. Con a_medida (ver a_medida_encaja), el sector es ese y no uno de
+    SECTORES: los contratos se reclasifican con su regla."""
+    if a_medida:
+        for r in contratos:
+            if a_medida_encaja(a_medida, r.get("cpv"), r.get("texto")):
+                r["sector"] = a_medida["nombre"]
+            elif r["sector"] == a_medida["nombre"]:
+                r["sector"] = "Otros"
     fallidas_todas = [r for r in contratos if r.get("fallida")]
     aparte_todas = [r for r in contratos if r.get("aparte") and not r.get("fallida")]
     contratos = [r for r in contratos if not r.get("fallida") and not r.get("aparte")]
@@ -656,14 +678,16 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
     else:
         # 13-12-2026: también una lista (informe gratis: un sector del formulario que abarca varios del informe)
         sectores = [sector] if isinstance(sector, str) or sector is None else list(sector)
-        for s in sectores:
+        if a_medida:
+            sectores = [a_medida["nombre"]]
+        for s in ([] if a_medida else sectores):
             if s not in NOMBRES_SECTOR:
                 raise SystemExit(f"Sector desconocido: {s}. Use --sectores para ver la lista.")
     del_sector = [r for r in contratos if r["sector"] in sectores]
     if empresa:      # sus contratos cuentan aunque alguno caiga en otro sector
         ids = {id(r) for r in del_sector}
         del_sector += [r for r in empresa["contratos"] if id(r) not in ids]
-    abiertas = sorted((x for x in licitaciones if encaja(x, set(sectores), prefijos_propios)),
+    abiertas = sorted((x for x in licitaciones if encaja(x, set(sectores), prefijos_propios, a_medida)),
                       key=lambda x: x.get("fin_plazo") or "")
 
     # adjudicatarias: solo sociedades con nombre; el resto en una línea
@@ -966,7 +990,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         h.append(P("1. Licitaciones abiertas que le encajan", "h1"))
         if ab:
             h.append(P(f"Publicadas en la Plataforma de Contratación del Sector Público con el plazo abierto hoy, en la "
-                       f"{E(lugar)}, del sector{'es' if len(A['sectores']) > 1 else ''} "
+                       f"{E(lugar)}, {'de los sectores' if len(A['sectores']) > 1 else 'del sector'} "
                        f"{E(', '.join(A['sectores']))}. Ordenadas por fecha de cierre. Importe de licitación sin IVA."
                        + (f" Solo las que cierran a partir del {fecha_corta(corte_lic)}: las que cierran antes no dan "
                           f"tiempo a preparar una oferta." if corte_lic and corte_lic[:10] > ahora.date().isoformat()

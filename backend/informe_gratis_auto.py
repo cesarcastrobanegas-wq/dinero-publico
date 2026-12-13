@@ -51,6 +51,57 @@ SECTOR_INFORME = {
     "transporte": "Transporte",
 }
 
+# 13-12-2026 (revisión de César del informe de Kifi10): sumar sectores del informe arrastraba de todo (autobuses del
+# transporte escolar, informática y obras en «Sanidad y servicios sociales», porque los formales no traen CPV y el
+# sector del informe «Formación, educación y servicios sociales» los pilla por palabras; y «colonias felinas» por el
+# CPV 852, veterinaria). Los sectores del formulario que abarcan varios tienen ahora su PROPIA regla
+# (informe_mercado.a_medida_encaja): con CPV, solo estos prefijos; sin CPV, alguna palabra de «si» y ninguna de «no».
+_NO_COMUN = (r"TRANSPORTE|AUTOBUS|AUTOCAR|\bRUTAS?\b|\bOBRAS?\b|CONSTRUC|REFORMA|REHABILIT|URBANIZ|PAVIMENT|ASFALT|"
+             r"INFORMATIC|SOFTWARE|PLATAFORMA|APLICACION|LICENCIA|ORDENADOR|LIMPIEZA|CATERING|COMEDOR|ANIMAL|FELIN|"
+             r"CANIN|VETERIN|SEGURO|POLIZA|COMBUSTIBLE|CARBURANTE|ENERGIA ELECTRICA|SUMINISTRO ELECTRICO|VIGILANCIA|"
+             r"SEGURIDAD PRIVADA|MANTENIMIENTO|RESTAURACION|CONSERVACION|HOTEL|MARKETING|PROMOCION|COMUNICACIONES|"
+             r"SOPORTE|SISTEMAS? DE INFORMACION|TELECOMUNICAC")
+A_MEDIDA = {
+    "sanidad": dict(
+        nombre="Sanidad y servicios sociales",
+        prefijos=("851", "853", "33"),     # sanidad, servicios sociales y material sanitario (sin 80 ni 852)
+        si=(r"SANITARI|MEDIC|FARMAC|AMBULANCIA|ENFERMER|HOSPITAL|CONSULTORIO|DESFIBRIL|ODONTOL|FISIOTERAP|\bSALUD\b|"
+            r"AYUDA A DOMICILIO|DEPENDENCIA|SERVICIOS? SOCIAL|ATENCION SOCIAL|TELEASISTENCIA|CENTRO DE DIA|RESIDENCIA|"
+            r"PERSONAS MAYORES|DISCAPACI|INCLUSION SOCIAL|EXCLUSION SOCIAL|VIOLENCIA DE GENERO|ACOGIDA|PSICOLOG|"
+            r"INTERVENCION SOCIAL|TRABAJO SOCIAL|DROGODEPEND|ADICCION"),
+        no=_NO_COMUN + (r"|MOBILIARIO|INSTALACION|EQUIPAMIENTO|MODULO|CAMPUS|ALIMENTACION|ALIMENTOS|EDIFICIO")),
+    "formacion": dict(
+        nombre="Formación, cultura y ocio",
+        prefijos=("80", "92"),
+        si=(r"FORMACION|CURSOS?\b|TALLER|ESCUELA|EDUCAT|MONITOR|LUDOTECA|CAMPAMENTO|ESPECTACULO|"
+            r"CONCIERTO|ORQUESTA|FESTIVAL|TEATRO|CULTURA|BIBLIOTECA|MUSEO|EXPOSICION|ANIMACION|OCIO"),
+        no=_NO_COMUN + (r"|SUMINISTRO|MATERIAL ESCOLAR|MOBILIARIO|ESCENARIO|SONIDO|ILUMINACION|CARPA|ACCESIBILIDAD|"
+                        r"PERSONAL DE SEGURIDAD|AUXILIAR DE SALA|PERSONAL DE SALA|TAQUILLA|CONSERJE")),
+    "consultoria": dict(
+        nombre="Consultoría, ingeniería y asesoría",
+        prefijos=("71", "73", "791", "792", "794"),  # sin 7934/7982 publicidad, 7971 seguridad ni 7995 eventos
+        si=(r"ASESORAMIENTO|ASESORIA|CONSULTORIA|ASISTENCIA TECNICA|AUDITORIA|\bESTUDIO|REDACCION DE(L)? PROYECTO|"
+            r"PROYECTO TECNICO|DIRECCION DE (LAS )?OBRAS?|DIRECCION FACULTATIVA|COORDINACION DE SEGURIDAD|ARQUITECT|"
+            r"INGENIERI|TOPOGRAF|GEOTECNIC|JURIDIC|LETRAD|ABOGAD|DEFENSA JUDICIAL|\bPLAN (DE|DIRECTOR|GENERAL)"),
+        no=(r"^ ?(OBRAS?|EJECUCION DE (LAS )?OBRAS?)\b|EJECUCION DE (LAS )?OBRAS|\bY (DE )?(LAS )?OBRAS\b|"
+            r"OBRAS DE EJECUCION|\bLAS OBRAS\b|CONTRATO MIXTO|REHABILITACION|INSTALACION|MANTENIMIENTO|AMPLIACION|"
+            r"MAMOGRAF|IMAGEN|CRIBADO|SANITARI|MEDIC|PLATAFORMA|DESARROLLO|AUTOMATIZACION|INFORMATIC|TRIBUTAR|"
+            r"RECAUDAC|TRANSPORTE|AUTOBUS|SUMINISTRO|LIMPIEZA|CATERING|VIGILANCIA Y "
+            r"SEGURIDAD|SEGURIDAD PRIVADA|FIESTA|ESPECTACULO|PUBLICIDAD|SOFTWARE|LICENCIA")),
+    "suministros": dict(
+        nombre="Suministros y material",
+        prefijos=("03", "15", "18", "19", "22", "30", "31", "33", "34", "39", "44"),
+        si=r"^ ?(SUMINISTRO|ADQUISICION|COMPRA|ARRENDAMIENTO|RENTING)",
+        no=r"ENERGIA ELECTRICA|SUMINISTRO ELECTRICO|ELECTRICIDAD|GAS NATURAL|COMBUSTIBLE|CARBURANTE|\bAGUA\b|SERVICIO"),
+    "medio_ambiente": dict(
+        nombre="Jardinería, residuos y medio ambiente",
+        prefijos=("77", "905", "9071"),
+        si=(r"JARDIN|PODA|ARBOLADO|ZONAS VERDES|DESBROCE|RESIDUO|BASURA|RECOGIDA DE|VERTED|ECOPARQUE|CONTENEDOR|"
+            r"MEDIO ?AMBIENT|FORESTAL|REFORESTA"),
+        no=(r"\bOBRAS?\b|TRANSPORTE ESCOLAR|AUTOBUS|AUTOCAR|INFORMATIC|SOFTWARE|LICENCIA|CATERING|ANIMAL|FELIN|"
+            r"CANIN")),
+}
+
 # Provincia del formulario -> clave de la web. Las tres vascas están juntas en la web («pais_vasco»): un informe de
 # Álava saldría con datos de todo el País Vasco, así que van a mano. «Toda España» no la cubre el informe.
 _PROVINCIA_ESPECIAL = {"illes balears": "baleares", "santa cruz de tenerife": "santa_cruz_tenerife"}
@@ -99,7 +150,10 @@ def sector_informe(sol):
         s = IM.sector_por_cpv(cpv)
         if s:
             return [s], ""
-    sectores = sectores_del_formulario(sol.get("sector") or "")
+    codigo = sol.get("sector") or ""
+    if codigo in A_MEDIDA:
+        return [A_MEDIDA[codigo]["nombre"]], ""
+    sectores = sectores_del_formulario(codigo)
     if sectores:
         return sectores, ""
     if cpv:
@@ -128,6 +182,7 @@ def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hast
         out["nota"] = motivo
         return out
     sector = ", ".join(sectores)
+    a_medida = A_MEDIDA.get(sol.get("sector") or "") if sector not in IM.NOMBRES_SECTOR else None
     out.update(sector=sector, provincia=provincia)
     try:
         import reportlab  # noqa: F401
@@ -138,7 +193,7 @@ def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hast
     desde = (date.fromisoformat(hasta) - timedelta(days=730)).isoformat()
     contratos = IM.cargar_contratos(ruta_db, provincia, desde, hasta, reglas=True)
     lic = licitaciones_de(abiertas, provincia, ahora)
-    A = IM.analizar(contratos, lic, sector=sectores)
+    A = IM.analizar(contratos, lic, sector=sectores, a_medida=a_medida)
     out.update(contratos=len(A["contratos"]), sociedades=len(A["ranking"]), abiertas=len(A["abiertas"]))
     os.makedirs(os.path.dirname(os.path.abspath(salida)) or ".", exist_ok=True)
     tmp = salida + ".tmp"

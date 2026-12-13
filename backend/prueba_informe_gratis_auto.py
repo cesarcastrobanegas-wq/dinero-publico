@@ -66,6 +66,14 @@ def contratos_sanidad_social(n=40, empresas=8):
                     "importe_num": 8000.0 + 300 * i, "fecha": f"2026-{1 + i % 10:02d}-10",
                     "organo": "Ayuntamiento de Villasocial", "licitacion_id": f"SOC-{i}", "fuente": "PLACE",
                     "importe_tipo": "adjudicado", "resultado_code": "8", "cargo": "", "directivo": ""})
+    # 13-12-2026 (informe de Kifi10): lo que NO es sanidad ni servicios sociales aunque lo pareciera por palabras
+    for j, (titulo, empresa) in enumerate((("Transporte escolar de alumnos de la Consejería de Educación", "AUTOCARES X SL"),
+                                           ("Plataforma informática de gestión de servicios sociales", "INFORMATICA X SL"),
+                                           ("Obras de reforma del centro de servicios sociales", "CONSTRUCCIONES X SL"),
+                                           ("Servicio de gestión de colonias felinas", "FELINOS X SL"))):
+        out.append({"titulo": titulo, "empresa": empresa, "nif": f"B9200000{j}", "importe_num": 900000.0,
+                    "fecha": "2026-05-05", "organo": "Ayuntamiento de Villasocial", "licitacion_id": f"NO-{j}",
+                    "fuente": "PLACE", "importe_tipo": "adjudicado", "resultado_code": "8", "cargo": "", "directivo": ""})
     return out
 
 
@@ -102,14 +110,36 @@ def parte_1():
     comprobar(G.sector_informe({"sector": "otros", "cpv": "99"})[0] == [], "«Otro sector» con CPV que no casa: a mano")
     comprobar(G.sector_informe({"sector": "otros"})[0] == [], "«Otro sector» sin CPV: a mano")
     # 13-12-2026: los que abarcan varios salen con todos (sus CPV sumados), no a mano
-    comprobar(G.sector_informe({"sector": "sanidad"}) ==
-              (["Formación, educación y servicios sociales", "Sanidad y material sanitario"], ""),
-              f"sanidad -> los dos sectores del informe ({G.sector_informe({'sector': 'sanidad'})})")
-    comprobar(G.sector_informe({"sector": "sanidad", "cpv": "99"})[0] == G.sectores_del_formulario("sanidad"),
-              "CPV que no casa: los del sector del formulario")
-    sumi = G.sector_informe({"sector": "suministros"})[0]
-    comprobar(len(sumi) > 1 and "Sanidad y material sanitario" in sumi and "Alimentación y restauración" in sumi,
-              f"suministros sin CPV: varios sectores ({sumi})")
+    # 13-12-2026 (revisión del informe de Kifi10): los que abarcan varios tienen su propia regla (A_MEDIDA)
+    comprobar(G.sector_informe({"sector": "sanidad"}) == (["Sanidad y servicios sociales"], ""),
+              f"sanidad -> regla propia ({G.sector_informe({'sector': 'sanidad'})})")
+    comprobar(G.sector_informe({"sector": "sanidad", "cpv": "99"})[0] == ["Sanidad y servicios sociales"],
+              "CPV que no casa: la regla del sector del formulario")
+    for cod in ("suministros", "consultoria", "formacion", "medio_ambiente"):
+        comprobar(G.sector_informe({"sector": cod})[0] == [G.A_MEDIDA[cod]["nombre"]], f"{cod}: regla propia")
+    import informe_mercado as IM0
+    san = G.A_MEDIDA["sanidad"]
+    for cpv, titulo, esperado in (("", "Servicio de ayuda a domicilio", True),
+                                  ("", "Gestión del centro de día para personas mayores", True),
+                                  ("85121000", "Servicio médico", True), ("85310000", "Servicios sociales", True),
+                                  ("33140000", "Material sanitario", True),
+                                  ("85200000", "Gestión de colonias felinas", False),
+                                  ("80100000", "Escuela infantil", False), ("60130000", "Transporte escolar", False),
+                                  ("", "Transporte escolar de la Consejería de Educación", False),
+                                  ("", "Plataforma informática de servicios sociales", False),
+                                  ("", "Obras de reforma del centro social", False),
+                                  ("", "Hotel de Asociaciones Sociosanitarias", False),
+                                  ("", "Servicio de colonias felinas", False)):
+        comprobar(IM0.a_medida_encaja(san, cpv, titulo) is esperado, f"sanidad: «{titulo}» ({cpv}) -> {esperado}")
+    form = G.A_MEDIDA["formacion"]
+    comprobar(not IM0.a_medida_encaja(form, "", "Servicio de información turística") and
+              not IM0.a_medida_encaja(form, "", "Servicio de promoción en la feria"),
+              "formación: «información» y «promoción» no casan (palabra entera)")
+    cons = G.A_MEDIDA["consultoria"]
+    comprobar(not IM0.a_medida_encaja(cons, "", "Redacción del proyecto y ejecución de las obras del parque") and
+              not IM0.a_medida_encaja(cons, "79710000", "Vigilancia") and
+              IM0.a_medida_encaja(cons, "", "Redacción del proyecto de urbanización del sector 3"),
+              "consultoría: sin obras ni seguridad, con redacción de proyecto")
     import informe_mercado as IM
     import lista_espera as LE
     for codigo, etiqueta, _p in LE.SECTORES:
@@ -145,15 +175,24 @@ def parte_1():
     r = G.generar({"provincia": "Almería", "sector": "sanidad"}, ruta, lic, ahora, os.path.join(d, "4.pdf"),
                   provincias_validas=pv, hasta="2026-12-10")
     comprobar(r["estado"] == G.PENDIENTE and os.path.exists(r["pdf"]) and r["contratos"] == 40
-              and r["sociedades"] == 8, f"Almería sanidad: los dos sectores sumados, pendiente de revisar ({r})")
-    comprobar("Sanidad y material sanitario" in r["sector"] and "servicios sociales" in r["sector"],
-              f"la nota lleva los dos sectores ({r['nota']})")
+              and r["sociedades"] == 8, f"Almería sanidad: sanitarios + sociales, sin autobuses, informática, obras "
+                                        f"ni colonias felinas; pendiente de revisar ({r})")
+    comprobar(r["sector"] == "Sanidad y servicios sociales", f"la nota lleva el sector ({r['nota']})")
+    lic_al = [{"id": "F1", "titulo": "Servicio de gestión de colonias felinas", "organo": "X", "presupuesto": 9000,
+               "fin_plazo": "2026-12-20 14:00", "cpv": "85200000", "cpvs": ["85200000"], "url": "", "provincia": "almeria"},
+              {"id": "F2", "titulo": "Servicio de ayuda a domicilio", "organo": "X", "presupuesto": 9000,
+               "fin_plazo": "2026-12-20 14:00", "cpv": "85310000", "cpvs": ["85310000"], "url": "", "provincia": "almeria"}]
+    r2 = G.generar({"provincia": "Almería", "sector": "sanidad"}, ruta, lic_al, ahora, os.path.join(d, "4b.pdf"),
+                   provincias_validas=pv, hasta="2026-12-10")
+    comprobar(r2["abiertas"] == 1, f"licitaciones: la ayuda a domicilio sí, las colonias felinas no ({r2['abiertas']})")
     try:
         from pypdf import PdfReader
         texto = " ".join((pg.extract_text() or "") for pg in PdfReader(r["pdf"]).pages)
         comprobar(f"Sanidad y servicios sociales en {IM.nombre_provincia('almeria')}" in " ".join(texto.split()),
                   "título con el sector del formulario")
-        comprobar("Sectores:" in texto, "subtítulo con todos los sectores")
+        comprobar("AUTOCARES" not in texto and "FELINOS" not in texto and "CONSTRUCCIONES X" not in texto,
+                  "en el PDF no salen autobuses, colonias felinas ni la constructora")
+        comprobar("del sectores" not in texto, "sin la errata «del sectores»")
     except ImportError:
         pass
     for prov in ("Toda España", "Bizkaia"):
@@ -236,7 +275,7 @@ def parte_2():
               f"«Otro sector» sin CPV: a mano ({e3['informe_nota']})")
     e4 = alm.solicitud(s4)
     comprobar(e4["informe_estado"] == "pendiente_revisar" and os.path.exists(app._informe_gratis_pdf(s4))
-              and "Sanidad y material sanitario" in e4["informe_nota"],
+              and "Sanidad y servicios sociales" in e4["informe_nota"],
               f"«Sanidad y servicios sociales»: todos sus sectores, pendiente de revisar ({e4['informe_nota']})")
     comprobar(not con_informe(), "NADA se envía solo: ningún correo con informe tras confirmar")
     comprobar(not any(e1["informe_enviado"] or e["informe_enviado"] for e in (e2, e3)), "nadie marcado como enviado")
