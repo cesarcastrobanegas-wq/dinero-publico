@@ -3938,8 +3938,8 @@ msgid "opcional"
 msgstr "opcional"
 
 #: app.py (informe gratis, 09-12-2026)
-msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días."
-msgstr "O informe recolle as licitacións abertas do teu sector na túa provincia, que empresas gañaron os últimos contratos e por canto, e que administracións contratan máis. Preparámolo a man e enviámoscho por correo nuns días."
+msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Hecho a la medida de tu sector y tu provincia, y te llega a tu correo en pocos días. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos."
+msgstr "O informe recolle as licitacións abertas do teu sector na túa provincia, que empresas gañaron os últimos contratos e por canto, e que administracións contratan máis. Feito á medida do teu sector e da túa provincia, e chégache ao teu correo en poucos días. Buscas algo máis concreto? Cóntanolo no comentario e adaptámonos."
 
 #: app.py (informe gratis, 09-12-2026)
 msgid "Es gratis. El servicio de alertas e informes para empresas está en preparación."

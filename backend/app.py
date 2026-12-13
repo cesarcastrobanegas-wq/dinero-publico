@@ -31822,7 +31822,7 @@ def _informe_gratis_form_html(datos=None, errores=()):
     body = f"""{_LISTA_ESPERA_CSS}{_INFORME_GRATIS_CSS}<div class="static-page">
   <h1>{_t("Informe gratis de contratación pública para tu empresa")}</h1>
   <p><b>{_t("¿Tu empresa trabaja o quiere trabajar con la Administración? Pide gratis un informe de contratación pública de tu sector y provincia.")}</b></p>
-  <p>{_t("El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días.")}</p>
+  <p>{_t("El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Hecho a la medida de tu sector y tu provincia, y te llega a tu correo en pocos días. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos.")}</p>
   <p>{_t("Es gratis. El servicio de alertas e informes para empresas está en preparación.")}</p>
   {aviso}
   <form class="lesp-form" method="post" action="{IGRA.RUTA}">
