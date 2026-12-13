@@ -41,6 +41,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import licitaciones_place as LIC  # noqa: E402
+import reglas_importes as RIMP  # noqa: E402
 
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
@@ -240,6 +241,12 @@ def motivos_txt(motivos):
     return " y ".join(partes) if len(partes) <= 2 else ", ".join(partes[:-1]) + " y " + partes[-1]
 
 
+def texto_aparte(apt):
+    """«3 ventas o cesiones de bienes, 1 techo de gasto de acuerdo marco...» en el orden de TEXTO_BLOQUE."""
+    return ", ".join(f"{v['n']} {TEXTO_BLOQUE[b][0] if v['n'] == 1 else TEXTO_BLOQUE[b][1]}"
+                     for b in TEXTO_BLOQUE for v in [apt.get(b)] if v and v["n"])
+
+
 def nombre_provincia(p):
     return NOMBRE_PROVINCIA.get(p, (p or "").replace("_", " ").title())
 
@@ -263,13 +270,80 @@ def nombre_empresa(t, largo=None):
 
 # ───────────────────────────── datos ─────────────────────────────
 
-def cargar_contratos(db, provincia, desde, hasta):
+# Reglas de importes R1-R8 del #111 (10-12-2026, encargo de César): las mismas que aplica la web al leer una ficha
+# (reglas_importes.separar). Los códigos de PLACE que necesitan (tipo, sistema, valor estimado...) salen del fichero de
+# generar_tipos_contrato_place.py cuando la copia no los trae (una copia anterior al #111 no los tiene).
+TIPOS_CONTRATO_PLACE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tipos_contrato_place.json.gz")
+_RE_IDEVL = re.compile(r"idEvl=([^&#\s\"<]+)")
+# Por qué no se suma cada bloque (frases del PDF; el orden es el de la lista)
+TEXTO_BLOQUE = {
+    RIMP.VENTAS_CESIONES: ("venta o cesión de bienes", "ventas o cesiones de bienes"),
+    RIMP.TECHOS_ACUERDO_MARCO: ("techo de gasto de acuerdo marco o sistema dinámico",
+                                "techos de gasto de acuerdos marco o sistemas dinámicos"),
+    RIMP.ADHESIONES_CENTRALES: ("adhesión a una central de compras", "adhesiones a centrales de compras"),
+    RIMP.CONCESIONES_FACTURACION: ("concesión con la facturación prevista a los usuarios",
+                                   "concesiones con la facturación prevista a los usuarios"),
+    RIMP.REPETIDOS_OTRO_ENLACE: ("contrato publicado dos veces", "contratos publicados dos veces"),
+    RIMP.LOTES_IMPORTE_REPETIDO: ("lote repetido de una adhesión", "lotes repetidos de una adhesión"),
+}
+
+
+def cargar_codigos_place(ruta=TIPOS_CONTRATO_PLACE):
+    """{idEvl: [tipo, sistema, valor_est, presup, n_adj]} del fichero del #111, o {} si no está."""
+    import gzip
+    try:
+        with gzip.open(ruta, "rt", encoding="utf-8") as f:
+            return json.load(f).get("lic") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def con_codigos_place(x, lic):
+    """El contrato con los códigos de PLACE de `lic` si es de PLACE y no los trae (copia; el original no se toca).
+    Igual que app._rellenar_codigos_place."""
+    if not lic or (x.get("fuente") or "PLACE") != "PLACE" or "tipo_place" in x or "sistema_place" in x:
+        return x
+    m = _RE_IDEVL.search((x.get("url") or "").replace("&amp;", "&"))
+    reg = lic.get(m.group(1)) if m else None
+    if not reg:
+        return x
+    tipo, sistema, valor_est, presup, n_adj = (list(reg) + [""] * 5)[:5]
+    x = dict(x)
+    for campo, v in (("tipo_place", tipo), ("sistema_place", sistema), ("valor_estimado_num", valor_est),
+                     ("presupuesto_licitacion_num", presup)):
+        if v:
+            x[campo] = v
+    if (n_adj or 0) > 1:
+        x["n_adjudicatarios"] = int(n_adj)
+    return x
+
+
+def reglas_de_ficha(contratos):
+    """({id(contrato): bloque} de los que no suman, {id(contrato)} de los adjudicados a varias empresas sin reparto)
+    con las reglas R1-R8 sobre los contratos de UNA ficha (R5 y R8 comparan dentro de la ficha entera)."""
+    validos = [x for x in contratos if str(x.get("resultado_code") or "") not in RESULTADO_SIN_CONTRATO]
+    sep = RIMP.separar(validos)
+    aparte = {id(x): b for b in RIMP.BLOQUES_APARTE for x in sep[b]}
+    varias = {id(x) for x in validos if id(x) not in aparte and RIMP.varias_sin_reparto(x)}
+    return aparte, varias
+
+
+def cargar_contratos(db, provincia, desde, hasta, reglas=True, codigos=None):
     """Contratos formales (municipios.data) y menores (contratos_menors_locales) de una provincia, sin repetidos.
-    Menor repetido entre fuentes (misma empresa, fecha e importe) = uno. NIF por nombre cuando la fuente no lo trae."""
+    Menor repetido entre fuentes (misma empresa, fecha e importe) = uno. NIF por nombre cuando la fuente no lo trae.
+    Con `reglas` (10-12-2026), los formales llevan «aparte» (el bloque de reglas_importes por el que no suman) y
+    «varias» (adjudicado a varias empresas sin decir cuánto lleva cada una: el importe no se atribuye a ninguna).
+    `codigos`: {idEvl: [...]} de PLACE; None = el fichero del #111."""
     c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    lic = (cargar_codigos_place() if codigos is None else codigos) if reglas else {}
     regs = []
     for muni, data in c.execute("SELECT municipio, data FROM municipios WHERE provincia=?", (provincia,)):
-        for x in json.loads(data).get("contratos", []):
+        todos = json.loads(data).get("contratos", [])
+        aparte, varias = {}, set()
+        if reglas:
+            todos = [con_codigos_place(x, lic) for x in todos]
+            aparte, varias = reglas_de_ficha(todos)
+        for x in todos:
             f = (x.get("fecha") or "")[:10]
             if not (desde <= f <= hasta):
                 continue
@@ -286,7 +360,10 @@ def cargar_contratos(db, provincia, desde, hasta):
                              # 06-12-2026: desierta, desistida o con renuncia = NO hubo contrato. Antes contaba como
                              # contrato «sin adjudicatario» por su presupuesto (San Javier: 224 M€ de una concesión
                              # de agua desistida). Se apartan aquí y el informe las cuenta aparte.
-                             fallida=rc in RESULTADO_SIN_CONTRATO))
+                             fallida=rc in RESULTADO_SIN_CONTRATO,
+                             aparte=aparte.get(id(x), ""), varias=id(x) in varias))
+            if regs[-1]["varias"]:          # R4: ni la primera adjudicataria ni su NIF se llevan el importe
+                regs[-1].update(nombre=RIMP.VARIAS_EMPRESAS, nif="", persona_fisica=False)
     # el mismo contrato dos veces (una fila por licitación y otra por adjudicación, o el mismo lote repetido): uno
     vistos_f, sin_rep = set(), []
     for r in regs:
@@ -324,7 +401,7 @@ def cargar_contratos(db, provincia, desde, hasta):
         if r["nif"]:
             por_nombre[norm(r["nombre"])][r["nif"]] += 1
     for r in regs:
-        if not r["nif"]:
+        if not r["nif"] and not r.get("varias"):
             cand = por_nombre.get(norm(r["nombre"]))
             if cand:
                 r["nif"] = cand.most_common(1)[0][0]
@@ -336,7 +413,8 @@ def cargar_contratos(db, provincia, desde, hasta):
                 continue
             vistos.add(k)
         r["sin_adjudicatario"] = not r["nif"] and norm(r["nombre"]) in SIN_ADJUDICATARIO
-        r["sociedad"] = not r["persona_fisica"] and not r["sin_adjudicatario"] and es_sociedad(r["nif"], r["nombre"])
+        r["sociedad"] = (not r["persona_fisica"] and not r["sin_adjudicatario"] and not r.get("varias")
+                         and es_sociedad(r["nif"], r["nombre"]))
         unicos.append(r)
     return unicos
 
@@ -550,7 +628,8 @@ def requisitos_txt(lic):
 def analizar(contratos, licitaciones, sector=None, nif=None):
     """Devuelve un dict con todo lo que pinta el PDF."""
     fallidas_todas = [r for r in contratos if r.get("fallida")]
-    contratos = [r for r in contratos if not r.get("fallida")]
+    aparte_todas = [r for r in contratos if r.get("aparte") and not r.get("fallida")]
+    contratos = [r for r in contratos if not r.get("fallida") and not r.get("aparte")]
     empresa = None
     prefijos_propios = ()
     if nif:
@@ -587,7 +666,13 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
 
     # adjudicatarias: solo sociedades con nombre; el resto en una línea
     adj, otros, sin_adj = {}, dict(n=0, importe=0.0, n_pres=0), dict(n=0, importe=0.0, n_pres=0)
+    varias = dict(n=0, importe=0.0, n_pres=0)
     for r in del_sector:
+        if r.get("varias"):
+            varias["n"] += 1
+            varias["importe"] += r["importe"]
+            varias["n_pres"] += es_presupuesto(r)
+            continue
         if r["sin_adjudicatario"]:
             sin_adj["n"] += 1
             sin_adj["importe"] += r["importe"]
@@ -649,8 +734,14 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
     fallidas = dict(n=len(fall), presupuesto=sum(r["importe"] for r in fall), motivos=motivos,
                     mayor=max(fall, key=lambda r: r["importe"]) if fall else None)
     pres = [r for r in del_sector if es_presupuesto(r)]
+    # reglas de importes (10-12-2026): lo que no se suma, por bloque, solo del sector
+    ap = [r for r in aparte_todas if r["sector"] in sectores]
+    aparte = {b: dict(n=sum(1 for r in ap if r["aparte"] == b), importe=sum(r["importe"] for r in ap
+                                                                          if r["aparte"] == b))
+              for b in TEXTO_BLOQUE}
+    aparte = {b: v for b, v in aparte.items() if v["n"]}
     return dict(sectores=sectores, empresa=empresa, contratos=del_sector, abiertas=abiertas, ranking=ranking,
-                fallidas=fallidas, presupuesto=dict(n=len(pres), importe=sum(r["importe"] for r in pres)),
+                fallidas=fallidas, aparte=aparte, varias=varias, presupuesto=dict(n=len(pres), importe=sum(r["importe"] for r in pres)),
                 ranking_n=ranking_n, otros=otros, sin_adj=sin_adj, organismos=organismos, trimestres=tri,
                 tamanos=tamanos, importe=sum(r["importe"] for r in del_sector),
                 n_formales=sum(1 for r in del_sector if r["tipo"] == "formal"),
@@ -849,6 +940,13 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             claves.append(f"{plural(fa['n'], 'licitación del sector quedó', 'licitaciones del sector quedaron')} sin "
                           f"contrato ({motivos_txt(fa['motivos'])}) por {eur(fa['presupuesto'])} de presupuesto: no "
                           f"se cuentan como contratos adjudicados.")
+        apt = A.get("aparte") or {}
+        if apt:
+            n_ap = sum(v["n"] for v in apt.values())
+            imp_ap = sum(v["importe"] for b, v in apt.items() if b not in RIMP.BLOQUES_REPETICION)
+            claves.append(f"{plural(n_ap, 'contrato del sector no se suma', 'contratos del sector no se suman')} al "
+                          f"importe adjudicado ({texto_aparte(apt)})"
+                          + (f": {eur(imp_ap)} que no son gasto" if imp_ap else "") + ".")
         tot = A["n_formales"] + A["n_menores"]
         if tot:
             claves.append(f"El {pct(A['n_menores'], tot)} de los contratos son menores (adjudicación directa, sin "
@@ -934,6 +1032,11 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             filas.append([P(""), P("<i>Autónomos y personas físicas (no se identifican)</i>"), P(""),
                           P(num(A["otros"]["n"]), "tdr"), P(imp_m(A["otros"]), "tdr"),
                           P(pct(A["otros"]["importe"], A["importe"]), "tdr"), P("")])
+        va = A.get("varias") or {}
+        if va.get("n"):
+            filas.append([P(""), P("<i>Varias empresas (la fuente no dice cuánto lleva cada una)</i>"), P(""),
+                          P(num(va["n"]), "tdr"), P(imp_m(va), "tdr"),
+                          P(pct(va["importe"], A["importe"]), "tdr"), P("")])
         if A["sin_adj"]["n"]:
             filas.append([P(""), P("<i>Adjudicatario no publicado por la fuente</i>"), P(""),
                           P(num(A["sin_adj"]["n"]), "tdr"), P(imp_m(A["sin_adj"]), "tdr"),
@@ -945,7 +1048,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             h.append(P("Las que más contratos firman (más presencia, aunque sean pequeños): "
                        + "; ".join(f"{E(nombre_empresa(a['nombre'], 40))} ({num(a['n'])})" for a in mas) + ".", "pc"))
         nota = []
-        if any(x.get("n_pres") for x in lista + [A["otros"], A["sin_adj"]] if x.get("n")):
+        if any(x.get("n_pres") for x in lista + [A["otros"], A["sin_adj"], A.get("varias") or {}] if x.get("n")):
             nota.append(NOTA_PRES)
         if A["sin_adj"]["n"]:
             nota.append("«Adjudicatario no publicado por la fuente»: contratos que la fuente da por adjudicados sin "
@@ -1033,7 +1136,11 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                f"el importe es el presupuesto de licitación, porque la fuente no publica lo adjudicado; en las tablas "
                f"van marcados con {MARCA_PRES}. " if (A.get("presupuesto") or {}).get("n") else "")
             + "Las licitaciones desiertas, desistidas o con renuncia no son "
-            "contratos y no se suman. Las consejerías que han cambiado de nombre se agrupan con el nombre actual. "
+            "contratos y no se suman. Tampoco se suman, porque no son gasto o ya están contados, las ventas y "
+            "cesiones de bienes, los techos de gasto de los acuerdos marco, sistemas dinámicos y adhesiones a "
+            "centrales de compras (el gasto son los contratos basados en ellos), las concesiones cuyo importe es lo "
+            "que facturará el concesionario a los usuarios y los contratos publicados dos veces; un contrato "
+            "adjudicado a varias empresas sin reparto publicado no se atribuye a ninguna. Las consejerías que han cambiado de nombre se agrupan con el nombre actual. "
             "El sector "
             "sale del código CPV y, si no lo hay, del objeto del contrato. Licitaciones abiertas: las publicadas en "
             "la Plataforma con el plazo abierto en la fecha del informe"
@@ -1117,6 +1224,8 @@ def main(argv=None):
     ap.add_argument("--contacto-email", default=CONTACTO_EMAIL)
     ap.add_argument("--contacto-web", default=CONTACTO_WEB)
     ap.add_argument("--sectores", action="store_true")
+    ap.add_argument("--sin-reglas", action="store_true",
+                    help="no aplicar las reglas de importes R1-R8 (como antes del 10-12-2026; para comparar)")
     a = ap.parse_args(argv)
     if a.sectores:
         print("\n".join(NOMBRES_SECTOR))
@@ -1130,7 +1239,7 @@ def main(argv=None):
     ahora = datetime.now()
     hasta = a.hasta or date.fromtimestamp(os.path.getmtime(a.db)).isoformat()
     desde = a.desde or f"{int(hasta[:4]) - 2}{hasta[4:]}"
-    contratos = cargar_contratos(a.db, a.provincia, desde, hasta)
+    contratos = cargar_contratos(a.db, a.provincia, desde, hasta, reglas=not a.sin_reglas)
     info = {}
     lic = cargar_licitaciones(a.zip, a.provincia, ahora, margen_dias=a.margen_dias, info=info) if a.zip else []
     A = analizar(contratos, lic, sector=a.sector, nif=a.nif)   # con --nif, --sector fija el sector
