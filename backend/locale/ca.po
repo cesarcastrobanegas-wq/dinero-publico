@@ -3753,6 +3753,142 @@ msgstr "Licitacions que va publicar l'entitat i que no van acabar en contracte: 
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "No hi va haver adjudicatari ni contracte, així que no compten en els contractes, les empreses, l'import total, el repartiment entre empreses, els rànquings ni l'Índex de Transparència. L'import és el pressupost de licitació sense IVA."
 
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Venta o cesión de un bien municipal: es dinero que cobra el ayuntamiento, no gasto."
+msgstr "Venda o cessió d'un bé municipal: són diners que cobra l'ajuntament, no despesa."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdo marco o sistema dinámico: el importe es un techo de gasto; el gasto son los contratos basados en él."
+msgstr "Acord marc o sistema dinàmic: l'import és un sostre de despesa; la despesa són els contractes basats en ell."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesión: el importe es lo que prevé facturar el concesionario a los usuarios, no un pago del ayuntamiento."
+msgstr "Concessió: l'import és el que preveu facturar el concessionari als usuaris, no un pagament de l'ajuntament."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a varias empresas y la fuente no dice cuánto lleva cada una: el importe no se atribuye a ninguna."
+msgstr "Adjudicat a diverses empreses i la font no diu quant en porta cadascuna: l'import no s'atribueix a cap."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "prórroga"
+msgstr "pròrroga"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a {n} empresas; la fuente no dice cuánto lleva cada una."
+msgstr "Adjudicat a {n} empreses; la font no diu quant en porta cadascuna."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Prórroga de un contrato anterior: es gasto de más y se suma."
+msgstr "Pròrroga d'un contracte anterior: és despesa de més i se suma."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "presupuesto de licitación de sus lotes"
+msgstr "pressupost de licitació dels seus lots"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos del ayuntamiento por ventas y cesiones"
+msgstr "Ingressos de l'ajuntament per vendes i cessions"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos de la entidad por ventas y cesiones"
+msgstr "Ingressos de l'entitat per vendes i cessions"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó el ayuntamiento."
+msgstr "Vendes de parcel·les o edificis, cessions d'ús i drets de superfície que va adjudicar l'ajuntament."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó la entidad."
+msgstr "Vendes de parcel·les o edificis, cessions d'ús i drets de superfície que va adjudicar l'entitat."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Es dinero que se cobra, no que se gasta: no cuenta en el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia."
+msgstr "Són diners que es cobren, no que es gasten: no compten en l'import total, el repartiment entre empreses, els rànquings ni l'Índex de Transparència."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdos marco y sistemas dinámicos: techo de gasto"
+msgstr "Acords marc i sistemes dinàmics: sostre de despesa"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Al crearse, un acuerdo marco o un sistema dinámico de adquisición fija el máximo que se podrá gastar con las empresas seleccionadas. El gasto real son los contratos basados en él, que sí se suman cuando están publicados."
+msgstr "En crear-se, un acord marc o un sistema dinàmic d'adquisició fixa el màxim que es podrà gastar amb les empreses seleccionades. La despesa real són els contractes basats en ell, que sí que se sumen quan estan publicats."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Para no contar dos veces, este techo no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Per no comptar dues vegades, aquest sostre no compta en l'import total, el repartiment entre empreses ni els rànquings."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Techo"
+msgstr "Sostre"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesiones: facturación prevista del concesionario"
+msgstr "Concessions: facturació prevista del concessionari"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "En estas concesiones el importe publicado es el valor estimado: lo que prevé cobrar el concesionario a los usuarios durante todos los años de la concesión, no un pago de la administración."
+msgstr "En aquestes concessions l'import publicat és el valor estimat: el que preveu cobrar el concessionari als usuaris durant tots els anys de la concessió, no un pagament de l'administració."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Por eso no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Per això no compta en l'import total, el repartiment entre empreses ni els rànquings."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Valor estimado"
+msgstr "Valor estimat"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Contrato sin título"
+msgstr "Contracte sense títol"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Se muestran los {n} de mayor importe de {total}."
+msgstr "Es mostren els {n} de més import de {total}."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{importe} en total"
+msgstr "{importe} en total"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contrato aparece dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuenta una sola vez."
+msgstr "{n} contracte apareix dues vegades a la Plataforma de Contractació amb un altre enllaç (mateix objecte, import, empresa i expedient o data): es compta una sola vegada."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez."
+msgstr "{n} contractes apareixen dues vegades a la Plataforma de Contractació amb un altre enllaç (mateix objecte, import, empresa i expedient o data): es compten una sola vegada."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesiones a contratos de centrales de compras"
+msgstr "Adhesions a contractes de centrals de compres"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "El ayuntamiento se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca al ayuntamiento."
+msgstr "L'ajuntament es va adherir a un contracte que va tramitar una central de compres (una diputació, una federació de municipis...). L'import publicat és el pressupost de tot aquest contracte, que comparteixen diverses administracions, no el que li toca a l'ajuntament."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "La entidad se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca a la entidad."
+msgstr "L'entitat es va adherir a un contracte que va tramitar una central de compres (una diputació, una federació de municipis...). L'import publicat és el pressupost de tot aquest contracte, que comparteixen diverses administracions, no el que li toca a l'entitat."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Como un techo de gasto, no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Com un sostre de despesa, no compta en l'import total, el repartiment entre empreses ni els rànquings."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Presupuesto del contrato entero"
+msgstr "Pressupost del contracte sencer"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
+msgstr "Adhesió al contracte d'una central de compres: l'import és el pressupost del contracte sencer, no el que li toca a aquesta administració."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lote más de una adhesión a un contrato de una central de compras repite el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lot més d'una adhesió a un contracte d'una central de compres repeteix el mateix import que el primer: és el que li toca a l'administració i es compta una sola vegada."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lots més d'adhesions a contractes de centrals de compres repeteixen el mateix import que el primer: és el que li toca a l'administració i es compta una sola vegada."
+
 #: app.py (informe gratis, 09-12-2026)
 msgid "Informe gratis para empresas"
 msgstr "Informe gratuït per a empreses"
