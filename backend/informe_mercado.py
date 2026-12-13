@@ -654,9 +654,11 @@ def analizar(contratos, licitaciones, sector=None, nif=None):
         empresa = dict(nif=nif, nombre=collections.Counter(r["nombre"] for r in propios).most_common(1)[0][0],
                        contratos=sorted(propios, key=lambda r: r["fecha"], reverse=True))
     else:
-        if sector not in NOMBRES_SECTOR:
-            raise SystemExit(f"Sector desconocido: {sector}. Use --sectores para ver la lista.")
-        sectores = [sector]
+        # 13-12-2026: también una lista (informe gratis: un sector del formulario que abarca varios del informe)
+        sectores = [sector] if isinstance(sector, str) or sector is None else list(sector)
+        for s in sectores:
+            if s not in NOMBRES_SECTOR:
+                raise SystemExit(f"Sector desconocido: {s}. Use --sectores para ver la lista.")
     del_sector = [r for r in contratos if r["sector"] in sectores]
     if empresa:      # sus contratos cuentan aunque alguno caiga en otro sector
         ids = {id(r) for r in del_sector}
@@ -891,7 +893,8 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             sub = (f"NIF {emp['nif']} · Sector{'es' if len(A['sectores']) > 1 else ''}: "
                    f"{E(', '.join(A['sectores']))} · {E(lugar)}")
         else:
-            sub = f"Sector: {E(A['sectores'][0])} · {E(lugar)}"
+            sub = (f"Sector{'es' if len(A['sectores']) > 1 else ''}: {E(', '.join(A['sectores']))} · "
+                   f"{E(lugar)}")
         h.append(P(f"{sub}<br/>Contratos adjudicados {periodo} · Licitaciones abiertas a {fecha_larga(ahora)}"
                    + (f" (datos de PLACE del {fecha_corta(datos_lic)})" if datos_lic and datos_lic < ahora.date()
                       .isoformat() else ""), "sub"))

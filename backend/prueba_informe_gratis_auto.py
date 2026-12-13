@@ -1,9 +1,9 @@
 # encoding: utf-8
 """Informe gratis generado solo al confirmar (10-12-2026). Datos INVENTADOS, red cortada, Resend interceptado.
 
-  1. informe_gratis_auto sin la web: provincia y sector del formulario -> los del informe; «Toda España», las vascas y
-     los sectores que abarcan varios van a mano; con datos suficientes «Pendiente de revisar», con pocos «Revisar a
-     mano» (con PDF para mirarlo).
+  1. informe_gratis_auto sin la web: provincia y sector del formulario -> los del informe; «Toda España» y las vascas
+     van a mano; un sector del formulario que abarca varios del informe sale con todos juntos (13-12-2026); con datos
+     suficientes «Pendiente de revisar», con pocos «Revisar a mano» (con PDF para mirarlo).
   2. En la web: al confirmar el correo se genera el informe (cola de un solo hilo) y NO sale ningún correo con informe;
      el panel enseña el estado y los botones «Ver informe», «Enviar» y «Volver a generar»; el PDF solo con sesión.
   3. «Enviar»: sin csrf no hace nada; con csrf manda UN correo con el PDF adjunto, el enlace de baja y las cabeceras
@@ -54,6 +54,21 @@ def contratos_inventados(n=40, empresas=8):
     return out
 
 
+def contratos_sanidad_social(n=40, empresas=8):
+    """Mitad sanitarios (Sanidad y material sanitario), mitad sociales (Formación, educación y servicios sociales):
+    ninguno de los dos llega solo a MIN_CONTRATOS; juntos sí (el caso de «Sanidad y servicios sociales»)."""
+    out = []
+    for i in range(n):
+        e = i % empresas
+        titulo = (f"Suministro de material sanitario para el consultorio {i}" if i % 2 else
+                  f"Servicio de ayuda a domicilio para mayores {i}")
+        out.append({"titulo": titulo, "empresa": f"SERVICIOS INVENTADOS {e} SL", "nif": f"B9100000{e}",
+                    "importe_num": 8000.0 + 300 * i, "fecha": f"2026-{1 + i % 10:02d}-10",
+                    "organo": "Ayuntamiento de Villasocial", "licitacion_id": f"SOC-{i}", "fuente": "PLACE",
+                    "importe_tipo": "adjudicado", "resultado_code": "8", "cargo": "", "directivo": ""})
+    return out
+
+
 def base_sola(ruta):
     db = sqlite3.connect(ruta)
     db.execute("CREATE TABLE municipios (municipio TEXT, provincia TEXT, data TEXT)")
@@ -65,13 +80,15 @@ def base_sola(ruta):
                                                          json.dumps({"contratos": contratos_inventados()})))
     db.execute("INSERT INTO municipios VALUES (?,?,?)", ("pocodato", "soria",
                                                          json.dumps({"contratos": contratos_inventados(4, 2)})))
+    db.execute("INSERT INTO municipios VALUES (?,?,?)", ("villasocial", "almeria",
+                                                         json.dumps({"contratos": contratos_sanidad_social()})))
     db.commit()
     db.close()
 
 
 def parte_1():
     import informe_gratis_auto as G
-    pv = {"murcia", "soria", "a_coruna", "baleares", "santa_cruz_tenerife", "las_palmas", "pais_vasco"}
+    pv = {"murcia", "soria", "almeria", "a_coruna", "baleares", "santa_cruz_tenerife", "las_palmas", "pais_vasco"}
     comprobar(G.provincia_clave("Murcia", pv) == ("murcia", ""), "Murcia -> murcia")
     comprobar(G.provincia_clave("A Coruña", pv)[0] == "a_coruna", "A Coruña -> a_coruna")
     comprobar(G.provincia_clave("Illes Balears", pv)[0] == "baleares", "Illes Balears -> baleares")
@@ -79,11 +96,26 @@ def parte_1():
     comprobar(G.provincia_clave("Las Palmas", pv)[0] == "las_palmas", "Las Palmas")
     for p in ("Álava", "Bizkaia", "Gipuzkoa", "Toda España"):
         comprobar(G.provincia_clave(p, pv)[0] is None, f"{p}: a mano")
-    comprobar(G.sector_informe({"sector": "limpieza"}) == ("Limpieza", ""), "limpieza -> Limpieza")
-    comprobar(G.sector_informe({"sector": "obras"})[0] == "Construcción y obra civil", "obras")
-    comprobar(G.sector_informe({"sector": "suministros"})[0] is None, "suministros sin CPV: a mano")
-    comprobar(G.sector_informe({"sector": "otros", "cpv": "90911200"})[0] == "Limpieza", "el CPV manda")
-    comprobar(G.sector_informe({"sector": "otros", "cpv": "99"})[0] is None, "CPV que no casa: a mano")
+    comprobar(G.sector_informe({"sector": "limpieza"}) == (["Limpieza"], ""), "limpieza -> Limpieza")
+    comprobar(G.sector_informe({"sector": "obras"})[0] == ["Construcción y obra civil"], "obras")
+    comprobar(G.sector_informe({"sector": "otros", "cpv": "90911200"})[0] == ["Limpieza"], "el CPV manda")
+    comprobar(G.sector_informe({"sector": "otros", "cpv": "99"})[0] == [], "«Otro sector» con CPV que no casa: a mano")
+    comprobar(G.sector_informe({"sector": "otros"})[0] == [], "«Otro sector» sin CPV: a mano")
+    # 13-12-2026: los que abarcan varios salen con todos (sus CPV sumados), no a mano
+    comprobar(G.sector_informe({"sector": "sanidad"}) ==
+              (["Formación, educación y servicios sociales", "Sanidad y material sanitario"], ""),
+              f"sanidad -> los dos sectores del informe ({G.sector_informe({'sector': 'sanidad'})})")
+    comprobar(G.sector_informe({"sector": "sanidad", "cpv": "99"})[0] == G.sectores_del_formulario("sanidad"),
+              "CPV que no casa: los del sector del formulario")
+    sumi = G.sector_informe({"sector": "suministros"})[0]
+    comprobar(len(sumi) > 1 and "Sanidad y material sanitario" in sumi and "Alimentación y restauración" in sumi,
+              f"suministros sin CPV: varios sectores ({sumi})")
+    import informe_mercado as IM
+    import lista_espera as LE
+    for codigo, etiqueta, _p in LE.SECTORES:
+        ss = G.sectores_del_formulario(codigo)
+        comprobar(all(x in IM.NOMBRES_SECTOR for x in ss) and len(set(ss)) == len(ss) and
+                  (bool(ss) or codigo == "otros"), f"{etiqueta}: sectores del informe válidos ({ss})")
 
     d = tempfile.mkdtemp(prefix="ig_auto_solo_")
     ruta = os.path.join(d, "copia.db")
@@ -109,6 +141,28 @@ def parte_1():
                   provincias_validas=pv)
     comprobar(r["estado"] == G.A_MANO and not r["pdf"] and not os.path.exists(os.path.join(d, "3.pdf")),
               "Toda España: a mano y sin PDF")
+    # «Sanidad y servicios sociales» sin CPV (la solicitud de Kifi10): los dos sectores juntos, pendiente de revisar
+    r = G.generar({"provincia": "Almería", "sector": "sanidad"}, ruta, lic, ahora, os.path.join(d, "4.pdf"),
+                  provincias_validas=pv, hasta="2026-12-10")
+    comprobar(r["estado"] == G.PENDIENTE and os.path.exists(r["pdf"]) and r["contratos"] == 40
+              and r["sociedades"] == 8, f"Almería sanidad: los dos sectores sumados, pendiente de revisar ({r})")
+    comprobar("Sanidad y material sanitario" in r["sector"] and "servicios sociales" in r["sector"],
+              f"la nota lleva los dos sectores ({r['nota']})")
+    try:
+        from pypdf import PdfReader
+        texto = " ".join((pg.extract_text() or "") for pg in PdfReader(r["pdf"]).pages)
+        comprobar(f"Sanidad y servicios sociales en {IM.nombre_provincia('almeria')}" in " ".join(texto.split()),
+                  "título con el sector del formulario")
+        comprobar("Sectores:" in texto, "subtítulo con todos los sectores")
+    except ImportError:
+        pass
+    for prov in ("Toda España", "Bizkaia"):
+        r = G.generar({"provincia": prov, "sector": "sanidad"}, ruta, lic, ahora, os.path.join(d, "5.pdf"),
+                      provincias_validas=pv)
+        comprobar(r["estado"] == G.A_MANO and not r["pdf"], f"{prov} con sanidad: sigue a mano")
+    r = G.generar({"provincia": "Soria", "sector": "sanidad"}, ruta, lic, ahora, os.path.join(d, "6.pdf"),
+                  provincias_validas=pv, hasta="2026-12-10")
+    comprobar(r["estado"] == G.A_MANO and "pocos datos" in r["nota"], "sanidad con pocos datos: a mano")
 
 
 def parte_2():
@@ -169,7 +223,8 @@ def parte_2():
 
     s1 = solicitar("uno@example.com", "Murcia", "limpieza", "192.0.2.11", idioma_ruta="/ca")
     s2 = solicitar("dos@example.com", "Toda España", "limpieza", "192.0.2.12")
-    s3 = solicitar("tres@example.com", "Murcia", "suministros", "192.0.2.13")
+    s3 = solicitar("tres@example.com", "Murcia", "otros", "192.0.2.13")
+    s4 = solicitar("cuatro@example.com", "Murcia", "sanidad", "192.0.2.14")
     app._INFORME_GRATIS_COLA.join()
     time.sleep(0.3)                     # los correos de aviso y «recibido» van en hilos aparte
     e1, e2, e3 = alm.solicitud(s1), alm.solicitud(s2), alm.solicitud(s3)
@@ -177,7 +232,12 @@ def parte_2():
               f"al confirmar se genera solo: pendiente de revisar ({e1['informe_estado']}: {e1['informe_nota']})")
     comprobar(e2["informe_estado"] == "revisar_a_mano" and not os.path.exists(app._informe_gratis_pdf(s2)),
               f"Toda España: revisar a mano ({e2['informe_nota']})")
-    comprobar(e3["informe_estado"] == "revisar_a_mano" and "varios" in e3["informe_nota"], "suministros: a mano")
+    comprobar(e3["informe_estado"] == "revisar_a_mano" and "Otro sector" in e3["informe_nota"],
+              f"«Otro sector» sin CPV: a mano ({e3['informe_nota']})")
+    e4 = alm.solicitud(s4)
+    comprobar(e4["informe_estado"] == "pendiente_revisar" and os.path.exists(app._informe_gratis_pdf(s4))
+              and "Sanidad y material sanitario" in e4["informe_nota"],
+              f"«Sanidad y servicios sociales»: todos sus sectores, pendiente de revisar ({e4['informe_nota']})")
     comprobar(not con_informe(), "NADA se envía solo: ningún correo con informe tras confirmar")
     comprobar(not any(e1["informe_enviado"] or e["informe_enviado"] for e in (e2, e3)), "nadie marcado como enviado")
     comprobar({t for _p, t in enviados} <= {"informe-gratis-confirmacion", "informe-gratis-aviso",
@@ -253,6 +313,20 @@ def parte_2():
     app._INFORME_GRATIS_COLA.join()
     comprobar(alm.solicitud(s3)["informe_estado"] == "revisar_a_mano" and len(con_informe()) == n,
               "volver a generar: no envía nada")
+    # la solicitud de Kifi10 (13-12-2026): se quedó «Revisar a mano» con el código anterior y sin PDF; «Volver a
+    # generar» la deja «Pendiente de revisar» con el informe de todos sus sectores, sin enviar nada
+    app._informe_gratis_borrar_pdf(s4)
+    alm.poner_informe(s4, "revisar_a_mano", "el sector del formulario abarca varios del informe y no hay CPV")
+    code, h, _b = wsgi("POST", "/admin/revision/interesados/accion",
+                       cuerpo=f"s={s4}&accion=regenerar&csrf={csrf}".encode(), cookie=cookie)
+    app._INFORME_GRATIS_COLA.join()
+    e4 = alm.solicitud(s4)
+    comprobar(e4["informe_estado"] == "pendiente_revisar" and os.path.exists(app._informe_gratis_pdf(s4))
+              and len(con_informe()) == n and not e4["informe_enviado"],
+              f"varios sectores: «Volver a generar» -> pendiente de revisar, sin enviar ({e4['informe_nota']})")
+    code, _h, b = wsgi("GET", "/admin/revision/interesados", cookie=cookie)
+    t = b.decode("utf-8", "replace")
+    comprobar(f'/admin/revision/interesados/informe?s={s4}"' in t, "el panel enseña «Ver informe» de esa solicitud")
     comprobar(app._informe_gratis_encolar(s1) is False, "un informe enviado no se vuelve a generar")
 
     # baja y limpieza

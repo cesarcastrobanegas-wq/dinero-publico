@@ -9,7 +9,8 @@ Estados del informe (columna informe_estado de informe_gratis.db):
   ""                  todavía no se ha generado (solicitud sin confirmar, o anterior a esto)
   "generando"         en la cola o generándose
   "pendiente_revisar" PDF listo para que César lo mire y, si le vale, lo envíe
-  "revisar_a_mano"    no se puede hacer solo (ver la nota): sector o provincia que el informe no cubre, o pocos datos
+  "revisar_a_mano"    no se puede hacer solo (ver la nota): «Toda España» o una provincia vasca, pocos datos (menos de
+                      MIN_CONTRATOS contratos o MIN_SOCIEDADES sociedades), «Otro sector» sin CPV, o un error
   "enviado"           enviado desde el panel
 
 Sin red y sin la web: lee la base en solo lectura (como informe_mercado.py). Prueba: prueba_informe_gratis_auto.py.
@@ -20,8 +21,10 @@ from datetime import date, timedelta
 
 try:
     from . import informe_mercado as IM
+    from .lista_espera import SECTORES as IGRA_SECTORES, SECTOR_ETIQUETA as IGRA_ETIQUETA
 except ImportError:
     import informe_mercado as IM
+    from lista_espera import SECTORES as IGRA_SECTORES, SECTOR_ETIQUETA as IGRA_ETIQUETA
 
 GENERANDO = "generando"
 PENDIENTE = "pendiente_revisar"
@@ -36,9 +39,10 @@ MIN_CONTRATOS = 30
 MIN_SOCIEDADES = 5
 MARGEN_DIAS = 2             # licitaciones que cierran antes de hoy + 2 días: fuera (no da tiempo a presentarse)
 
-# Sector del formulario (lista_espera.SECTORES) -> sector del informe (informe_mercado.SECTORES). Solo los que casan
-# con UNO. Los demás abarcan varios del informe («Suministros y material», «Consultoría, ingeniería y asesoría»...):
-# sin CPV en la solicitud, «Revisar a mano».
+# Sector del formulario (lista_espera.SECTORES) -> sector del informe (informe_mercado.SECTORES), los que casan con UNO.
+# Los demás abarcan varios del informe («Sanidad y servicios sociales», «Suministros y material»...): desde el 13-12-2026
+# (encargo de César) el informe sale con TODOS ellos juntos, los que casan con los CPV del sector del formulario (ver
+# sectores_del_formulario), y queda «Pendiente de revisar» como los demás.
 SECTOR_INFORME = {
     "obras": "Construcción y obra civil",
     "limpieza": "Limpieza",
@@ -71,20 +75,36 @@ def provincia_clave(etiqueta, validas=None):
     return clave, ""
 
 
+def sectores_del_formulario(codigo):
+    """Sectores del informe que abarca un sector del formulario, en el orden de informe_mercado.SECTORES: el de
+    SECTOR_INFORME si casa con uno; si no, los de sus prefijos CPV (lista_espera.SECTORES), sumados. Un prefijo cuenta
+    para el sector al que lleva (el del prefijo más largo, como un contrato) y para los que tienen prefijos más finos
+    dentro de él (el 85 de «Sanidad y servicios sociales» lleva a «Formación, educación y servicios sociales» y además
+    abarca el 851 de «Sanidad y material sanitario»). [] si no tiene CPV («Otro sector»)."""
+    if codigo in SECTOR_INFORME:
+        return [SECTOR_INFORME[codigo]]
+    prefijos = next((p for c, _e, p in IGRA_SECTORES if c == codigo), ())
+    halla = set()
+    for pref in prefijos:
+        halla.add(IM.sector_por_cpv(pref))
+        halla.update(s for p, s in IM._POR_CPV if p.startswith(pref))
+    return [s for s in IM.NOMBRES_SECTOR if s in halla]
+
+
 def sector_informe(sol):
-    """(sector del informe, motivo): por el CPV de la solicitud si lo trae y casa con un sector; si no, por el sector
-    del formulario cuando casa con uno solo. Sector None con el motivo si va a mano."""
+    """(sectores del informe, motivo): por el CPV de la solicitud si lo trae y casa con un sector (uno solo); si no,
+    los del sector del formulario (uno o varios, ver sectores_del_formulario). Lista vacía con el motivo si va a mano."""
     cpv = "".join(ch for ch in (sol.get("cpv") or "") if ch.isdigit())
     if cpv:
         s = IM.sector_por_cpv(cpv)
         if s:
-            return s, ""
-    s = SECTOR_INFORME.get(sol.get("sector") or "")
-    if s:
-        return s, ""
+            return [s], ""
+    sectores = sectores_del_formulario(sol.get("sector") or "")
+    if sectores:
+        return sectores, ""
     if cpv:
-        return None, f"el CPV {sol.get('cpv')} no casa con ningún sector del informe"
-    return None, "el sector del formulario abarca varios del informe y no hay CPV"
+        return [], f"el CPV {sol.get('cpv')} no casa con ningún sector del informe"
+    return [], "«Otro sector» sin CPV: no se sabe de qué sector hacer el informe"
 
 
 def licitaciones_de(abiertas, provincia, ahora, margen_dias=MARGEN_DIAS):
@@ -103,10 +123,11 @@ def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hast
     if not provincia:
         out["nota"] = motivo
         return out
-    sector, motivo = sector_informe(sol)
-    if not sector:
+    sectores, motivo = sector_informe(sol)
+    if not sectores:
         out["nota"] = motivo
         return out
+    sector = ", ".join(sectores)
     out.update(sector=sector, provincia=provincia)
     try:
         import reportlab  # noqa: F401
@@ -117,11 +138,16 @@ def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hast
     desde = (date.fromisoformat(hasta) - timedelta(days=730)).isoformat()
     contratos = IM.cargar_contratos(ruta_db, provincia, desde, hasta, reglas=True)
     lic = licitaciones_de(abiertas, provincia, ahora)
-    A = IM.analizar(contratos, lic, sector=sector)
+    A = IM.analizar(contratos, lic, sector=sectores)
     out.update(contratos=len(A["contratos"]), sociedades=len(A["ranking"]), abiertas=len(A["abiertas"]))
     os.makedirs(os.path.dirname(os.path.abspath(salida)) or ".", exist_ok=True)
     tmp = salida + ".tmp"
-    IM.informe_pdf(tmp, A, provincia, desde, hasta, ahora, muestra=False, contacto=contacto)
+    titulo = None
+    if len(sectores) > 1:       # varios sectores: el título lleva el sector del formulario (el subtítulo, todos)
+        lugar = IM.nombre_provincia(provincia)
+        etiqueta = IGRA_ETIQUETA.get(sol.get("sector") or "", sector)
+        titulo = f"{etiqueta} en la {lugar}" if lugar.startswith("Región") else f"{etiqueta} en {lugar}"
+    IM.informe_pdf(tmp, A, provincia, desde, hasta, ahora, titulo=titulo, muestra=False, contacto=contacto)
     os.replace(tmp, salida)
     out["pdf"] = salida
     if out["contratos"] < MIN_CONTRATOS or out["sociedades"] < MIN_SOCIEDADES:
