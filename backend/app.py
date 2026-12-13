@@ -20037,6 +20037,12 @@ button.share-btn{font-family:inherit;}
 /* ── responsive ───────────────────────────────────────────────────────── */
 @media (max-width:700px){
   header{padding:10px 14px;flex-wrap:wrap;row-gap:10px;}
+  /* 13-12-2026 (bug de móvil del 21-09, «el gancho de ¿cuál es tu pueblo? no aparece»): medido con Playwright, la
+     cabecera fija ya mide 280-331 px (7 botones del menú en 2-3 filas + idiomas) y, con el aviso de instalar, tapa del
+     46 % (Pixel 5) al 67 % (iPhone SE) de la pantalla; el gancho, que está en la segunda pantalla, se queda debajo al
+     bajar. En el móvil deja de ser fija: relative (no static) para que top:var(--pwa-banner-offset) la siga apartando
+     del aviso de instalar, igual que el padding-top de .main. */
+  header{position:relative;}
   .header-brand{flex:1 1 100%;}
   header h1{font-size:15px;}
   header p{font-size:11px;}
