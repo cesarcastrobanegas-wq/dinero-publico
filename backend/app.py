@@ -14649,6 +14649,43 @@ def _avisar_comentario_por_correo(tipo, etiqueta, texto, nombre, url_relativa, i
     threading.Thread(target=_aviso_comentarios_enviar, args=(payload, api_key), daemon=True).start()
 
 
+# Aviso a César de las ALTAS CONFIRMADAS en los formularios que no avisaban (14-12-2026, encargo de César: «que me llegue
+# aviso cuando alguien se apunta a las alertas o deja algo en cualquier formulario»): alertas por correo (/alertas) y
+# filtro de licitaciones (/filtro-licitaciones). Solo al confirmar el correo, como el informe gratis: un alta sin
+# confirmar puede ser de cualquiera con la dirección de otro. Mismo canal, destino y remitente que los comentarios
+# (Resend, AVISO_COMENTARIOS_EMAIL), en un hilo (la página no espera) y con tope por hora propio. Queda registrado en
+# /admin/aviso-comentarios-prueba (tipo «alta-alerta» / «alta-filtro»).
+_avisos_altas = collections.deque()
+_AVISOS_ALTAS_MAX_HORA = 30
+
+
+def _avisar_alta_por_correo(tipo, asunto, lineas, responder_a=None):
+    """Manda el aviso en un hilo. Devuelve True si lo ha lanzado (sin variables o con el tope alcanzado, False)."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    destino, _ = _avisos_destino()
+    if not api_key or not destino:
+        _aviso_registrar(tipo, None, "falta RESEND_API_KEY o la dirección de destino en el entorno")
+        return False
+    ahora = time.time()
+    with _aviso_comentarios_lock:
+        while _avisos_altas and ahora - _avisos_altas[0] > 3600:
+            _avisos_altas.popleft()
+        if len(_avisos_altas) >= _AVISOS_ALTAS_MAX_HORA:
+            _aviso_registrar(tipo, None, f"tope de {_AVISOS_ALTAS_MAX_HORA} avisos de altas por hora alcanzado")
+            return False
+        _avisos_altas.append(ahora)
+    try:
+        cuando = _ahora_madrid(ahora).strftime("%d/%m/%Y %H:%M (hora peninsular)")
+    except Exception:
+        cuando = time.strftime("%d/%m/%Y %H:%M UTC", time.gmtime(ahora))
+    payload = {"from": _avisos_remitente(), "to": [destino], "subject": asunto[:150],
+               "text": "\n".join(list(lineas) + [f"Cuándo: {cuando}"]) + "\n"}
+    if responder_a:
+        payload["reply_to"] = responder_a
+    threading.Thread(target=_aviso_comentarios_enviar, args=(payload, api_key, tipo), daemon=True).start()
+    return True
+
+
 def _db_comentarios_borrar(tipo, clave_raw, texto):
     """Borra los comentarios de una ficha cuyo texto coincide exactamente (solo desde /admin/comentario-borrar).
     Devuelve los borrados (nombre, texto y fecha) para que quien lo pide vea qué se ha quitado."""
@@ -32426,6 +32463,18 @@ def _socios_post(path, params):
     p = alm.confirmar(pid, pr("k")) if antes else None
     if not p:
         return _filtro_html(FFORM.enlace_no_valido_html())
+    if not p.get("ya_estaba"):                               # 14-12-2026: aviso a César (alta o cambio de perfil)
+        try:
+            resumen = "; ".join(f"{k}: {v}" for k, v in FLIC.perfil_texto(p["perfil"], _ahora_madrid()))
+        except Exception as e:                               # el aviso nunca rompe la confirmación
+            resumen = f"(no se pudo resumir el perfil: {type(e).__name__})"
+        _avisar_alta_por_correo(
+            "alta-filtro", ("Perfil cambiado" if antes["estado"] == "activo" else "Nueva alta confirmada")
+            + " en el filtro de licitaciones",
+            [("Alguien ha cambiado su perfil" if antes["estado"] == "activo" else "Alguien se ha dado de alta")
+             + " en el filtro de licitaciones de Dinero Público.", "", f"Correo: {p['correo']}",
+             f"Perfil: {resumen}", f"Panel: {SITE_URL}/admin/revision/socios", ""],
+            responder_a=p["correo"])
     return _filtro_html(FFORM.confirmado_html(p["perfil"], _socios_enlace(alm, "ver", pid), _socios_enlace(alm, "baja", pid),
                                               era_cambio=antes["estado"] == "activo", ya_estaba=bool(p.get("ya_estaba")),
                                               ahora=_ahora_madrid()))
@@ -33079,6 +33128,18 @@ def _alertas_post(path, params):
             _alertas_registrar_listas(alm, time.time())
             alm.poner_revisado(a["id"], time.time())
         s = alm.suscriptor(a["suscriptor_id"])
+        if not a.get("ya_estaba"):                           # 14-12-2026: aviso a César (no al repetir el enlace)
+            marca = _I18N_IDIOMA.set("es")
+            try:
+                que = a.get("etiqueta") or _alertas_descripcion(a["tipo"], a["filtros"])
+            finally:
+                _I18N_IDIOMA.reset(marca)
+            _avisar_alta_por_correo(
+                "alta-alerta", f"Nueva alerta confirmada · {que}",
+                ["Alguien ha confirmado una alerta por correo en Dinero Público.", "",
+                 f"Alerta: {que}", f"Correo: {s['correo']}", f"Idioma: {s.get('idioma') or 'es'}",
+                 f"Nivel: {s.get('nivel') or 'gratis'}", f"Panel: {SITE_URL}/admin/revision/alertas", ""],
+                responder_a=s["correo"])
         return _alertas_pagina_simple(_t("Alerta activada"), f'<div class="caja"><p><b>{esc(_alertas_descripcion(a["tipo"], a["filtros"]))}</b></p><p>{_t("Listo. Te escribiremos cuando haya novedades.")}</p><p class="sub">{_t("En cada correo tendrás un enlace para darte de baja con un clic.")}</p></div><p><a href="{esc(_alertas_enlace(alm, s, "gestionar")[len(_alertas_base(s["idioma"])):])}">{_t("Ver o cambiar mis alertas")}</a></p>')
     if path == "/alertas/baja":
         firma = p("k_baja") or p("k")
