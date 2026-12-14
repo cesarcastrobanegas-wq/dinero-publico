@@ -11639,7 +11639,10 @@ def render_entidad_html(qs):
 </div>"""
     return _page_shell(f'{d["nombre"]} — {_tipo_entidad_txt(d["tipo"])}', body,
                        description=_t("Contratos públicos de {nombre}.").format(nombre=d["nombre"]),
-                       og_path=f"/entidad?id={q_id}", show_ad_banner=_ficha_de_datos_con_anuncio(len(contratos))), 200
+                       og_path=f"/entidad?id={q_id}", show_ad_banner=_ficha_de_datos_con_anuncio(len(contratos)),
+                       # Soft 404 (14-12-2026): como las de municipio desde el 05-12, con menos de
+                       # FICHA_MIN_CONTRATOS_INDEXAR contratos la ficha se ve igual pero lleva noindex y no va al mapa.
+                       indexar=len(contratos) >= FICHA_MIN_CONTRATOS_INDEXAR), 200
 
 
 def render_entidades_html(qs):
@@ -14644,6 +14647,43 @@ def _avisar_comentario_por_correo(tipo, etiqueta, texto, nombre, url_relativa, i
     }
 
     threading.Thread(target=_aviso_comentarios_enviar, args=(payload, api_key), daemon=True).start()
+
+
+# Aviso a César de las ALTAS CONFIRMADAS en los formularios que no avisaban (14-12-2026, encargo de César: «que me llegue
+# aviso cuando alguien se apunta a las alertas o deja algo en cualquier formulario»): alertas por correo (/alertas) y
+# filtro de licitaciones (/filtro-licitaciones). Solo al confirmar el correo, como el informe gratis: un alta sin
+# confirmar puede ser de cualquiera con la dirección de otro. Mismo canal, destino y remitente que los comentarios
+# (Resend, AVISO_COMENTARIOS_EMAIL), en un hilo (la página no espera) y con tope por hora propio. Queda registrado en
+# /admin/aviso-comentarios-prueba (tipo «alta-alerta» / «alta-filtro»).
+_avisos_altas = collections.deque()
+_AVISOS_ALTAS_MAX_HORA = 30
+
+
+def _avisar_alta_por_correo(tipo, asunto, lineas, responder_a=None):
+    """Manda el aviso en un hilo. Devuelve True si lo ha lanzado (sin variables o con el tope alcanzado, False)."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    destino, _ = _avisos_destino()
+    if not api_key or not destino:
+        _aviso_registrar(tipo, None, "falta RESEND_API_KEY o la dirección de destino en el entorno")
+        return False
+    ahora = time.time()
+    with _aviso_comentarios_lock:
+        while _avisos_altas and ahora - _avisos_altas[0] > 3600:
+            _avisos_altas.popleft()
+        if len(_avisos_altas) >= _AVISOS_ALTAS_MAX_HORA:
+            _aviso_registrar(tipo, None, f"tope de {_AVISOS_ALTAS_MAX_HORA} avisos de altas por hora alcanzado")
+            return False
+        _avisos_altas.append(ahora)
+    try:
+        cuando = _ahora_madrid(ahora).strftime("%d/%m/%Y %H:%M (hora peninsular)")
+    except Exception:
+        cuando = time.strftime("%d/%m/%Y %H:%M UTC", time.gmtime(ahora))
+    payload = {"from": _avisos_remitente(), "to": [destino], "subject": asunto[:150],
+               "text": "\n".join(list(lineas) + [f"Cuándo: {cuando}"]) + "\n"}
+    if responder_a:
+        payload["reply_to"] = responder_a
+    threading.Thread(target=_aviso_comentarios_enviar, args=(payload, api_key, tipo), daemon=True).start()
+    return True
 
 
 def _db_comentarios_borrar(tipo, clave_raw, texto):
@@ -28068,7 +28108,8 @@ def render_busqueda_global_html(datos, q, provincia="murcia", pagina=1):
 
     return _page_shell(_t("Búsqueda: {q}").format(q=q), body,
                         description=_t('Resultados de "{q}" en contratos públicos de {territorio}.').format(q=q, territorio=label),
-                        provincia=provincia, og_path=f"/?q={quote_plus(q)}{_q_prov(provincia)}")
+                        provincia=provincia, og_path=f"/?q={quote_plus(q)}{_q_prov(provincia)}",
+                        indexar=False)   # soft 404 (14-12-2026, decisión de César): ninguna búsqueda se indexa, con o sin resultados
 
 
 # Logotipos de las redes para los botones de compartir (2026-09-30): antes eran emojis de círculos de color (🟢🔵⚫🔷),
@@ -32428,6 +32469,18 @@ def _socios_post(path, params):
     p = alm.confirmar(pid, pr("k")) if antes else None
     if not p:
         return _filtro_html(FFORM.enlace_no_valido_html())
+    if not p.get("ya_estaba"):                               # 14-12-2026: aviso a César (alta o cambio de perfil)
+        try:
+            resumen = "; ".join(f"{k}: {v}" for k, v in FLIC.perfil_texto(p["perfil"], _ahora_madrid()))
+        except Exception as e:                               # el aviso nunca rompe la confirmación
+            resumen = f"(no se pudo resumir el perfil: {type(e).__name__})"
+        _avisar_alta_por_correo(
+            "alta-filtro", ("Perfil cambiado" if antes["estado"] == "activo" else "Nueva alta confirmada")
+            + " en el filtro de licitaciones",
+            [("Alguien ha cambiado su perfil" if antes["estado"] == "activo" else "Alguien se ha dado de alta")
+             + " en el filtro de licitaciones de Dinero Público.", "", f"Correo: {p['correo']}",
+             f"Perfil: {resumen}", f"Panel: {SITE_URL}/admin/revision/socios", ""],
+            responder_a=p["correo"])
     return _filtro_html(FFORM.confirmado_html(p["perfil"], _socios_enlace(alm, "ver", pid), _socios_enlace(alm, "baja", pid),
                                               era_cambio=antes["estado"] == "activo", ya_estaba=bool(p.get("ya_estaba")),
                                               ahora=_ahora_madrid()))
@@ -33081,6 +33134,18 @@ def _alertas_post(path, params):
             _alertas_registrar_listas(alm, time.time())
             alm.poner_revisado(a["id"], time.time())
         s = alm.suscriptor(a["suscriptor_id"])
+        if not a.get("ya_estaba"):                           # 14-12-2026: aviso a César (no al repetir el enlace)
+            marca = _I18N_IDIOMA.set("es")
+            try:
+                que = a.get("etiqueta") or _alertas_descripcion(a["tipo"], a["filtros"])
+            finally:
+                _I18N_IDIOMA.reset(marca)
+            _avisar_alta_por_correo(
+                "alta-alerta", f"Nueva alerta confirmada · {que}",
+                ["Alguien ha confirmado una alerta por correo en Dinero Público.", "",
+                 f"Alerta: {que}", f"Correo: {s['correo']}", f"Idioma: {s.get('idioma') or 'es'}",
+                 f"Nivel: {s.get('nivel') or 'gratis'}", f"Panel: {SITE_URL}/admin/revision/alertas", ""],
+                responder_a=s["correo"])
         return _alertas_pagina_simple(_t("Alerta activada"), f'<div class="caja"><p><b>{esc(_alertas_descripcion(a["tipo"], a["filtros"]))}</b></p><p>{_t("Listo. Te escribiremos cuando haya novedades.")}</p><p class="sub">{_t("En cada correo tendrás un enlace para darte de baja con un clic.")}</p></div><p><a href="{esc(_alertas_enlace(alm, s, "gestionar")[len(_alertas_base(s["idioma"])):])}">{_t("Ver o cambiar mis alertas")}</a></p>')
     if path == "/alertas/baja":
         firma = p("k_baja") or p("k")
@@ -34338,7 +34403,12 @@ def _route_get(path, qs, gzip_ok=False):
                 page_cm = max(1, int(qs.get("pag_cm", ["1"])[0]))
             except ValueError:
                 page_cm = 1
-            return _resp(render_html(datos_snap, muni_filter=muni_filter, page=page, page_cm=page_cm, provincia=provincia), gzip_ok=gzip_ok)
+            html_muni = render_html(datos_snap, muni_filter=muni_filter, page=page, page_cm=page_cm, provincia=provincia)
+            if not d_muni:
+                # Soft 404 (Search Console, 14-12-2026): un municipio que no existe salía con 200, indexable y
+                # «Municipio no encontrado.». Ahora 404 de verdad y noindex; la persona ve la misma página.
+                return _resp(_empresa_noindex(html_muni), code=404, headers={"X-Robots-Tag": "noindex"}, gzip_ok=gzip_ok)
+            return _resp(html_muni, gzip_ok=gzip_ok)
 
         if q:
             def _montar_busqueda():
@@ -34578,14 +34648,16 @@ def _route_get(path, qs, gzip_ok=False):
         # Entidades locales (fase 2, 2026-10-14): el índice, cada provincia con entidades y cada ficha.
         try:
             with _db_lock:
-                filas_ent = _db.execute("SELECT clave, provincia FROM entidades_locales ORDER BY clave").fetchall()
+                filas_ent = _db.execute("SELECT clave, provincia, n FROM entidades_locales ORDER BY clave").fetchall()
         except sqlite3.OperationalError:
             filas_ent = []
         if filas_ent:
             urls.append(f"  <url><loc>{esc(SITE_URL)}/entidades</loc><changefreq>weekly</changefreq></url>")
-            for pv in sorted({pv for _, pv in filas_ent if pv}):
+            for pv in sorted({pv for _, pv, _n in filas_ent if pv}):
                 urls.append(f"  <url><loc>{esc(SITE_URL)}/entidades?provincia={esc(pv)}</loc><changefreq>weekly</changefreq></url>")
-            for clave_ent, _ in filas_ent:
+            for clave_ent, _, n_ent in filas_ent:
+                if n_ent is not None and n_ent < FICHA_MIN_CONTRATOS_INDEXAR:   # 14-12-2026: con noindex, fuera
+                    continue
                 urls.append(f"  <url><loc>{esc(SITE_URL)}/entidad?id={esc(quote_plus(clave_ent))}</loc><changefreq>weekly</changefreq></url>")
         # /rankings con parámetros (provincia, comunidad...) ya no va en el sitemap: robots.txt lo bloquea desde el
         # 2026-10-03 (ver /robots.txt); solo /rankings a secas, arriba.
