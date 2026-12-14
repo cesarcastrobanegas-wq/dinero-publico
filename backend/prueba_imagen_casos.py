@@ -58,7 +58,7 @@ def main():
         return code, h, body
 
     publicados = [c["slug"] for c in app._CASOS if c["slug"] not in app._CASOS_BORRADOR_POR_SLUG]
-    comprobar(len(publicados) == 19, f"19 piezas publicadas: {len(publicados)}")
+    comprobar(len(publicados) == 23, f"23 piezas publicadas (19 + 4 del 14-12): {len(publicados)}")
     comprobar(not [s for s in publicados if s not in app._CASOS_IMAGEN],
               f"todas las piezas tienen imagen: faltan {[s for s in publicados if s not in app._CASOS_IMAGEN]}")
     comprobar(not [s for s in app._CASOS_IMAGEN if s not in publicados],

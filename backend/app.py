@@ -28305,6 +28305,10 @@ _CASOS_FECHAS = {
     "fortuna-obra-fondos-europeos-cinco-contratos-menores": ("2026-11-30", "2026-11-30"),
     "brena-baja-centro-de-dia-cuatro-contratos-14999": ("2026-11-30", "2026-11-30"),
     "arroyomolinos-programa-infancia-cuatro-contratos": ("2026-11-30", "2026-11-30"),
+    "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
+    "o-pino-mellora-accesos-cinco-contratos-mismo-dia": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
+    "vilalba-atencion-temprana-contratos-14996": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
+    "noia-estaciones-bombeo-dos-obras-mismo-dia": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
 }
 
 # ── Imagen de cada pieza y «Casos sobre este municipio» (30-11-2026) ────────────────────────────────────────────────
@@ -28314,6 +28318,26 @@ _CASOS_FECHAS = {
 # que enlazan a la pieza en «Casos sobre este municipio». prueba_imagen_casos.py comprueba que cada número de la imagen
 # está en la pieza y que cada municipio enlazado desde la pieza está aquí. Pieza nueva = entrada nueva.
 _CASOS_IMAGEN = {
+    "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": {
+        "lugar": 'Casas-Ibáñez (Albacete)', "cifra": '171.520,69 €',
+        "nota": 'sin IVA, en ocho contratos menores el mismo día',
+        "linea": 'Ocho obras de pavimentación a la misma empresa, todas por debajo del límite de 40.000 €.',
+        "municipios": [('Casas-Ibáñez', 'albacete')]},
+    "o-pino-mellora-accesos-cinco-contratos-mismo-dia": {
+        "lugar": 'O Pino (A Coruña)', "cifra": '188.123,98 €',
+        "nota": 'sin IVA, en cinco contratos menores el mismo día',
+        "linea": 'Cinco obras de mejora de accesos a la misma empresa; cuatro a menos de 2.300 € del límite.',
+        "municipios": [('O Pino', 'a_coruna')]},
+    "vilalba-atencion-temprana-contratos-14996": {
+        "lugar": 'Vilalba (Lugo)', "cifra": '14.996,70 €',
+        "nota": 'cada uno de dos contratos menores seguidos',
+        "linea": 'El servicio de Atención Temprana, por periodos y a 3,30 € del límite de 15.000 €.',
+        "municipios": [('Vilalba', 'lugo')]},
+    "noia-estaciones-bombeo-dos-obras-mismo-dia": {
+        "lugar": 'Noia (A Coruña)', "cifra": '56.640,90 €',
+        "nota": 'sin IVA, en dos contratos menores el mismo día',
+        "linea": 'Dos obras con el mismo objeto a la misma empresa; una, a 1.952,08 € del límite.',
+        "municipios": [('Noia', 'a_coruna')]},
     "contratos-menores-coladero": {
         "lugar": "España, 919 municipios", "cifra": "1.069.237", "nota": "contratos menores en cinco años",
         "linea": "Auditamos 29 grandes ciudades: solo 3 ofrecen algo parecido a un dataset abierto real.",
@@ -29269,6 +29293,95 @@ _CASOS_PUBLICAR_20261130 = [
 ]
 _CASOS[1:1] = [{k: v for k, v in c.items() if k != "render"} for c in _CASOS_PUBLICAR_20261130]
 _CASOS_RENDER_POR_SLUG.update({c["slug"]: c["render"] for c in _CASOS_PUBLICAR_20261130})
+
+# Tanda del 14-12-2026 (Casas-Ibáñez, O Pino, Vilalba, Noia): el bloque lo escribe generar_casos_14_12.py desde el
+# Escritorio al publicar; en el repositorio, vacío hasta entonces.
+# Generado con generar_casos_14_12.py a partir de las piezas FINALES del Escritorio.
+
+def render_caso_casas_ibanez_pavimentacion_ocho_contratos_mismo_dia_html():
+    cuerpo = "".join([
+        '\n  <p>El 30 de octubre de 2026 la Alcaldía del Ayuntamiento de <a href="/?muni=Casas-Ib%C3%A1%C3%B1ez&amp;provincia=albacete">Casas-Ibáñez (Albacete)</a> adjudicó a la misma empresa, Aglomerados Los Serranos, S.A.U., ocho contratos menores de obras para pavimentar calles, una plaza, una rotonda y un camino. Ninguno llega a los 40.000 € sin IVA que la ley fija como límite de un contrato menor de obras, y dos se quedan a menos de 5.000 € de él. Sumados, son <strong>171.520,69 € sin IVA</strong> (207.540,03 € con IVA), más de cuatro veces ese límite.</p>',
+        '\n', _tabla_contratos_caso([('30/10/2026', '1666544W', 'Pavimentación rotonda calle Gasolinera con inicio camino dña. María.', 3639.69, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=eAh7kP9i3tpt5r0ngvMetA%3D%3D'), ('30/10/2026', '1666632R', 'Pavimentación Plaza España.', 7220.83, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=RLcLClftSOol5NjlNci%2BtA%3D%3D'), ('30/10/2026', '1666554J', 'Contrato menor pavimentación calle monjas y callejón', 15541.11, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=ARSAXws8%2F%2FM2wEhQbcAqug%3D%3D'), ('30/10/2026', '1666639C', 'Pavimentación calle Huerta', 17033.2, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=RLcLClftSOrmnwcj%2BxbdTg%3D%3D'), ('30/10/2026', '1666510Y', 'Pavimentación calle sur', 23860.08, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=lAD3GqPLakmFlFRHfEzEaw%3D%3D'), ('30/10/2026', '1666221X', 'Contrato menor pavimentación camino exterior zona campo de futbol', 32840.68, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=vluDFz8ouAaFQ%2FlhRK79lA%3D%3D'), ('30/10/2026', '1666636Y', 'Pavimentación calle Molino a Paseo Cañada', 35359.73, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=T8ZDL%2FDa4kW8ebB%2FXTwy0A%3D%3D'), ('30/10/2026', '1666420Y', 'Contrato menor pavimentación calle Fuentealbilla', 36025.37, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=KHhxvuWbQ%2FlLAIVZdUs8KA%3D%3D')]),
+        '\n  <p>Los objetos se reproducen tal como los publica el Ayuntamiento. Los ocho figuran en la Plataforma de Contratación del Sector Público como contratos menores de obras en estado «Resuelta», adjudicados por la Alcaldía el mismo día.</p>',
+        _CASO_LEY_FRACCIONAMIENTO,
+        '\n\n  <h2>Por qué es un indicio y no más</h2>',
+        '\n  <p>Pavimentar calles distintas pueden ser obras independientes si cada una cumple por sí sola su finalidad, y hay planes de las diputaciones que financian cada actuación por separado. Lo que hace que el caso merezca atención es lo demás: las ocho son el mismo tipo de obra, del mismo órgano, adjudicadas el mismo día a la misma empresa. Contratadas juntas, por lotes si se quería, habrían pasado de 170.000 € y habrían necesitado un procedimiento con publicidad, en el que otras empresas habrían podido presentar oferta.</p>',
+        '\n  <p>Esta pieza trata de cómo contrata el Ayuntamiento; no cuestiona el trabajo de la empresa.</p>',
+        _caso_version_ayuntamiento('', '<p>Dinero Público pidió su versión al Ayuntamiento el 01-12-2026 por correo electrónico, con plazo hasta el 12-12-2026. A la fecha de publicación no ha respondido. Si lo hace, añadiremos su respuesta.</p>'),
+        _CASO_AVISO_INDICIO,
+    ])
+    return _caso_fraccionamiento_pagina('/casos/casas-ibanez-pavimentacion-ocho-contratos-mismo-dia', 'Casas-Ibáñez: ocho obras de pavimentación el mismo día y a la misma empresa', cuerpo,
+                                        'El Ayuntamiento de Casas-Ibáñez (Albacete) adjudicó el mismo día a la misma empresa ocho contratos menores de pavimentación por 171.520,69 € sin IVA, dos de ellos a menos de 5.000 € del límite. Un posible fraccionamiento.',
+                                        comprobado='14 de diciembre de 2026')
+
+
+def render_caso_o_pino_mellora_accesos_cinco_contratos_mismo_dia_html():
+    cuerpo = "".join([
+        '\n  <p>El 24 de septiembre de 2026 la Junta de Gobierno Local del Ayuntamiento de <a href="/?muni=O+Pino&amp;provincia=a_coruna">O Pino (A Coruña)</a> adjudicó a la misma empresa, Cosmalca, S.L., cinco contratos menores de obras con el mismo objeto, «Mellora de acceso», en distintos núcleos del municipio. Cuatro quedan entre 37.781,82 € y 39.552,07 € sin IVA, a menos de 2.300 € del límite de 40.000 € de un contrato menor de obras. Sumados, son <strong>188.123,98 € sin IVA</strong> (227.630,00 € con IVA), casi cinco veces ese límite.</p>',
+        '\n', _tabla_contratos_caso([('24/09/2026', '1064/2026', 'Mellora de acceso de Porto de Roxos a Couto (Budiño) e outro', 32253.72, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=5%2BcN1X79WGFeKgd8LfVV9g%3D%3D'), ('24/09/2026', '1070/2026', 'Mellora de acceso núcleos de Castro e Igrexa (Pereira) e outros', 37781.82, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=Ncuz1okEQQiHCIsjvJ3rhQ%3D%3D'), ('24/09/2026', '1063/2026', 'Mellora de acceso núcleo Frechazo Primeiro', 39226.45, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=VWHZw0Mw8thVkTabT%2FRM8A%3D%3D'), ('24/09/2026', '1067/2026', 'Mellora de acceso núcleo de Vilaboa (Arca)', 39309.92, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=DFuybVn%2B%2BSNxseVhcqrkhw%3D%3D'), ('24/09/2026', '1062/2026', 'Mellora de acceso núcleos de Lardeiros de Medín o Barqueiro e Outro', 39552.07, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=If6ko7mPGVLLIx6q1oPaMg%3D%3D')]),
+        '\n  <p>Los objetos están en gallego, tal como los publica el Ayuntamiento. Los expedientes son casi seguidos, del 1062 al 1070 de 2026. Los cinco figuran en la Plataforma de Contratación del Sector Público como contratos menores de obras en estado «Resuelta».</p>',
+        _CASO_LEY_FRACCIONAMIENTO,
+        '\n\n  <h2>Por qué es un indicio y no más</h2>',
+        '\n  <p>Cada núcleo tiene su propio acceso, y puede haber planes de la Diputación que financien cada actuación por separado. Lo que hace que el caso merezca atención es lo demás: las cinco obras tienen el mismo objeto, son del mismo órgano y del mismo día, van a la misma empresa y cuatro de ellas se quedan justo por debajo del límite. Contratadas juntas, por lotes si se quería, habrían pasado de 188.000 € y habrían necesitado un procedimiento con publicidad, en el que otras empresas habrían podido presentar oferta.</p>',
+        '\n  <p>Esta pieza trata de cómo contrata el Ayuntamiento; no cuestiona el trabajo de la empresa.</p>',
+        _caso_version_ayuntamiento('', '<p>Dinero Público pidió su versión al Ayuntamiento el 01-12-2026 por correo electrónico, con plazo hasta el 12-12-2026. A la fecha de publicación no ha respondido. Si lo hace, añadiremos su respuesta.</p>'),
+        _CASO_AVISO_INDICIO,
+    ])
+    return _caso_fraccionamiento_pagina('/casos/o-pino-mellora-accesos-cinco-contratos-mismo-dia', 'O Pino: cinco obras de mejora de accesos el mismo día, cuatro pegadas al límite', cuerpo,
+                                        'El Ayuntamiento de O Pino (A Coruña) adjudicó el mismo día a la misma empresa cinco contratos menores de mejora de accesos por 188.123,98 € sin IVA, cuatro de ellos a menos de 2.300 € del límite. Un posible fraccionamiento.',
+                                        comprobado='14 de diciembre de 2026')
+
+
+def render_caso_vilalba_atencion_temprana_contratos_14996_html():
+    cuerpo = "".join([
+        '\n  <p>El Ayuntamiento de <a href="/?muni=Vilalba&amp;provincia=lugo">Vilalba (Lugo)</a> adjudicó a la misma empresa, Centro de Orientación de Estudios Comerciales, S.L.U., el servicio municipal de Atención Temprana en dos contratos menores sucesivos por el mismo importe exacto, <strong>14.996,70 €</strong>, 3,30 € por debajo del límite de 15.000 € de un contrato menor de servicios. El primero, del 30 de octubre de 2026, es para el mes de noviembre de 2026; el segundo, del 23 de noviembre, es la «continuidad» del servicio del 23 de noviembre al 14 de diciembre. Sumados, son <strong>29.993,40 €</strong>: la Plataforma da el mismo importe con y sin IVA.</p>',
+        '\n', _tabla_contratos_caso([('30/10/2026', '4907/2026', 'Contrato menor para a prestación do servizo de Atención Temperá (Mes de Novembro 2026)', 14996.7, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=OuoAFvguEBuS81gZFETWmA%3D%3D'), ('23/11/2026', '5440/2026', 'Continuidade da prestación do servizo de Atención Temperá do Concello de Vilalba (23/11/2026 ata 14/12/2026)', 14996.7, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=vwfW25RIABUeIBJRHQiPkQ%3D%3D')]),
+        '\n  <p>Los objetos están en gallego, tal como los publica el Ayuntamiento. Los dos figuran en la Plataforma de Contratación del Sector Público como contratos menores de servicios en estado «Resuelta». Tal como están escritos, los periodos de los dos contratos coinciden del 23 al 30 de noviembre; desde fuera no sabemos si el primero terminó antes.</p>',
+        _CASO_LEY_FRACCIONAMIENTO,
+        '\n\n  <h2>Por qué es un indicio y no más</h2>',
+        '\n  <p>Puede haber una explicación: que el servicio se esté cubriendo de forma provisional mientras se tramita un contrato mayor. Es la pregunta que le hicimos al Ayuntamiento. Lo que hace que el caso merezca atención es que se trata de un servicio continuo, pagado por periodos, al mismo adjudicatario y por el mismo importe exacto, justo por debajo del umbral. Contratado de una vez, el servicio habría necesitado un procedimiento con publicidad, en el que otras empresas habrían podido presentar oferta.</p>',
+        '\n  <p>Es un servicio para niños y niñas y sus familias. Esta pieza trata solo de cómo contrata el Ayuntamiento; no trata de las familias ni cuestiona el trabajo de las profesionales que lo prestan.</p>',
+        _caso_version_ayuntamiento('', '<p>Dinero Público pidió su versión al Ayuntamiento el 01-12-2026 por correo electrónico, con plazo hasta el 12-12-2026. A la fecha de publicación no ha respondido. Si lo hace, añadiremos su respuesta.</p>'),
+        _CASO_AVISO_INDICIO,
+    ])
+    return _caso_fraccionamiento_pagina('/casos/vilalba-atencion-temprana-contratos-14996', 'Vilalba: la Atención Temprana, en contratos menores de 14.996,70 € por periodos', cuerpo,
+                                        'El Ayuntamiento de Vilalba (Lugo) adjudicó a la misma empresa el servicio de Atención Temprana en dos contratos menores sucesivos de 14.996,70 €, 3,30 € por debajo del límite. Un posible fraccionamiento.',
+                                        comprobado='14 de diciembre de 2026')
+
+
+def render_caso_noia_estaciones_bombeo_dos_obras_mismo_dia_html():
+    cuerpo = "".join([
+        '\n  <p>El 20 de noviembre de 2026 la Alcaldía del Ayuntamiento de <a href="/?muni=Noia&amp;provincia=a_coruna">Noia (A Coruña)</a> adjudicó a la misma empresa, Viaqua, Gestión Integral de Aguas de Galicia, S.A., dos contratos menores de obras con el mismo objeto palabra por palabra: «Reparación e renovación das estacións de bombeo e augas residuais». Uno es para la estación de Barro, por 38.047,92 € sin IVA, a 1.952,08 € del límite de 40.000 € de un contrato menor de obras; el otro, para las de Traba, San Lázaro y el campo de fútbol de San Lázaro, por 18.592,98 €. Sumados, son <strong>56.640,90 € sin IVA</strong> (68.535,49 € con IVA).</p>',
+        '\n', _tabla_contratos_caso([('20/11/2026', '6561/2026', 'Reparación e renovación das estacións de bombeo e augas residuais de Traba, San Lázaro e campo de fútbol de San Lázaro', 18592.98, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=H4A%2B1zn7%2BLBq1DdmE7eaXg%3D%3D'), ('20/11/2026', '6601/2026', 'Reparación e renovación das estacións de bombeo e augas residuais de Barro', 38047.92, 'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=utgziFwPdRAl5NjlNci%2BtA%3D%3D')]),
+        '\n  <p>Los objetos están en gallego, tal como los publica el Ayuntamiento. Los dos figuran en la Plataforma de Contratación del Sector Público como contratos menores de obras en estado «Resuelta».</p>',
+        _CASO_LEY_FRACCIONAMIENTO,
+        '\n\n  <h2>Por qué es un indicio y no más</h2>',
+        '\n  <p>Son solo dos contratos, para estaciones distintas, y puede haber razones técnicas para encargar estas obras a la misma empresa, por ejemplo si es la que gestiona el servicio de agua del municipio. Es una de las preguntas que le hicimos al Ayuntamiento. Lo que hace que el caso merezca atención es lo demás: el mismo objeto, el mismo día, la misma empresa, uno de los dos pegado al límite y, juntos, por encima de él. Contratadas juntas, las obras habrían necesitado un procedimiento con publicidad, en el que otras empresas habrían podido presentar oferta.</p>',
+        '\n  <p>Esta pieza trata de cómo contrata el Ayuntamiento; no cuestiona el trabajo de la empresa.</p>',
+        _caso_version_ayuntamiento('', '<p>Dinero Público pidió su versión al Ayuntamiento el 01-12-2026 por correo electrónico, con plazo hasta el 12-12-2026. A la fecha de publicación no ha respondido. Si lo hace, añadiremos su respuesta.</p>'),
+        _CASO_AVISO_INDICIO,
+    ])
+    return _caso_fraccionamiento_pagina('/casos/noia-estaciones-bombeo-dos-obras-mismo-dia', 'Noia: la renovación de las estaciones de bombeo, en dos obras menores el mismo día', cuerpo,
+                                        'El Ayuntamiento de Noia (A Coruña) adjudicó el mismo día a la misma empresa dos contratos menores para renovar estaciones de bombeo de aguas residuales por 56.640,90 € sin IVA, uno de ellos pegado al límite. Un posible fraccionamiento.',
+                                        comprobado='14 de diciembre de 2026')
+
+
+_CASOS_PUBLICAR_20261214 = [
+    {"slug": 'casas-ibanez-pavimentacion-ocho-contratos-mismo-dia', "render": render_caso_casas_ibanez_pavimentacion_ocho_contratos_mismo_dia_html,
+     "titulo": 'Casas-Ibáñez: ocho obras de pavimentación el mismo día y a la misma empresa',
+     "resumen": 'El 30 de octubre de 2026 el Ayuntamiento adjudicó a la misma empresa ocho contratos menores para pavimentar calles, una plaza, una rotonda y un camino: 171.520,69 € sin IVA, más de cuatro veces el límite de una obra menor.'},
+    {"slug": 'o-pino-mellora-accesos-cinco-contratos-mismo-dia', "render": render_caso_o_pino_mellora_accesos_cinco_contratos_mismo_dia_html,
+     "titulo": 'O Pino: cinco obras de mejora de accesos el mismo día, cuatro pegadas al límite',
+     "resumen": 'El 24 de septiembre de 2026 el Ayuntamiento adjudicó a la misma empresa cinco contratos menores de «mellora de acceso» a distintos núcleos, cuatro a menos de 2.300 € del límite: 188.123,98 € sin IVA.'},
+    {"slug": 'vilalba-atencion-temprana-contratos-14996', "render": render_caso_vilalba_atencion_temprana_contratos_14996_html,
+     "titulo": 'Vilalba: la Atención Temprana, en contratos menores de 14.996,70 € por periodos',
+     "resumen": 'El Ayuntamiento adjudicó a la misma empresa el servicio municipal de Atención Temprana en dos contratos menores seguidos del mismo importe exacto, 14.996,70 €, a 3,30 € del límite: 29.993,40 € en total.'},
+    {"slug": 'noia-estaciones-bombeo-dos-obras-mismo-dia', "render": render_caso_noia_estaciones_bombeo_dos_obras_mismo_dia_html,
+     "titulo": 'Noia: la renovación de las estaciones de bombeo, en dos obras menores el mismo día',
+     "resumen": 'El 20 de noviembre de 2026 el Ayuntamiento adjudicó a la misma empresa dos contratos menores de obras con el mismo objeto, uno a 1.952,08 € del límite: 56.640,90 € sin IVA.'},
+]
+_CASOS[1:1] = [{k: v for k, v in c.items() if k != "render"} for c in _CASOS_PUBLICAR_20261214]
+_CASOS_RENDER_POR_SLUG.update({c["slug"]: c["render"] for c in _CASOS_PUBLICAR_20261214})
 
 
 
