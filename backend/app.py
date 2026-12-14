@@ -34481,6 +34481,11 @@ def _route_get(path, qs, gzip_ok=False):
             ("comunidad_alc", comunidades_qs["alc"], "todas"), ("comunidad_deuda", comunidades_qs["deuda"], "todas"),
             ("pag_alc", paginas_qs["alc"], "1"), ("pag_deuda", paginas_qs["deuda"], "1"),
             ("pag_idx", paginas_qs["idx"], "1")) if v != defecto]
+        if params_rk:
+            # 14-12-2026: /rankings con parámetros (paginación, provincia, comunidad): noindex además del canonical a
+            # /rankings y del Disallow de robots.txt, para que ninguna combinación compita con la página principal.
+            _montar_base = _montar_rankings
+            _montar_rankings = lambda: _empresa_noindex(_montar_base())          # noqa: E731
         return _pagina_cacheada("/rankings", params_rk, _montar_rankings, gzip_ok=gzip_ok,
                                 grupo="rankings_param" if params_rk else None)
 
@@ -35768,6 +35773,18 @@ try:
 except ValueError:
     _FRENO_PAGINAS_HORA = 600
 _FRENO_MAX_REDES = 50000            # redes distintas por hora en memoria; con la tabla llena, las nuevas no se frenan
+# C2 (14-12-2026, encargo de César tras ver /admin/revision/visitas): tope GLOBAL por hora a las páginas de /rankings con
+# paginación (cualquier pag_*, en los 4 idiomas), sumando todas las IP. El límite B es por red /24 y no ve a un
+# extractor repartido en miles de IP con 1 página cada una (picos del 11 y 12-12: ~40.000 «visitantes» de 1 página). Una
+# persona casi nunca pasa de la primera página de los rankings; Google y Bing no deberían pedirlas (robots.txt las
+# bloquea desde el 03-10) y, si son verificados, no se frenan. 0 = apagado, sin tocar código.
+try:
+    _FRENO_RANKINGS_PAG_HORA = max(0, int(os.environ.get("FRENO_RANKINGS_PAG_HORA", "1500")))
+except ValueError:
+    _FRENO_RANKINGS_PAG_HORA = 1500
+_RE_RANKINGS_RUTA = re.compile(r"^(?:/(?:gl|ca|eu))?/rankings/?$")
+_RE_QS_PAGINACION = re.compile(r"(?:^|&)pag_?[a-z]*=", re.I)
+_freno_rk_estado = {"hora": -1, "n": 0, "frenadas": 0}
 _FRENO_RUTAS_EXENTAS = ("/admin", "/api/diagnostico")
 _FRENO_RUTAS_SIN_CONTAR = ("/static/", "/sw.js", "/manifest.json", "/robots.txt", "/favicon", "/apple-touch-icon",
                            "/api/evento")
@@ -35804,11 +35821,27 @@ def _freno_extractores(environ, ahora_s=None):
             return None
         _freno_anotar("A_bloqueada")
         return "403 Forbidden", b"Forbidden\n", []
+    ahora_s = time.time() if ahora_s is None else ahora_s
+    hora = int(ahora_s // 3600)
+    if (_FRENO_RANKINGS_PAG_HORA and environ.get("REQUEST_METHOD", "GET") in ("GET", "HEAD")
+            and _RE_RANKINGS_RUTA.match(path) and _RE_QS_PAGINACION.search(environ.get("QUERY_STRING", "") or "")):
+        with _freno_lock:
+            if _freno_rk_estado["hora"] != hora:
+                _freno_rk_estado.update(hora=hora, n=0, frenadas=0)
+            _freno_rk_estado["n"] += 1
+            pasa = _freno_rk_estado["n"] <= _FRENO_RANKINGS_PAG_HORA
+        if not pasa:
+            if _buscador_verificado(ip, ua):
+                _freno_anotar("C2_buscador_verificado")
+            else:
+                _freno_anotar("C2_frenada")
+                espera = max(60, int((hora + 1) * 3600 - ahora_s))
+                cuerpo = ("Demasiadas peticiones a las páginas siguientes de los rankings en la última hora. La primera "
+                          "página sigue disponible en /rankings. Vuelve a intentarlo más tarde.\n").encode("utf-8")
+                return "429 Too Many Requests", cuerpo, [("Retry-After", str(espera))]
     if (not _FRENO_PAGINAS_HORA or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD")
             or path.startswith(_FRENO_RUTAS_SIN_CONTAR)):
         return None
-    ahora_s = time.time() if ahora_s is None else ahora_s
-    hora = int(ahora_s // 3600)
     with _freno_lock:
         if _freno_estado["hora"] != hora:
             _freno_estado.update(hora=hora, sal=os.urandom(16), redes={})
@@ -35858,7 +35891,9 @@ _FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba Cloud)"),
                     ("B_frenada", "B: frenadas por el límite por red"),
                     ("B_redes", "B: redes que pasaron el límite (por hora)"),
                     ("B_buscador_verificado", "Google/Bing verificados que pasaron el límite (no frenados)"),
-                    ("A_buscador_verificado", "Google/Bing verificados en redes de A (no frenados)"))
+                    ("A_buscador_verificado", "Google/Bing verificados en redes de A (no frenados)"),
+                    ("C2_frenada", "C2: frenadas por el tope global de /rankings paginados"),
+                    ("C2_buscador_verificado", "Google/Bing verificados por encima del tope C2 (no frenados)"))
 
 
 def _freno_tabla_html(filas, tabla, num):
