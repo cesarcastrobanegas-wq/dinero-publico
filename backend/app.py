@@ -28066,7 +28066,7 @@ def render_busqueda_global_html(datos, q, provincia="murcia", pagina=1):
     return _page_shell(_t("Búsqueda: {q}").format(q=q), body,
                         description=_t('Resultados de "{q}" en contratos públicos de {territorio}.').format(q=q, territorio=label),
                         provincia=provincia, og_path=f"/?q={quote_plus(q)}{_q_prov(provincia)}",
-                        indexar=bool(resultados))   # soft 404 (14-12-2026): búsqueda sin resultados -> noindex
+                        indexar=False)   # soft 404 (14-12-2026, decisión de César): ninguna búsqueda se indexa, con o sin resultados
 
 
 # Logotipos de las redes para los botones de compartir (2026-09-30): antes eran emojis de círculos de color (🟢🔵⚫🔷),

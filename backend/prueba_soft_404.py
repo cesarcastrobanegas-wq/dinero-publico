@@ -3,7 +3,7 @@
   - /?muni=<municipio que no existe> (y /gl/, /ca/, /eu/): 404 de verdad, X-Robots-Tag noindex y meta noindex; la
     página sigue diciendo «Municipio no encontrado» a la persona;
   - un municipio que sí existe sigue con 200 e indexable (si tiene contratos);
-  - /?q= sin resultados: noindex (200, es una respuesta válida para quien busca); con resultados, como antes;
+  - /?q=: noindex siempre, con o sin resultados (decisión de César del 14-12); sigue dando 200;
   - fichas de entidad con menos de FICHA_MIN_CONTRATOS_INDEXAR contratos: se ven, con noindex y fuera del mapa.
 Datos inventados en una base temporal; ningún dato de nadie.
 
@@ -68,7 +68,7 @@ def main():
     comprobar(code == 200 and robots(b).startswith("noindex"), f"búsqueda sin resultados: noindex ({code}, {robots(b)})")
     code, h, b = get("/", q="EMPRESA EJEMPLO")
     comprobar(code == 200 and "Sin resultados" not in b, f"búsqueda con resultados: sale ({code})")
-    comprobar(robots(b).startswith("index"), f"búsqueda con resultados: sigue indexable ({robots(b)})")
+    comprobar(robots(b).startswith("noindex"), f"búsqueda con resultados: también noindex ({robots(b)})")
 
     code, h, b = get("/")
     comprobar(code == 200 and robots(b).startswith("index"), f"portada: sin cambios ({code}, {robots(b)})")
