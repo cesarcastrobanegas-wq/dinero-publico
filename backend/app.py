@@ -28305,10 +28305,10 @@ _CASOS_FECHAS = {
     "fortuna-obra-fondos-europeos-cinco-contratos-menores": ("2026-11-30", "2026-11-30"),
     "brena-baja-centro-de-dia-cuatro-contratos-14999": ("2026-11-30", "2026-11-30"),
     "arroyomolinos-programa-infancia-cuatro-contratos": ("2026-11-30", "2026-11-30"),
-    "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
-    "o-pino-mellora-accesos-cinco-contratos-mismo-dia": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
-    "vilalba-atencion-temprana-contratos-14996": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
-    "noia-estaciones-bombeo-dos-obras-mismo-dia": ("2026-12-14T22:30+01:00", "2026-12-14T22:30+01:00"),
+    "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": ("2026-12-14T22:40+01:00", "2026-12-14T22:40+01:00"),
+    "o-pino-mellora-accesos-cinco-contratos-mismo-dia": ("2026-12-14T22:40+01:00", "2026-12-14T22:40+01:00"),
+    "vilalba-atencion-temprana-contratos-14996": ("2026-12-14T22:40+01:00", "2026-12-14T22:40+01:00"),
+    "noia-estaciones-bombeo-dos-obras-mismo-dia": ("2026-12-14T22:40+01:00", "2026-12-14T22:40+01:00"),
 }
 
 # ── Imagen de cada pieza y «Casos sobre este municipio» (30-11-2026) ────────────────────────────────────────────────
