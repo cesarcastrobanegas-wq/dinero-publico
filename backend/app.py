@@ -11639,7 +11639,10 @@ def render_entidad_html(qs):
 </div>"""
     return _page_shell(f'{d["nombre"]} — {_tipo_entidad_txt(d["tipo"])}', body,
                        description=_t("Contratos públicos de {nombre}.").format(nombre=d["nombre"]),
-                       og_path=f"/entidad?id={q_id}", show_ad_banner=_ficha_de_datos_con_anuncio(len(contratos))), 200
+                       og_path=f"/entidad?id={q_id}", show_ad_banner=_ficha_de_datos_con_anuncio(len(contratos)),
+                       # Soft 404 (14-12-2026): como las de municipio desde el 05-12, con menos de
+                       # FICHA_MIN_CONTRATOS_INDEXAR contratos la ficha se ve igual pero lleva noindex y no va al mapa.
+                       indexar=len(contratos) >= FICHA_MIN_CONTRATOS_INDEXAR), 200
 
 
 def render_entidades_html(qs):
@@ -28099,7 +28102,8 @@ def render_busqueda_global_html(datos, q, provincia="murcia", pagina=1):
 
     return _page_shell(_t("Búsqueda: {q}").format(q=q), body,
                         description=_t('Resultados de "{q}" en contratos públicos de {territorio}.').format(q=q, territorio=label),
-                        provincia=provincia, og_path=f"/?q={quote_plus(q)}{_q_prov(provincia)}")
+                        provincia=provincia, og_path=f"/?q={quote_plus(q)}{_q_prov(provincia)}",
+                        indexar=False)   # soft 404 (14-12-2026, decisión de César): ninguna búsqueda se indexa, con o sin resultados
 
 
 # Logotipos de las redes para los botones de compartir (2026-09-30): antes eran emojis de círculos de color (🟢🔵⚫🔷),
@@ -34393,7 +34397,12 @@ def _route_get(path, qs, gzip_ok=False):
                 page_cm = max(1, int(qs.get("pag_cm", ["1"])[0]))
             except ValueError:
                 page_cm = 1
-            return _resp(render_html(datos_snap, muni_filter=muni_filter, page=page, page_cm=page_cm, provincia=provincia), gzip_ok=gzip_ok)
+            html_muni = render_html(datos_snap, muni_filter=muni_filter, page=page, page_cm=page_cm, provincia=provincia)
+            if not d_muni:
+                # Soft 404 (Search Console, 14-12-2026): un municipio que no existe salía con 200, indexable y
+                # «Municipio no encontrado.». Ahora 404 de verdad y noindex; la persona ve la misma página.
+                return _resp(_empresa_noindex(html_muni), code=404, headers={"X-Robots-Tag": "noindex"}, gzip_ok=gzip_ok)
+            return _resp(html_muni, gzip_ok=gzip_ok)
 
         if q:
             def _montar_busqueda():
@@ -34633,14 +34642,16 @@ def _route_get(path, qs, gzip_ok=False):
         # Entidades locales (fase 2, 2026-10-14): el índice, cada provincia con entidades y cada ficha.
         try:
             with _db_lock:
-                filas_ent = _db.execute("SELECT clave, provincia FROM entidades_locales ORDER BY clave").fetchall()
+                filas_ent = _db.execute("SELECT clave, provincia, n FROM entidades_locales ORDER BY clave").fetchall()
         except sqlite3.OperationalError:
             filas_ent = []
         if filas_ent:
             urls.append(f"  <url><loc>{esc(SITE_URL)}/entidades</loc><changefreq>weekly</changefreq></url>")
-            for pv in sorted({pv for _, pv in filas_ent if pv}):
+            for pv in sorted({pv for _, pv, _n in filas_ent if pv}):
                 urls.append(f"  <url><loc>{esc(SITE_URL)}/entidades?provincia={esc(pv)}</loc><changefreq>weekly</changefreq></url>")
-            for clave_ent, _ in filas_ent:
+            for clave_ent, _, n_ent in filas_ent:
+                if n_ent is not None and n_ent < FICHA_MIN_CONTRATOS_INDEXAR:   # 14-12-2026: con noindex, fuera
+                    continue
                 urls.append(f"  <url><loc>{esc(SITE_URL)}/entidad?id={esc(quote_plus(clave_ent))}</loc><changefreq>weekly</changefreq></url>")
         # /rankings con parámetros (provincia, comunidad...) ya no va en el sitemap: robots.txt lo bloquea desde el
         # 2026-10-03 (ver /robots.txt); solo /rankings a secas, arriba.
