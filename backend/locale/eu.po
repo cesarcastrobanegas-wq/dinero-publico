@@ -3617,6 +3617,42 @@ msgstr "% ({base})"
 msgid "Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}»."
 msgstr "Oinarri desberdinak dituzten zenbatekoak ez dira elkarren artean batzen: zutabe bereizietan doaz, eta ehunekoak zutabe honen gainean bakarrik kalkulatzen dira: «{columna}»."
 
+#: app.py (página de espera, 14-12-2026)
+msgid "Progreso"
+msgstr "Aurrerapena"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Preparando la búsqueda…"
+msgstr "Bilaketa prestatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Descargando los contratos de las fuentes oficiales…"
+msgstr "Iturri ofizialetako kontratuak deskargatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Ordenando los contratos…"
+msgstr "Kontratuak ordenatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Comprobando las empresas adjudicatarias…"
+msgstr "Esleipendun enpresak egiaztatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Listo. Abriendo la ficha…"
+msgstr "Prest. Fitxa irekitzen…"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Idioma"
+msgstr "Hizkuntza"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Menú"
+msgstr "Menua"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Secciones"
+msgstr "Atalak"
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Oraindik ez dago EBko funtsen daturik probintzia honetarako."
 
