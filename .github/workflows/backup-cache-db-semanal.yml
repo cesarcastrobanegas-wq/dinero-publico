@@ -64,6 +64,32 @@ jobs:
             echo "hay=si" >> "$GITHUB_OUTPUT"
           fi
 
+      # 14-12-2026: GitHub no deja leer cuándo caduca un secreto, pero en cada respuesta de su API a un token personal
+      # devuelve la cabecera github-authentication-token-expiration. Se apunta en el registro y, si quedan 21 días o
+      # menos, sale un aviso (y la ejecución sigue). Caducado: error claro en vez de un fallo raro al subir la copia.
+      - name: ¿Cuándo caduca COPIAS_TOKEN?
+        if: steps.token.outputs.hay == 'si'
+        env:
+          COPIAS_TOKEN: ${{ secrets.COPIAS_TOKEN }}
+        run: |
+          cab=$(curl -sS -o /dev/null -D - -H "Authorization: Bearer ${COPIAS_TOKEN}" \
+                "https://api.github.com/repos/${DESTINO}" | tr -d '\r')
+          codigo=$(printf '%s\n' "$cab" | head -1 | awk '{print $2}')
+          caduca=$(printf '%s\n' "$cab" | grep -i '^github-authentication-token-expiration:' | cut -d' ' -f2- || true)
+          if [ "$codigo" = "401" ]; then
+            echo "::error::COPIAS_TOKEN no vale (401): ha caducado o se ha revocado. Hay que generar uno nuevo."
+            exit 1
+          fi
+          if [ -z "$caduca" ]; then
+            echo "COPIAS_TOKEN: GitHub no dice fecha de caducidad (token sin caducidad o de otro tipo). HTTP ${codigo}."
+            exit 0
+          fi
+          dias=$(( ( $(date -d "$caduca" +%s) - $(date +%s) ) / 86400 ))
+          echo "COPIAS_TOKEN caduca el ${caduca} (quedan ${dias} días)."
+          if [ "$dias" -le 21 ]; then
+            echo "::warning::COPIAS_TOKEN caduca el ${caduca} (quedan ${dias} días): genera uno nuevo y cambia el secreto."
+          fi
+
       - name: Descargar cache.db actual de producción
         if: steps.token.outputs.hay == 'si'
         env:
