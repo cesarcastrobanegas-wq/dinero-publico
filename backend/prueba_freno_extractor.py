@@ -44,7 +44,7 @@ def _directo(nombre):
 def main():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="freno_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
-    for v in ("FRENO_REDES_BLOQUEADAS", "FRENO_PAGINAS_HORA_RED"):
+    for v in ("FRENO_REDES_BLOQUEADAS", "FRENO_PAGINAS_HORA_RED", "FRENO_RANKINGS_PAG_HORA"):
         os.environ.pop(v, None)
     import app
     for hilo in threading.enumerate():
@@ -156,7 +156,7 @@ def main():
     _c, _h, b = app._visitas_pagina({"dias": ["7"]}, autorizado=True)
     pag = b.decode("utf-8") if isinstance(b, bytes) else str(b)
     comprobar("Frenos contra extractores (A y B)" in pag, "panel: falta la tabla de frenos")
-    fila = re.search(r"<tr><td>\d{4}-\d\d-\d\d</td>((?:<td>[^<]*</td>){5})</tr>", pag[pag.find("Frenos contra"):])
+    fila = re.search(r"<tr><td>\d{4}-\d\d-\d\d</td>((?:<td>[^<]*</td>){5,})</tr>", pag[pag.find("Frenos contra"):])
     nums = re.findall(r"<td>([^<]*)</td>", fila.group(1)) if fila else []
     # A: 4 GET + 1 HEAD + el token falso + el Googlebot falso = 7; B: 2 + 34 de la red sin buscador = 36; redes: 3.
     comprobar(nums[:3] == ["7", "36", "3"], f"panel: A/B/redes de hoy {nums[:3]}, esperaba 7, 36, 3")
@@ -190,6 +190,40 @@ def main():
     comprobar(all(canon(parse_qs(urlsplit(u).query)) is None for u in enlaces), "C: un enlace de la página redirige")
     est, _c, _b = peticion("/rankings?pag_alc=99999&comunidad_alc=noexiste", "203.0.113.13")
     comprobar(est in ("200", "301"), f"C: dirección rara da {est} (nunca 404)")
+
+    # ── noindex en /rankings con parámetros (14-12-2026) ─────────────────────────────────────────────────────────
+    robots = lambda b: (re.search(r'<meta name="robots" content="([^"]*)"', b.decode("utf-8", "replace")) or [None, ""])[1]
+    est, _c, b = peticion("/rankings?pag_alc=2", "203.0.113.20")
+    comprobar(est == "200" and robots(b).startswith("noindex"), f"noindex: /rankings?pag_alc=2 ({est}, {robots(b)})")
+    est, _c, b = peticion("/gl/rankings?pag_deuda=3", "203.0.113.21")
+    comprobar(est == "200" and robots(b).startswith("noindex"), f"noindex: /gl/rankings?pag_deuda=3 ({est}, {robots(b)})")
+    est, _c, b = peticion("/rankings", "203.0.113.22")
+    comprobar(est == "200" and robots(b).startswith("index"), f"noindex: /rankings a secas sigue indexable ({robots(b)})")
+
+    # ── C2: tope global por hora de /rankings paginados, sumando todas las IP (14-12-2026) ──────────────────────
+    app._FRENO_RANKINGS_PAG_HORA = 3
+    app._freno_rk_estado.update(hora=-1, n=0, frenadas=0)
+    estados = [peticion(r, f"198.51.{100 + i}.7")[0] for i, r in enumerate(
+        ["/rankings?pag_alc=2", "/ca/rankings?pag_idx=4", "/eu/rankings?pag_deuda=2", "/gl/rankings?pag_alc=5"])]
+    comprobar(estados[:3] == ["200"] * 3, f"C2: las 3 primeras pasan, cada una desde otra red ({estados})")
+    comprobar(estados[3] == "429", f"C2: la cuarta, desde otra red distinta, se frena ({estados[3]})")
+    est, cab, _b = peticion("/rankings?pag_alc=3", "198.51.110.7")
+    comprobar(est == "429" and int(cab.get("Retry-After", "0")) >= 60, f"C2: 429 con Retry-After ({est}, {cab.get('Retry-After')})")
+    comprobar(frenadas("C2_frenada") >= 2, f"C2: anotadas en el panel ({frenadas('C2_frenada')})")
+    est, _c, _b = peticion("/rankings", "198.51.111.7")
+    comprobar(est == "200", f"C2: /rankings sin paginación no se frena ({est})")
+    est, _c, _b = peticion("/rankings?comunidad=murcia", "198.51.112.7")
+    comprobar(est in ("200", "301"), f"C2: /rankings con filtro pero sin página no se frena ({est})")
+    est, _c, _b = peticion("/rankings?pag_alc=2", "66.249.66.40", ua=GBOT)
+    comprobar(est == "200" and frenadas("C2_buscador_verificado") >= 1, f"C2: Google verificado pasa ({est})")
+    est, _c, _b = peticion("/rankings?pag_alc=2", "203.0.113.66", ua=GBOT)
+    comprobar(est == "429", f"C2: un falso Google se frena ({est})")
+    est, _c, _b = peticion("/admin/visitas?pag_alc=2", "198.51.113.7")
+    comprobar(est != "429", f"C2: /admin no entra en el tope ({est})")
+    app._FRENO_RANKINGS_PAG_HORA = 0
+    est, _c, _b = peticion("/rankings?pag_alc=2", "198.51.114.7")
+    comprobar(est == "200", f"C2: con FRENO_RANKINGS_PAG_HORA=0 está apagado ({est})")
+    app._FRENO_RANKINGS_PAG_HORA = 1500
 
     # ── Revisión de privacidad: el token solo va a nuestra web ──────────────────────────────────────────────────
     import revision_privacidad as rp
