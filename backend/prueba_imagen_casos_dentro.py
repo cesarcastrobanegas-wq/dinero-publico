@@ -49,7 +49,7 @@ def main():
         return code, (body.decode("utf-8") if isinstance(body, bytes) else body)
 
     publicados = [c["slug"] for c in app._CASOS if c["slug"] not in app._CASOS_BORRADOR_POR_SLUG]
-    comprobar(len(publicados) == 19, f"19 piezas publicadas: {len(publicados)}")
+    comprobar(len(publicados) == 23, f"23 piezas publicadas (19 + 4 del 14-12): {len(publicados)}")
 
     def revisar_pieza(slug, lang, etiqueta):
         pref = "" if lang == "es" else f"/{lang}"
