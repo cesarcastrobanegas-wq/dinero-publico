@@ -28281,6 +28281,8 @@ def _enlace_ficha(nombre_lista, provincia, texto=None):
 # ── Google Noticias (29-11-2026) ───────────────────────────────────────────────────────────────────────────────────
 # Fecha de publicación y de última actualización (AAAA-MM-DD, hora peninsular) de cada pieza de /casos. Salen en la
 # página («Publicado el … · Actualizado el …»), en sus datos estructurados (NewsArticle) y en /sitemap-noticias.xml.
+# Desde el 14-12-2026 (decisión de César) las piezas NUEVAS llevan también la hora real de publicación, con su zona:
+# «AAAA-MM-DDTHH:MM+01:00» (+02:00 en verano). Las 19 publicadas antes se quedan solo con el día: no se inventan horas.
 # Las de antes del 30-11 salen del historial de git (cuándo entró cada pieza ya publicada). CUANDO SE CAMBIE UNA PIEZA
 # (respuesta de un ayuntamiento, corrección), cambiar aquí su segunda fecha. Pieza nueva = línea nueva.
 _CASOS_FECHAS = {
@@ -28428,8 +28430,16 @@ def _caso_autor():
 
 
 def _fecha_larga_es(iso):
-    a, m, d = (int(x) for x in iso.split("-"))
-    return f"{d} de {_MESES_ES_LARGO[m - 1]} de {a}"
+    a, m, d = (int(x) for x in iso[:10].split("-"))
+    texto = f"{d} de {_MESES_ES_LARGO[m - 1]} de {a}"
+    if len(iso) >= 16 and iso[10] == "T":                 # con hora (piezas desde el 14-12-2026)
+        texto += f" a las {iso[11:16]}"
+    return texto
+
+
+def _caso_fecha_valida(v):
+    """AAAA-MM-DD o, desde el 14-12-2026, AAAA-MM-DDTHH:MM con zona (+01:00 / +02:00)."""
+    return bool(re.fullmatch(r"20\d\d-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d)?[+-]\d\d:\d\d)?", v or ""))
 
 
 def _caso_fechas_html(slug):
@@ -28473,11 +28483,12 @@ def _sitemap_noticias_xml(hoy=None):
     publicados = {c["slug"]: c for c in _CASOS if c.get("slug") not in _CASOS_BORRADOR_POR_SLUG}
     urls = []
     for slug, (publicado, _act) in sorted(_CASOS_FECHAS.items(), key=lambda x: x[1][0], reverse=True):
-        if slug in publicados and desde <= publicado <= hoy:
+        if slug in publicados and desde <= publicado[:10] <= hoy:
             urls.append(f"  <url><loc>{esc(SITE_URL)}/casos/{esc(slug)}</loc><news:news><news:publication>"
                         f"<news:name>{esc(NOTICIAS_PUBLICACION)}</news:name><news:language>es</news:language>"
                         f"</news:publication><news:publication_date>{publicado}</news:publication_date>"
-                        f"<news:title>{esc(publicados[slug]['titulo'])}</news:title></news:news></url>")
+                        f"<news:title>{esc(publicados[slug]['titulo'][:1].upper() + publicados[slug]['titulo'][1:])}"
+                        f"</news:title></news:news></url>")
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n' + "\n".join(urls[:1000])
             + ("\n" if urls else "") + "</urlset>\n")

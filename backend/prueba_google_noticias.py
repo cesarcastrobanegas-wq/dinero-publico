@@ -42,7 +42,7 @@ def main():
     sobran = [s for s in app._CASOS_FECHAS if s not in publicados]
     comprobar(not sobran, f"ninguna fecha de una pieza que no existe: {sobran}")
     for s, (p, a) in app._CASOS_FECHAS.items():
-        comprobar(re.fullmatch(r"20\d\d-\d\d-\d\d", p) and re.fullmatch(r"20\d\d-\d\d-\d\d", a) and p <= a,
+        comprobar(app._caso_fecha_valida(p) and app._caso_fecha_valida(a) and p[:10] <= a[:10],
                   f"fechas bien formadas y en orden: {s} {p} {a}")
 
     for slug in publicados:
@@ -84,6 +84,30 @@ def main():
     app._CASOS_FECHAS[slug] = antes
     os.environ.pop("CASOS_AUTOR")
 
+    # 14-12-2026: piezas nuevas con la hora real de publicación (las 19 de antes, solo con el día)
+    viejas = [s for s in publicados if s in app._CASOS_FECHAS and len(app._CASOS_FECHAS[s][0]) > 10
+              and app._CASOS_FECHAS[s][0] < "2026-12-14"]
+    comprobar(not viejas, f"ninguna pieza anterior al 14-12 con hora inventada: {viejas}")
+    app._CASOS_FECHAS[slug] = ("2026-12-14T22:40+01:00", "2026-12-14T22:40+01:00")
+    with app._paginas_lock:
+        app._paginas_cache.clear()
+    _c, _h, html = get("/casos/" + slug)
+    n = json.loads(re.search(r'<script type="application/ld\+json">(\{"@context":"https://schema.org","@type":'
+                             r'"NewsArticle".*?)</script>', html, re.S).group(1))
+    comprobar(n["datePublished"] == "2026-12-14T22:40+01:00" and n["dateModified"] == "2026-12-14T22:40+01:00",
+              f"NewsArticle con hora y zona: {n['datePublished']}")
+    comprobar('<time datetime="2026-12-14T22:40+01:00">14 de diciembre de 2026 a las 22:40</time>' in html
+              and "actualizado el" not in html, "hora visible y sin «actualizado» si no cambia")
+    raiz_h = ET.fromstring(app._sitemap_noticias_xml(hoy="2026-12-15"))
+    fechas_h = [u.find("n:news/n:publication_date", {"n": "http://www.google.com/schemas/sitemap-news/0.9"}).text
+                for u in raiz_h.findall("{http://www.sitemaps.org/schemas/sitemap/0.9}url")]
+    comprobar("2026-12-14T22:40+01:00" in fechas_h, f"sitemap de noticias con hora: {fechas_h}")
+    comprobar(not app._caso_fecha_valida("2026-12-14 22:40") and not app._caso_fecha_valida("2026-12-14T22:40"),
+              "fecha con hora pero sin zona: no vale")
+    app._CASOS_FECHAS[slug] = antes
+    with app._paginas_lock:
+        app._paginas_cache.clear()
+
     # sitemap de noticias
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "n": "http://www.google.com/schemas/sitemap-news/0.9"}
     raiz = ET.fromstring(app._sitemap_noticias_xml(hoy="2026-12-01"))
@@ -92,6 +116,8 @@ def main():
     pub = raiz.find("s:url/n:news/n:publication_date", ns).text
     comprobar(pub == "2026-11-30", f"fecha de publicación en el sitemap: {pub}")
     comprobar(raiz.find("s:url/n:news/n:publication/n:language", ns).text == "es", "idioma es")
+    titulos_n = [t.text for t in raiz.findall("s:url/n:news/n:title", ns)]
+    comprobar(all(t[:1].isupper() or t[:1].isdigit() for t in titulos_n), f"títulos del sitemap en mayúscula: {titulos_n}")
     raiz = ET.fromstring(app._sitemap_noticias_xml(hoy="2026-12-03"))
     comprobar(raiz.findall("s:url", ns) == [], "03-12: ya ninguna (más de 2 días)")
     raiz = ET.fromstring(app._sitemap_noticias_xml(hoy="2026-11-29"))
