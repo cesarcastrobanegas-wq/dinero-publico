@@ -20076,14 +20076,28 @@ button.share-btn{font-family:inherit;}
 
 /* ── responsive ───────────────────────────────────────────────────────── */
 @media (max-width:700px){
-  header{padding:10px 14px;flex-wrap:wrap;row-gap:10px;}
-  .header-brand{flex:1 1 100%;}
-  header h1{font-size:15px;}
+  /* 14-12-2026 (bug de móvil del 21-09, «el gancho de ¿cuál es tu pueblo? no aparece»; opción 2 de César: cabecera
+     fija pero más pequeña). Medido con Playwright: la cabecera fija medía 280-331 px (7 botones del menú en 2-3 filas
+     + idiomas) y, con el aviso de instalar, tapaba del 46 % (Pixel 5) al 67 % (iPhone SE) de la pantalla; el gancho
+     estaba en la segunda pantalla (y ≈ 1.100) y al bajar se quedaba debajo. Ahora: logo y título más pequeños, el menú
+     en UNA fila que se desliza de lado y los idiomas en otra (siguen los 44 px táctiles del 28-10): 144 px con el
+     aviso. Y en la portada el buscador con el gancho va antes del bloque «¿Tienes una empresa?» (order en una .main
+     flex; :has() sin soporte = orden de siempre). */
+  header{padding:6px 12px;flex-wrap:wrap;row-gap:6px;column-gap:10px;}
+  .header-brand{flex:1 1 100%;gap:10px !important;}
+  header h1{font-size:13px;line-height:1.2;}
   header p{font-size:11px;}
-  .logo-dp{font-size:19px;column-gap:4px;}
-  .header-nav{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start;}
-  .header-nav>a{padding:7px 10px;font-size:11px;}
-  .pwa-install-btn{padding:7px 10px;font-size:11px;}
+  .logo-dp{font-size:15px;column-gap:4px;}
+  .header-nav{flex:1 1 100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;-webkit-overflow-scrolling:touch;
+    scrollbar-width:none;gap:6px;padding-bottom:2px;}
+  .header-nav::-webkit-scrollbar{display:none;}
+  .header-nav>a{flex:0 0 auto;white-space:nowrap;padding:6px 9px;font-size:11px;}
+  .pwa-install-btn{flex:0 0 auto;white-space:nowrap;padding:6px 9px;font-size:11px;}
+  header .idiomas{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0;}
+  header .idiomas::-webkit-scrollbar{display:none;}
+  header .idiomas a{flex:0 0 auto;}
+  .main:has(> .emp-bloque){display:flex;flex-direction:column;}
+  .main:has(> .emp-bloque) > .hero-panel{order:-1;}
   /* El header sticky es más alto en móvil que en escritorio (el nav pasa
      a su propia fila bajo el logo) -- verificado con Playwright a 390px
      de ancho (2026-08-04): header real ~116px, el scroll-margin-top:96px
