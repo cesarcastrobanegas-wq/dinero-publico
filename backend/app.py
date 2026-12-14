@@ -21181,6 +21181,11 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
         if _slug_caso in _CASOS_FECHAS and _caso_publicado(_slug_caso) and "caso-fechas" not in body_html:
             body_html = body_html.replace("</h1>", "</h1>\n  " + _caso_fechas_html(_slug_caso), 1)
             titular = title[len("Caso: "):] if title.startswith("Caso: ") else title
+            # 14-12-2026 (Google Noticias): el titular del NewsArticle es el que se ve en la pieza (su <h1>), no el
+            # del <title>: en 4 piezas éste empezaba en minúscula y decía otra cosa («el coladero de…»).
+            _h1 = re.search(r"<h1[^>]*>(.*?)</h1>", body_html, re.S)
+            _h1_txt = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", _h1.group(1)))).strip() if _h1 else ""
+            titular = _h1_txt or (titular[:1].upper() + titular[1:])
             extra_head = (extra_head or "") + _caso_jsonld(og_path, titular, description, _slug_caso)
     # 01-12-2026: la imagen de la pieza (la de og:image) también dentro, bajo el título y a todo el ancho, en todos los
     # idiomas. Va aquí por lo mismo que las fechas: cinco piezas montan su página directamente con _page_shell.

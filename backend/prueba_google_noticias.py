@@ -58,6 +58,11 @@ def main():
         comprobar(n["datePublished"] == pub and n["dateModified"] == act, f"{slug}: fechas en el NewsArticle")
         comprobar(0 < len(n["headline"]) <= 110 and n["image"] and n["image"][0].startswith("https://"),
                   f"{slug}: titular e imagen")
+        # 14-12-2026: el titular es el que se ve en la pieza (su <h1>), no el del <title>
+        h1s = [re.sub(r"\s+", " ", app.html.unescape(re.sub(r"<[^>]+>", "", x))).strip()
+               for x in re.findall(r"<h1[^>]*>(.*?)</h1>", html, re.S)]
+        comprobar(n["headline"][:1].isupper() or n["headline"][:1].isdigit(), f"{slug}: titular en mayúscula ({n['headline'][:40]})")
+        comprobar(any(h and h[:110] == n["headline"] for h in h1s), f"{slug}: titular = el <h1> visible ({n['headline'][:40]})")
         comprobar(n["author"][0]["@type"] == "Organization" and n["author"][0]["name"] == "Dinero Público",
                   f"{slug}: sin CASOS_AUTOR firma la organización")
         comprobar(n["mainEntityOfPage"]["@id"].endswith("/casos/" + slug), f"{slug}: página principal")
