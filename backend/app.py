@@ -136,6 +136,10 @@ def _i18n_ficha_de_datos(ruta, query=""):
     idioma, pero con canonical al castellano, noindex, sin hreflang y fuera del mapa por idioma."""
     if ruta.rstrip("/") == "/entidad":
         return True
+    # 15-12-2026 (revisión diaria, pendiente de AdSense): también las fichas de empresa, que en gl/ca/eu se indexaban
+    # con canonical propio
+    if ruta.startswith("/empresa/"):
+        return True
     return ruta == "/" and bool(parse_qs(query or "").get("muni"))
 
 
@@ -12660,6 +12664,41 @@ def _aplicar_importes_aparte():
             print(f"  [startup] importe aparte aplicado en la ficha de {regla[0]}", flush=True)
 
 
+# 15-12-2026 (revisión diaria, Alcantarilla): el feed de PLACE trae los saltos de línea del objeto como entidades XML
+# sin descodificar («...del archivo municipal.&#xD;») y la web los enseñaba tal cual al final de 17.547 contratos menores
+# (copia del 05-11; casi todos del feed). Se quitan al guardar, una vez sobre lo ya guardado (_limpiar_saltos_menores,
+# al empezar la carga del feed) y al pintar.
+_RE_SALTO_CODIFICADO = re.compile(r"(?:&amp;|&)#(?:[xX]0*[dDaA9]|0*1[03]|0*9);")
+_SALTOS_MENORES_CLAVE = "menores_saltos_codificados_v1"
+
+
+def sin_saltos_codificados(t):
+    """«texto.&#xD;» -> «texto.»: entidades de salto de línea/tabulador (&#xD; &#xA; &#13; &#10; &#9;, también con
+    el & ya escapado) cambiadas por un espacio, sin espacios dobles ni al principio/final. Lo demás, tal cual."""
+    if not isinstance(t, str) or "#" not in t:
+        return t
+    return re.sub(r"[ \t]{2,}", " ", _RE_SALTO_CODIFICADO.sub(" ", t)).strip()
+
+
+def _limpiar_saltos_menores():
+    """Una vez (clave en settings): los contratos menores ya guardados con saltos de línea codificados en el objeto."""
+    if _settings_get(_SALTOS_MENORES_CLAVE) == "hecho":
+        return 0
+    n = 0
+    for tabla in ("contratos_menors_locales", "contratos_menors_archivo"):
+        with _db_leer() as con:
+            filas = con.execute(f"SELECT id, descripcio FROM {tabla} WHERE descripcio LIKE '%&#%' OR descripcio LIKE '%;#%'").fetchall()
+        cambios = [(sin_saltos_codificados(d), i) for i, d in filas if sin_saltos_codificados(d) != d]
+        if cambios:
+            with _db_lock:
+                _db.executemany(f"UPDATE {tabla} SET descripcio=? WHERE id=?", cambios)
+                _db.commit()
+        n += len(cambios)
+    _settings_set(_SALTOS_MENORES_CLAVE, "hecho")
+    print(f"[menores] objetos con saltos de línea codificados limpiados: {n}", flush=True)
+    return n
+
+
 def _guardar_contratos_menors_locales(registros):
     """Inserta/actualiza filas en contratos_menors_locales (mismo patrón que
     _guardar_fondos_ue: misma clave = mismo registro, se sobrescribe con el
@@ -12687,6 +12726,8 @@ def _guardar_contratos_menors_locales(registros):
     ahora = time.time()
     for r in registros:                      # 07-11-2026: ningún DNI/NIE como nombre del adjudicatario
         enmascarar_nombres_dni(r)
+        if r.get("descripcio"):              # 15-12-2026: sin «&#xD;» al final (ver sin_saltos_codificados)
+            r["descripcio"] = sin_saltos_codificados(r["descripcio"])
     with _db_lock:
         for r in registros:
             _db.execute(
@@ -13502,6 +13543,11 @@ def _cargar_contratos_menores_place():
     tiene sentido revolcarlas en cada arranque). Por municipio: descarta lo que ya trae una fuente propia
     (_casa_con_propios) y guarda el resto por el punto único de escritura. Se ejecuta DESPUÉS de todas las fuentes
     propias de _inicializar_datos."""
+    if _DISCO_CONFIABLE:
+        try:                                 # 15-12-2026: una vez, los ya guardados (ver sin_saltos_codificados)
+            _limpiar_saltos_menores()
+        except Exception as e:
+            print(f"[menores] saltos codificados: ERROR, no se aplicó ({type(e).__name__}: {e})", flush=True)
     rutas = _rutas_feed_place()
     if not _DISCO_CONFIABLE or not rutas:
         return
@@ -22784,6 +22830,50 @@ def _contrato_sin_importe_publicado(c):
         return False
 
 
+# 15-12-2026 (revisión diaria): FCC Medio Ambiente salía en los puestos 1, 3 y 6 del ranking por importe con el MISMO
+# NIF, porque se agrupaba por el nombre tal cual lo escribe cada órgano («FCC MEDIO AMBIENTE, S.A.U.», «FCC Medio
+# Ambiente S.A.»...). Ahora se agrupa por el NIF de sociedad cuando lo hay; los contratos sin NIF se suman al NIF que
+# lleva ese mismo nombre (sin la forma jurídica, _empresa_nkey) si solo hay uno, como hacen las fichas de empresa.
+# El nombre que se enseña es la variante con más importe.
+def _rk_sumar(grupos, c, emp, imp):
+    nif = _empresa_nif(c.get("nif", ""))
+    key = ("nif", nif) if nif else ("nombre", _empresa_nkey(emp) or normalizar(emp))
+    g = grupos.get(key)
+    if g is None:
+        g = grupos[key] = {"empresa": emp, "n": 0, "importe": 0.0, "directivo": "", "cargo": "", "nif": nif,
+                           "_nombres": {}}
+    g["n"] += 1
+    g["importe"] += imp
+    g["_nombres"][emp] = g["_nombres"].get(emp, 0.0) + imp
+    if not g["directivo"]:
+        g["directivo"], g["cargo"] = _directivo_contrato(c)
+        if not g["nif"]:
+            g["nif"] = c.get("nif", "")
+
+
+def _rk_juntar(grupos):
+    """Lista final: junta los grupos por nombre con el único NIF que lleva ese nombre y elige el nombre a enseñar."""
+    nifs_de_nombre = {}
+    for (tipo, k), g in grupos.items():
+        if tipo == "nif":
+            for nombre in g["_nombres"]:
+                nifs_de_nombre.setdefault(_empresa_nkey(nombre), set()).add(k)
+    for (tipo, k) in [x for x in grupos if x[0] == "nombre"]:
+        nifs = nifs_de_nombre.get(k)
+        if nifs and len(nifs) == 1:
+            g, destino = grupos.pop((tipo, k)), grupos[("nif", next(iter(nifs)))]
+            destino["n"] += g["n"]
+            destino["importe"] += g["importe"]
+            for nombre, imp in g["_nombres"].items():
+                destino["_nombres"][nombre] = destino["_nombres"].get(nombre, 0.0) + imp
+    lista = []
+    for g in grupos.values():
+        nombres = g.pop("_nombres")
+        g["empresa"] = max(nombres.items(), key=lambda x: (x[1], x[0]))[0] if nombres else g["empresa"]
+        lista.append(g)
+    return lista
+
+
 def _calcular_rankings(datos):
     """Agrupa todos los contratos cargados por empresa y devuelve dos listas
     Top 10: por número de contratos y por importe total adjudicado. Cada
@@ -22810,18 +22900,9 @@ def _calcular_rankings(datos):
             # fuera la empresa con más contratos.
             if not emp or emp in _EMPRESA_NO_ATRIBUIBLE:
                 continue
-            key = normalizar(emp)
-            g = por_empresa.setdefault(key, {
-                "empresa": emp, "n": 0, "importe": 0.0,
-                "directivo": "", "cargo": "",
-            })
-            g["n"] += 1
-            g["importe"] += c.get("importe_num", 0.0) or 0.0
-            if not g["directivo"]:
-                g["directivo"], g["cargo"] = _directivo_contrato(c)
-                g["nif"] = c.get("nif", "")
+            _rk_sumar(por_empresa, c, emp, c.get("importe_num", 0.0) or 0.0)   # 15-12-2026: por NIF
 
-    lista = list(por_empresa.values())
+    lista = _rk_juntar(por_empresa)
     top_n = sorted(lista, key=lambda g: g["n"], reverse=True)[:10]
     top_imp = sorted(lista, key=lambda g: g["importe"], reverse=True)[:10]
     return top_n, top_imp
@@ -22891,21 +22972,13 @@ def _rk_empresas_calcular():
             emp = c.get("empresa", "")
             if not emp or emp in _EMPRESA_NO_ATRIBUIBLE:
                 continue
-            key = normalizar(emp)
             imp = c.get("importe_num", 0.0) or 0.0
             for grupos in (nac, grupos_prov):
-                g = grupos.get(key)
-                if g is None:
-                    g = grupos[key] = {"empresa": emp, "n": 0, "importe": 0.0, "directivo": "", "cargo": ""}
-                g["n"] += 1
-                g["importe"] += imp
-                if not g["directivo"]:
-                    g["directivo"], g["cargo"] = _directivo_contrato(c)
-                    g["nif"] = c.get("nif", "")
+                _rk_sumar(grupos, c, emp, imp)            # 15-12-2026: por NIF (ver _rk_sumar)
         del d
 
     def _tops(grupos):
-        lista = list(grupos.values())
+        lista = _rk_juntar(grupos)
         return (sorted(lista, key=lambda g: g["n"], reverse=True)[:10],
                 sorted(lista, key=lambda g: g["importe"], reverse=True)[:10])
 
@@ -24471,7 +24544,7 @@ def _render_fila_contrato_menor(r):
       <td>
         <div class="empresa">{_empresa_nombre_html(adjudicatari, r.get("nif", ""))} {fuente_badge}</div>
         {nif_html}
-        <div class="cargo">{esc(r.get("descripcio","")[:110])}</div>{nota_fila}
+        <div class="cargo">{esc(sin_saltos_codificados(r.get("descripcio") or "")[:110])}</div>{nota_fila}
       </td>
       <td class="cm-importe">{fmt_eur(str(r["import_fuente"])) if r.get("import_aviso") in (MENOR_AVISO_SIN_DECIMALES, MENOR_AVISO_TRES_CEROS) and r.get("import_fuente") else (fmt_eur(str(r["import_num"])) if r["import_num"] else "—")}</td>
       <td>{dir_html}</td>
@@ -24539,11 +24612,12 @@ def render_fondos_ue_html(qs):
     nombres_cob = [PROVINCIA_LABEL.get(p, p).replace("Provincia de ", "provincia de ") for p in provs_datos]
     toda_espana = len(provs_datos) == len(MUNICIPIOS_POR_PROVINCIA)
     # 2026-10-18 (encargo de César): "en incorporación" con fecha prevista, en vez de "no están".
+    # 15-12-2026 (revisión diaria): fuera las fechas previstas ya pasadas (octubre y noviembre de 2026).
     limites_txt = _t("De los fondos estructurales está el periodo 2014-2020 (FEDER y FSE), y de los de investigación, "
-                     "Horizon Europe (desde 2021). En incorporación: FEDER y FSE+ 2021-2027 y Plan de Recuperación "
-                     "(Next Generation EU), previstos para finales de octubre de 2026, y ayudas agrarias (PAC), "
-                     "prevista para noviembre de 2026. En la mayoría de las operaciones de los fondos estructurales "
-                     "2014-2020 la fuente no publica el beneficiario.")
+                     "Horizon Europe (desde 2021). Todavía no están FEDER y FSE+ 2021-2027, el Plan de Recuperación "
+                     "(Next Generation EU) ni las ayudas agrarias (PAC); los añadiremos más adelante, sin fecha "
+                     "cerrada. En la mayoría de las operaciones de los fondos estructurales 2014-2020 la fuente no "
+                     "publica el beneficiario.")
     # 2026-10-17: el texto dice lo que hay de verdad en la base (si una carga no ha llegado, sigue "en incorporación").
     hay_koh = bool(_db_fondos_ue_resumen({}).get("kohesio"))
     res_place = _fondos_ue_place_resumen()
@@ -24567,11 +24641,12 @@ def render_fondos_ue_html(qs):
             trozos.append(_t("Del Plan de Recuperación (Next Generation EU) está la lista oficial de sus 100 mayores "
                              "perceptores finales (abril de 2024)."))
         if not hay_koh:
-            trozos.append(_t("En incorporación: FEDER y FSE+ 2021-2027, previsto para finales de octubre de 2026."))
+            trozos.append(_t("Todavía no están FEDER y FSE+ 2021-2027; los añadiremos más adelante, sin fecha cerrada."))
         if not (res_place or hay_mrr100):
-            trozos.append(_t("En incorporación: Plan de Recuperación (Next Generation EU), previsto para finales de "
-                             "octubre de 2026."))
-        trozos.append(_t("En incorporación: ayudas agrarias (PAC), prevista para noviembre de 2026."))
+            trozos.append(_t("Todavía no está el Plan de Recuperación (Next Generation EU); lo añadiremos más "
+                             "adelante, sin fecha cerrada."))
+        # 15-12-2026: la PAC sigue fuera (PR #16, apagado): sin fecha prevista, que ya había pasado
+        trozos.append(_t("Todavía no están las ayudas agrarias (PAC); las añadiremos más adelante, sin fecha cerrada."))
         trozos.append(_t("No están las subvenciones del Plan de Recuperación, los programas europeos de gestión directa "
                          "distintos de Horizon Europe (Erasmus+, LIFE, Europa Creativa...), el desarrollo rural, la "
                          "pesca, los fondos de interior ni la cooperación entre regiones (Interreg) completa."))
@@ -32866,7 +32941,7 @@ def _alertas_items(tipo, fl):
             items.append({"id": "f:" + huella, "titulo": c.get("titulo", ""), "detalle": c.get("organo", ""),
                           "importe": c.get("importe_num"), "fecha": c.get("fecha", ""), "url": c.get("url", "")})
         for r in _db_contratos_menors_por_municipio(fl["muni"], fl.get("provincia") or None):
-            items.append({"id": f"m:{r['id']}", "titulo": (r.get("descripcio") or "")[:200],
+            items.append({"id": f"m:{r['id']}", "titulo": sin_saltos_codificados(r.get("descripcio") or "")[:200],
                           "detalle": _t("Contrato menor") + (f" · {r['organisme']}" if r.get("organisme") else ""),
                           "importe": r.get("import_num"), "fecha": r.get("data_adjudicacio") or "", "url": ""})
         return items
@@ -33913,7 +33988,7 @@ def _empresas_fila_menor(r):
     iva = "sin" if (r.get("fuente") in _FUENTES_CM_SIN_IVA or aviso == MENOR_AVISO_IVA_FEED) else ""
     return (nkey, _empresa_nif(nif), nombre[:200], "M", r["id"], (r.get("data_adjudicacio") or "")[:10], mostrar,
             suma, nota, iva, (r.get("organisme") or "")[:200], r.get("municipio") or "", r.get("provincia") or "", "",
-            (r.get("descripcio") or "")[:220], "", r.get("fuente") or "", r.get("tipus_contracte") or "")
+            sin_saltos_codificados(r.get("descripcio") or "")[:220], "", r.get("fuente") or "", r.get("tipus_contracte") or "")
 
 
 def _empresas_construir():
@@ -34217,6 +34292,14 @@ def render_empresa_html(ident, qs):
         con.close()
 
 
+def _nif_de_relleno(nif):
+    """15-12-2026: NIF de relleno que algunas fuentes ponen cuando no hay uno de verdad (B00000000 junta a
+    «persones físiques» de Cataluña; A00000000, A11111111... a empresas distintas): las 7 cifras iguales o 1234567.
+    Esas fichas no se indexan ni van al mapa del sitio."""
+    n = _empresa_nif(nif)
+    return bool(n) and (len(set(n[1:8])) == 1 or n[1:8] in ("1234567", "7654321"))
+
+
 def _empresa_noindex(html_):
     """Como el resto del sitio: cambia la etiqueta robots del _page_shell (no añade una segunda)."""
     return html_.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex, follow">', 1)
@@ -34430,7 +34513,8 @@ def _render_empresa(con, ident, qs):
   </div>
   {_informe_gratis_ficha_html()}
 </div>"""
-    indexable = bool(sociedad) and n_total >= EMPRESAS_MIN_CONTRATOS_INDEXAR and pag_f == 1 and pag_m == 1
+    indexable = (bool(sociedad) and n_total >= EMPRESAS_MIN_CONTRATOS_INDEXAR and pag_f == 1 and pag_m == 1
+                 and not _nif_de_relleno(ident))          # 15-12-2026
     titulo = _t("{nombre}: contratos públicos").format(nombre=nombre)
     desc = _t("Contratos públicos adjudicados a {nombre} en España: {n} contratos, por órgano y por año, con enlace a la fuente oficial.").format(
         nombre=nombre, n=fmt_num(n_total))
@@ -34450,7 +34534,7 @@ def _sitemap_empresas(parte=None):
         return None
     try:
         claves = [c for (c,) in con.execute("SELECT clave FROM empresas WHERE sociedad=1 AND n>=? ORDER BY clave",
-                                             (EMPRESAS_MIN_CONTRATOS_INDEXAR,))]
+                                             (EMPRESAS_MIN_CONTRATOS_INDEXAR,)) if not _nif_de_relleno(c)]
     finally:
         con.close()
     tam = 40000

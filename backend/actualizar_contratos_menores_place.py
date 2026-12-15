@@ -160,7 +160,9 @@ def parsear(e):
     return {
         "id": _g(r"<id>[^<]*/(\d+)</id>", e) or _g(r"<id>([^<]+)</id>", e),
         "updated": _g(r"<updated>([^<]+)</updated>", e),
-        "titulo": _g(r"<title>([^<]*)</title>", e),
+        # 15-12-2026: sin los saltos de línea codificados («...municipal.&#xD;»), como app.sin_saltos_codificados
+        "titulo": re.sub(r"\s{2,}", " ", re.sub(r"(?:&amp;|&)#(?:[xX]0*[dDaA9]|0*1[03]|0*9);", " ",
+                                                 _g(r"<title>([^<]*)</title>", e))).strip(),
         "organo": _g(r"<cac:PartyName>\s*<cbc:Name>([^<]+)</cbc:Name>", propio),
         "dir3": _g(r'<cbc:ID schemeName="DIR3">([^<]+)</cbc:ID>', propio),
         "nif_org": _g(r'<cbc:ID schemeName="NIF">([^<]+)</cbc:ID>', propio),

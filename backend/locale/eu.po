@@ -3617,6 +3617,22 @@ msgstr "% ({base})"
 msgid "Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}»."
 msgstr "Oinarri desberdinak dituzten zenbatekoak ez dira elkarren artean batzen: zutabe bereizietan doaz, eta ehunekoak zutabe honen gainean bakarrik kalkulatzen dira: «{columna}»."
 
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "De los fondos estructurales está el periodo 2014-2020 (FEDER y FSE), y de los de investigación, Horizon Europe (desde 2021). Todavía no están FEDER y FSE+ 2021-2027, el Plan de Recuperación (Next Generation EU) ni las ayudas agrarias (PAC); los añadiremos más adelante, sin fecha cerrada. En la mayoría de las operaciones de los fondos estructurales 2014-2020 la fuente no publica el beneficiario."
+msgstr "Egitura-funtsetatik 2014-2020 aldia dago (EGEF eta EGF), eta ikerketakoetatik, Horizon Europe (2021etik). Oraindik ez daude EGEF eta EGF+ 2021-2027, Suspertze Plana (Next Generation EU) eta nekazaritza-laguntzak (NPB); aurrerago gehituko ditugu, data itxirik gabe. Egitura-funtsen 2014-2020ko eragiketa gehienetan iturriak ez du onuraduna argitaratzen."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están FEDER y FSE+ 2021-2027; los añadiremos más adelante, sin fecha cerrada."
+msgstr "Oraindik ez daude EGEF eta EGF+ 2021-2027; aurrerago gehituko ditugu, data itxirik gabe."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no está el Plan de Recuperación (Next Generation EU); lo añadiremos más adelante, sin fecha cerrada."
+msgstr "Oraindik ez dago Suspertze Plana (Next Generation EU); aurrerago gehituko dugu, data itxirik gabe."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están las ayudas agrarias (PAC); las añadiremos más adelante, sin fecha cerrada."
+msgstr "Oraindik ez daude nekazaritza-laguntzak (NPB); aurrerago gehituko ditugu, data itxirik gabe."
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Oraindik ez dago EBko funtsen daturik probintzia honetarako."
 
