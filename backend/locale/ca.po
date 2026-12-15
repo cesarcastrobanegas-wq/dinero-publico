@@ -1432,6 +1432,14 @@ msgstr "El seu nom figura amb DNI/NIE en una altra font oficial"
 msgid "Autónomo / persona física"
 msgstr "Autònom / persona física"
 
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Particular (persona física)"
+msgstr "Particular (persona física)"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Contrato sobre un inmueble: no publicamos el nombre del particular."
+msgstr "Contracte sobre un immoble: no publiquem el nom del particular."
+
 #: app.py (07-11-2026, adjudicatario sin nombre, solo con DNI)
 msgid "Persona física"
 msgstr "Persona física"
@@ -3632,14 +3640,6 @@ msgstr "Com demanar-ne els contractes a l'ajuntament (en castellà)"
 #: app.py (05-12-2026, guías cortas: fichas de municipio y «Otras guías»)
 msgid "Cómo pedir información a tu ayuntamiento, paso a paso"
 msgstr "Com demanar informació al teu ajuntament, pas a pas (en castellà)"
-
-#: app.py (15-12-2026, particulares de inmuebles)
-msgid "Particular (persona física)"
-msgstr "Particular (persona física)"
-
-#: app.py (15-12-2026, particulares de inmuebles)
-msgid "Contrato sobre un inmueble: no publicamos el nombre del particular."
-msgstr "Contracte sobre un immoble: no publiquem el nom del particular."
 
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Encara sense dades de fons UE per a aquesta província."
