@@ -1,0 +1,229 @@
+# encoding: utf-8
+"""Prueba del freno D (15-12-2026): extractor repartido de fichas en los cuatro idiomas. Sin red: base vacía en una
+carpeta temporal, el DNS inverso simulado (nada sale a internet) y la función WSGI de verdad (app.app). Las IP son de
+los rangos de documentación (192.0.2.x, 198.51.100.x, 203.0.113.x, 2001:db8::) y 66.249.66.x (Google), solo como texto.
+
+    python backend/prueba_freno_fichas.py      (proceso pesado: importa la web; de uno en uno, ~3 min)
+"""
+import io
+import os
+import re
+import socket
+import sys
+import tempfile
+import threading
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BASE_DIR)
+
+NAV = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+BOT = "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)"
+TOKEN = "token-de-prueba-0123456789abcdef"
+CONSULTAS = []
+
+
+def _inverso(ip):
+    CONSULTAS.append(ip)
+    if ip.startswith("66.249.66."):
+        return (f"crawl-{ip.replace('.', '-')}.googlebot.com", [], [ip])
+    raise socket.herror("sin nombre")
+
+
+def _directo(nombre):
+    m = re.match(r"crawl-(\d+)-(\d+)-(\d+)-(\d+)\.googlebot\.com$", nombre)
+    return (nombre, [], [".".join(m.groups())] if m else [])
+
+
+def main():
+    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="freno_d_"), HTTP_PROXY="http://127.0.0.1:9",
+                      HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
+    for v in ("FRENO_FICHAS_HORA", "FRENO_FICHAS_MODO", "FRENO_PAGINAS_HORA_RED"):
+        os.environ.pop(v, None)
+    import app
+    for hilo in threading.enumerate():
+        if hilo.name == "carga-place-menores":
+            hilo.join(timeout=1800)
+    socket.gethostbyaddr, socket.gethostbyname_ex = _inverso, _directo
+    mal, bien = [], [0]
+
+    def comprobar(cond, texto):
+        if cond:
+            bien[0] += 1
+        else:
+            mal.append(texto)
+
+    def env(ruta, ip, ua=NAV, metodo="GET", token=None):
+        path, _, query = ruta.partition("?")
+        e = {"REQUEST_METHOD": metodo, "PATH_INFO": path, "QUERY_STRING": query, "HTTP_USER_AGENT": ua,
+             "HTTP_X_FORWARDED_FOR": ip, "wsgi.input": io.BytesIO(b""), "CONTENT_LENGTH": "0"}
+        if token:
+            e["HTTP_X_ADMIN_TOKEN"] = token
+        return e
+
+    def peticion(ruta, ip, ua=NAV, metodo="GET"):
+        res = {}
+
+        def sr(estado, cab, exc=None):
+            res["estado"], res["cab"] = estado, dict(cab)
+        cuerpo = b"".join(app.app(env(ruta, ip, ua, metodo), sr))
+        return res["estado"][:3], res["cab"], cuerpo
+
+    def freno(ruta, ip, ua=NAV, **kw):
+        return app._freno_extractores(env(ruta, ip, ua, **kw))
+
+    def contado(nombre):
+        with app._visitas_lock:
+            return sum(v[0] for (d, c, n), v in app._visitas_pend.items() if c == "freno" and n == nombre)
+
+    def nueva_hora():
+        with app._freno_lock:
+            app._freno_fichas_estado.update(hora=-1, n=0, dns=0)
+
+    def nuevo_dia():
+        with app._freno_lock:
+            app._freno_fichas_estado.update(dia="", hora=-1, n=0, dns=0)
+
+    # ── Valores por defecto ──────────────────────────────────────────────────────────────────────────────────────
+    comprobar(app._FRENO_FICHAS_MODO == "medir", f"modo por defecto {app._FRENO_FICHAS_MODO}, esperaba «medir»")
+    comprobar(app._FRENO_FICHAS_HORA == 300, f"tope por defecto {app._FRENO_FICHAS_HORA}, esperaba 300")
+
+    # ── Qué es una ficha ─────────────────────────────────────────────────────────────────────────────────────────
+    es = app._freno_fichas_es_ficha
+    for ruta, q in (("/", "muni=Pueblo+Ficticio&provincia=zaragoza"), ("/gl/", "muni=X&provincia=y"), ("/eu", "muni=X"),
+                    ("/ca/", "muni=X&pag=2&pag_cm=3&provincia=y"), ("/entidad", "id=a:b"), ("/gl/entidad", "id=a:b"),
+                    ("/empresa/B99999990", ""), ("/eu/empresa/B99999990", "")):
+        comprobar(es(ruta, q), f"no es ficha: {ruta}?{q}")
+    for ruta, q in (("/", ""), ("/gl/", ""), ("/rankings", "pag_alc=2"), ("/fondos-ue", ""), ("/convocatorias", "muni=X"),
+                    ("/static/style.css", "v=1"), ("/buscar", "muni=X"), ("/empresa/", "")):
+        comprobar(not es(ruta, q), f"es ficha y no debería: {ruta}?{q}")
+
+    # ── Modo «medir» (el del PR): nunca frena, solo cuenta ───────────────────────────────────────────────────────
+    app._FRENO_FICHAS_HORA = 3
+    nuevo_dia()
+    for i in range(3):                                         # dentro del tope
+        comprobar(freno("/?muni=X&provincia=y", f"192.0.2.{i + 1}") is None, f"medir: frena dentro del tope ({i})")
+    for i in range(5):                                         # por encima del tope: pasa, pero se cuenta
+        comprobar(freno("/gl/?muni=X&provincia=y", f"198.51.100.{i + 1}") is None, "medir: frena")
+    comprobar(contado("D_habria") == 5 and contado("D_habria_ip") == 5,
+              f"medir: contadas {contado('D_habria')} / {contado('D_habria_ip')}, esperaba 5 / 5")
+    freno("/gl/?muni=Y&provincia=y", "198.51.100.1")           # la misma IP otra vez: una página más, la misma IP
+    comprobar(contado("D_habria") == 6 and contado("D_habria_ip") == 5, "medir: IP repetida contada dos veces")
+    # Dos de esas IP piden después la hoja de estilos: eran personas
+    for ip in ("198.51.100.1", "198.51.100.2"):
+        comprobar(freno("/static/style.css?v=abc", ip) is None, "medir: la hoja de estilos no pasa")
+    freno("/static/style.css?v=abc", "198.51.100.1")           # la misma persona otra vez: no se cuenta dos veces
+    comprobar(contado("D_habria_persona") == 2, f"medir: personas {contado('D_habria_persona')}, esperaba 2")
+
+    # ── Modo «frenar» ────────────────────────────────────────────────────────────────────────────────────────────
+    app._FRENO_FICHAS_MODO = "frenar"
+    nuevo_dia()
+    for i in range(3):
+        freno("/?muni=X&provincia=y", f"192.0.2.{i + 10}")
+    est, cab, cuerpo = peticion("/eu/?muni=X&provincia=y", "203.0.113.7")
+    html = cuerpo.decode("utf-8")
+    comprobar(est == "429" and cab.get("Content-Type", "").startswith("text/html"), f"frenar: {est} {cab.get('Content-Type')}")
+    comprobar(cab.get("Cache-Control") == "no-store" and cab.get("X-Robots-Tag") == "noindex", "frenar: cabeceras")
+    comprobar(list(cab).count("Content-Type") == 1, "frenar: dos Content-Type")
+    comprobar('lang="eu"' in html and "Egiaztatzen" in html and 'http-equiv="refresh" content="1"' in html
+              and re.search(r'href="/static/comprobar\.css\?n=[0-9a-f]{12}"', html) and len(cuerpo) < 1200,
+              "frenar: la página de comprobación no es la esperada")
+    comprobar("muni" not in html, "frenar: la página de comprobación repite la consulta")
+    comprobar(contado("D_comprobacion") == 1 and contado("D_comprobacion_ip") == 1, "frenar: no se cuenta")
+    # El navegador baja la hoja de comprobación (sin caché) y recarga: ya ve la ficha
+    est, cab, cuerpo = peticion("/static/comprobar.css?n=0123456789ab", "203.0.113.7")
+    comprobar(est == "200" and cab.get("Content-Type", "").startswith("text/css") and cab.get("Cache-Control") == "no-store"
+              and cuerpo == b"/* ok */\n", f"frenar: hoja de comprobación {est} {cab}")
+    comprobar(contado("D_superada") == 1, f"frenar: superadas {contado('D_superada')}, esperaba 1")
+    comprobar(freno("/eu/?muni=X&provincia=y", "203.0.113.7") is None, "frenar: tras la comprobación sigue frenada")
+    for _ in range(20):                                        # y ya no se frena en todo el día
+        comprobar(freno("/entidad?id=a:b", "203.0.113.7") is None, "frenar: IP demostrada frenada")
+    # Quien pide la hoja de estilos normal antes (cualquier persona que entra por la portada) no ve nunca la comprobación
+    freno("/static/style.css?v=abc", "203.0.113.8")
+    comprobar(freno("/ca/?muni=X&provincia=y", "203.0.113.8") is None, "frenar: IP con style.css frenada")
+    # IPv6: la misma /64 es el mismo cliente
+    freno("/static/style.css?v=abc", "2001:db8:1:2::10")
+    comprobar(freno("/?muni=X", "2001:db8:1:2:aaaa::99") is None, "frenar: IPv6 de la misma /64 frenada")
+    comprobar(freno("/?muni=X", "2001:db8:1:3::10") is not None, "frenar: IPv6 de otra /64 no frenada")
+    # Un extractor que solo baja HTML: frenado siempre, en todos los idiomas y en entidades y empresas
+    for i, ruta in enumerate(("/?muni=X&provincia=y", "/gl/?muni=X", "/ca/entidad?id=a:b", "/eu/empresa/B99999990")):
+        r = freno(ruta, f"198.51.100.{50 + i}")
+        comprobar(r is not None and r[0].startswith("429"), f"frenar: extractor pasa en {ruta}")
+    # HEAD también
+    comprobar(freno("/?muni=X", "198.51.100.60", metodo="HEAD") is not None, "frenar: HEAD pasa")
+    # Lo que no es ficha no se toca
+    for ruta in ("/", "/gl/", "/fondos-ue", "/convocatorias?muni=X", "/rankings"):
+        comprobar(freno(ruta, "198.51.100.61") is None, f"frenar: frena {ruta}")
+    # Bots con nombre (tienen su propio cupo) y token de administración: nunca
+    comprobar(freno("/?muni=X", "198.51.100.62", ua=BOT) is None, "frenar: frena a un bot con nombre")
+    comprobar(freno("/?muni=X", "198.51.100.63", token=TOKEN) is None, "frenar: frena con el token")
+    # POST (el buscador de la portada) no se toca
+    comprobar(freno("/?muni=X", "198.51.100.64", metodo="POST") is None, "frenar: frena un POST")
+
+    # ── Google y Bing ────────────────────────────────────────────────────────────────────────────────────────────
+    CONSULTAS.clear()
+    comprobar(freno("/?muni=X", "66.249.66.20") is None, "Google verificado (con nombre de navegador) frenado")
+    comprobar(contado("D_buscador_verificado") == 1, "Google verificado no contado")
+    comprobar(CONSULTAS == ["66.249.66.20"], f"consultas DNS {CONSULTAS}")
+    CONSULTAS.clear()
+    for i in range(30):                                        # un extractor con muchas IP no hace consultas de DNS
+        freno("/?muni=X", f"203.0.113.{100 + i}")
+    comprobar(CONSULTAS == [], f"el extractor provoca {len(CONSULTAS)} consultas DNS")
+    # Quien dice ser Googlebot o bingbot en el nombre es un bot, no una «persona»: D no lo toca (tiene el cupo de bots)
+    comprobar(freno("/?muni=X", "203.0.113.200", ua=NAV + " Googlebot/2.1") is None, "D frena a un bot con nombre")
+    # Con nombre de navegador desde las redes de Google sin DNS de Google: se pregunta y se frena
+    r = freno("/?muni=X", "66.249.70.9")
+    comprobar(r is not None and CONSULTAS == ["66.249.70.9"], f"red de Google sin DNS de Google: {r and r[0]} {CONSULTAS}")
+    # Tope de consultas por hora
+    app._FRENO_FICHAS_DNS_HORA, antes = 2, len(CONSULTAS)
+    nueva_hora()
+    for i in range(3):
+        freno("/?muni=X", f"192.0.2.{200 + i}")                # llena el tope de fichas de la nueva hora
+    for i in range(5):
+        freno("/?muni=X", f"66.249.71.{10 + i}")
+    comprobar(len(CONSULTAS) - antes == 2, f"tope de DNS: {len(CONSULTAS) - antes} consultas, esperaba 2")
+
+    # ── Nueva hora: vuelve a haber sitio; nuevo día: se olvidan las IP ──────────────────────────────────────────
+    nueva_hora()
+    comprobar(freno("/?muni=X", "198.51.100.50") is None, "nueva hora: frena dentro del tope")
+    nuevo_dia()
+    for i in range(3):
+        freno("/?muni=X", f"192.0.2.{220 + i}")
+    with app._freno_lock:
+        n_dem = len(app._freno_fichas_estado["demostradas"])
+    comprobar(n_dem == 0, f"nuevo día: quedan {n_dem} IP demostradas en memoria")
+    comprobar(freno("/?muni=X", "203.0.113.7") is not None, "nuevo día: la IP demostrada ayer pasa sin comprobar")
+
+    # ── Apagado ──────────────────────────────────────────────────────────────────────────────────────────────────
+    app._FRENO_FICHAS_HORA = 0
+    for i in range(10):
+        comprobar(freno("/?muni=X", f"198.51.100.{120 + i}") is None, "apagado: frena")
+
+    # ── Panel y diagnóstico ──────────────────────────────────────────────────────────────────────────────────────
+    filas = [("2026-12-11", "freno", "D_habria", 7, 0, 0, 0.0), ("2026-12-11", "freno", "D_habria_persona", 2, 0, 0, 0.0)]
+    tabla = app._freno_tabla_html(filas, lambda t, cab, fs, nota="": t + "|" + "|".join(cab) + "|" + repr(fs) + "|" + nota,
+                                  lambda n: str(n))
+    comprobar("D (midiendo): fichas que habría frenado" in tabla and "'7'" in tabla and "FRENO_FICHAS_MODO" in tabla,
+              "panel: falta el freno D")
+    diag = app._freno_diagnostico()
+    comprobar(diag.get("fichas_modo") == "frenar" and "fichas_ip_demostradas_hoy" in diag, f"diagnóstico {diag}")
+
+    # ── Contador de visitas: las rutas de personas con cifras se agrupan ─────────────────────────────────────────
+    app._FRENO_FICHAS_HORA = 300
+    import time
+    with app._visitas_lock:
+        app._visitas_pend.clear()
+        app._visitas_estado["ultimo_volcado"] = time.time() + 3600      # que no vuelque a la base en medio
+    app._visitas_anotar(env("/gl/empresa/B99999990", "192.0.2.77"), "200 OK", [("Content-Type", "text/html"),
+                                                                            ("Content-Length", "10")], None, 0.0)
+    with app._visitas_lock:
+        rutas = {n for (d, c, n) in app._visitas_pend if c == "ruta_persona"}
+    comprobar(rutas == {"/gl/empresa/*"}, f"rutas de personas {rutas}")
+
+    print(f"{bien[0]} bien, {len(mal)} mal")
+    for m in mal:
+        print("  MAL:", m)
+    return 1 if mal else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
