@@ -21,12 +21,18 @@ imprime un NIF ni un nombre: solo recuentos.
 
 07-11-2026: también el NOMBRE del adjudicatario (claves "adj", "adjudicatari", "adjudicatario", "adjudicataria",
 "empresa", "beneficiario") cuando es SOLO un DNI/NIE: PLACE publica a veces al adjudicatario sin nombre, con el DNI en
-ese campo. Se cambia por «Persona física · ***4567**», como hace la web (app.nombre_sin_dni). Siempre, sin --texto."""
+ese campo. Se cambia por «Persona física · ***4567**», como hace la web (app.nombre_sin_dni). Siempre, sin --texto.
+
+15-12-2026: también los PARTICULARES de los contratos de inmuebles (compra, alquiler, venta, expropiación... de un
+inmueble a o por una persona física): nombre -> «Particular (persona física)», sin NIF, y la dirección del objeto
+omitida, como hace la web (particulares_inmuebles.py). Siempre, sin --texto; cuentan en el total (y en --comprobar)."""
 import glob
 import gzip
 import json
 import re
 import sys
+
+import particulares_inmuebles as PINM
 
 _RE_DNI = re.compile(r"^\d{8}[A-Z]$")
 _RE_NIE = re.compile(r"^[XYZ]\d{7}[A-Z]$")
@@ -131,6 +137,10 @@ def main(argv):
             print(f"{ruta}: no se pudo leer ({type(e).__name__})")
             continue
         n = enmascarar_estructura(datos, texto="--texto" in argv)
+        n_pinm = PINM.anonimizar_json(datos)
+        if n_pinm:
+            print(f"{ruta}: {n_pinm:,} particulares de contratos de inmuebles" + (" -> anonimizados" if aplicar else ""))
+        n += n_pinm
         if n:
             total += n
             tocados += 1

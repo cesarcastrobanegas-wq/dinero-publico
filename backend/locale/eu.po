@@ -1432,6 +1432,14 @@ msgstr "Haren izena NAN/AIZ batekin agertzen da beste iturri ofizial batean"
 msgid "Autónomo / persona física"
 msgstr "Autonomoa / pertsona fisikoa"
 
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Particular (persona física)"
+msgstr "Partikularra (pertsona fisikoa)"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Contrato sobre un inmueble: no publicamos el nombre del particular."
+msgstr "Higiezin bati buruzko kontratua: ez dugu partikularraren izena argitaratzen."
+
 #: app.py (07-11-2026, adjudicatario sin nombre, solo con DNI)
 msgid "Persona física"
 msgstr "Pertsona fisikoa"
