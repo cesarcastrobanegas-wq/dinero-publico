@@ -4260,3 +4260,15 @@ msgstr "Se tes calquera dúbida, responde a este correo."
 #: app.py (informe gratis generado solo, 10-12-2026)
 msgid "Tu informe de contratación pública"
 msgstr "O teu informe de contratación pública"
+
+msgid "Importe de los contratos formales"
+msgstr "Importe dos contratos formais"
+
+msgid "Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos anteriores)."
+msgstr "Contratos menores desde setembro de 2021; dos formais, o {pct} % tamén (hai algúns anteriores)."
+
+msgid "Contratos adjudicados desde septiembre de 2021."
+msgstr "Contratos adxudicados desde setembro de 2021."
+
+msgid "Las empresas se cuentan por su NIF y el importe es el de los contratos formales."
+msgstr "As empresas cóntanse polo seu NIF e o importe é o dos contratos formais."

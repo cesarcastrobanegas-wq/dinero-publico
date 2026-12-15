@@ -4241,3 +4241,15 @@ msgstr "Zalantzarik baduzu, erantzun mezu honi."
 #: app.py (informe gratis generado solo, 10-12-2026)
 msgid "Tu informe de contratación pública"
 msgstr "Zure kontratazio publikoko txostena"
+
+msgid "Importe de los contratos formales"
+msgstr "Kontratu formalen zenbatekoa"
+
+msgid "Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos anteriores)."
+msgstr "Kontratu txikiak 2021eko iraileaz geroztik; formaletatik, {pct} % ere bai (batzuk lehenagokoak dira)."
+
+msgid "Contratos adjudicados desde septiembre de 2021."
+msgstr "2021eko iraileaz geroztik esleitutako kontratuak."
+
+msgid "Las empresas se cuentan por su NIF y el importe es el de los contratos formales."
+msgstr "Enpresak IFZaren arabera zenbatzen dira, eta zenbatekoa kontratu formalena da."
