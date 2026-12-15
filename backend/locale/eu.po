@@ -3617,6 +3617,14 @@ msgstr "% ({base})"
 msgid "Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}»."
 msgstr "Oinarri desberdinak dituzten zenbatekoak ez dira elkarren artean batzen: zutabe bereizietan doaz, eta ehunekoak zutabe honen gainean bakarrik kalkulatzen dira: «{columna}»."
 
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Particular (persona física)"
+msgstr "Partikularra (pertsona fisikoa)"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Contrato sobre un inmueble: no publicamos el nombre del particular."
+msgstr "Higiezin bati buruzko kontratua: ez dugu partikularraren izena argitaratzen."
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Oraindik ez dago EBko funtsen daturik probintzia honetarako."
 

@@ -3633,6 +3633,14 @@ msgstr "Como pedirlle os seus contratos ao concello (en castelán)"
 msgid "Cómo pedir información a tu ayuntamiento, paso a paso"
 msgstr "Como pedir información ao teu concello, paso a paso (en castelán)"
 
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Particular (persona física)"
+msgstr "Particular (persoa física)"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Contrato sobre un inmueble: no publicamos el nombre del particular."
+msgstr "Contrato sobre un inmoble: non publicamos o nome do particular."
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Aínda sen datos de fondos UE para esta provincia."
 

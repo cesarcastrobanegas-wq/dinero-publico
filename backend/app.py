@@ -413,16 +413,34 @@ def nombre_sin_dni(nombre):
 _RE_NOMBRE_DNI_CRUDO = re.compile(r'"(?:empresa|adjudicatari[oa]?|beneficiario)": "(?:[Ee][Ss])?[0-9XYZxyz][0-9]{6}')
 
 
+# 15-12-2026 (RGPD, revisión diaria): particulares que venden, alquilan o ceden un inmueble a la administración (o se lo compran
+# o alquilan a ella). El adjudicatario se enseña como «Particular (persona física)», sin nombre ni NIF, y la dirección
+# del objeto como «[dirección omitida]». La regla está en particulares_inmuebles.py (sin dependencias: la usan también
+# enmascarar_nif.py y los flujos de menores). Se aplica en los mismos sitios que el enmascarado de DNI: al guardar
+# (enmascarar_nombres_dni), al leer una ficha (_enmascarar_al_leer), en cada arranque sobre lo ya guardado
+# (_purgar_particulares_inmuebles, que BORRA el nombre de la base: tampoco viaja en las copias) y al pintar.
+try:                                   # bajo gunicorn la app es "backend.app" (paquete); en local, un módulo suelto
+    from . import particulares_inmuebles as PINM   # noqa: E402
+except ImportError:
+    import particulares_inmuebles as PINM          # noqa: E402
+
+
 def _enmascarar_al_leer(d, crudo):
     """Al leer una ficha de la base: enmascara los nombres con forma de DNI/NIE (ver nombre_sin_dni) si el texto los
-    puede llevar. Así ni las páginas ni los JSON los enseñan aunque el repaso del arranque no haya terminado."""
+    puede llevar. Así ni las páginas ni los JSON los enseñan aunque el repaso del arranque no haya terminado.
+    15-12-2026: y los particulares de contratos de inmuebles (PINM), con el mismo criterio."""
     if _RE_NOMBRE_DNI_CRUDO.search(crudo):
         enmascarar_nombres_dni(d)
+    elif PINM.puede_tener(crudo):
+        PINM.anonimizar_json(d)
     return d
 
 
 def _persona_fisica_txt(nombre):
-    """Para pintar: «Persona física · ***4567**» en el idioma de la página; cualquier otro nombre, tal cual."""
+    """Para pintar: «Persona física · ***4567**» en el idioma de la página; cualquier otro nombre, tal cual.
+    15-12-2026: «Particular (persona física)» (PINM.ETIQUETA), también en el idioma de la página."""
+    if nombre == PINM.ETIQUETA:
+        return _t("Particular (persona física)")
     if isinstance(nombre, str) and nombre.startswith(PREFIJO_PERSONA_FISICA):
         return _t("Persona física") + " · " + nombre[len(PREFIJO_PERSONA_FISICA):]
     return nombre
@@ -446,7 +464,9 @@ def enmascarar_nombres_dni(o):
                     pila.append(v)
         elif isinstance(x, list):
             pila.extend(v for v in x if isinstance(v, (dict, list)))
-    return n
+    # 15-12-2026: los particulares de contratos de inmuebles (ver PINM), en todo lo que pasa por aquí (guardar fichas,
+    # contratos menores nuevos, repaso del arranque)
+    return n + PINM.anonimizar_json(o)
 os.makedirs(DATA_DIR, exist_ok=True)
 
 DATA_FILE  = os.path.join(BASE_DIR, "datos.json")
@@ -8029,7 +8049,7 @@ try:                                   # bajo gunicorn la app es "backend.app" (
 except ImportError:
     import reglas_importes as RIMP          # noqa: E402
 _CLAVES_LECTURA_FICHA = ("licitaciones_fallidas",) + RIMP.BLOQUES_APARTE
-_EMPRESA_NO_ATRIBUIBLE = ("No localizada", "Desierto", RIMP.VARIAS_EMPRESAS)
+_EMPRESA_NO_ATRIBUIBLE = ("No localizada", "Desierto", RIMP.VARIAS_EMPRESAS, PINM.ETIQUETA)   # 15-12: particulares
 
 
 def _sin_fallidas(d):
@@ -18897,6 +18917,62 @@ def _purgar_nombres_dni():
     return {"fichas": fichas, "contratos_formales": nombres, "contratos_menores": menores}
 
 
+_PINM_SETTING = "particulares_inmuebles_version"
+_PINM_LIKE_MENORES = " OR ".join(f"descripcio LIKE '%{w}%'" for w in (
+    "dquisici", "dquirir", "ompra", "rrend", "lquil", "rriendo", "ermuta", "xpropia", "ustiprecio", "sufructo",
+    "ervidumbre", "uperficie", "esión", "esion", "cupación temporal", "cupacion temporal", "enta", "ender", "najena",
+    "atastral"))
+
+
+def _purgar_particulares_inmuebles(forzar=False):
+    """15-12-2026 (RGPD): en lo ya guardado, el adjudicatario particular de los contratos de inmuebles pasa a
+    «Particular (persona física)», sin NIF, y la dirección del objeto a «[dirección omitida]» (ver PINM). El nombre se
+    BORRA de la base (fichas, entidades, archivos y contratos menores): así no viaja en las copias de cache.db. Una vez
+    por versión de la regla (PINM.VERSION). Solo escribe recuentos, nunca un nombre."""
+    if not forzar and _settings_get(_PINM_SETTING) == PINM.VERSION:
+        return {"hecho_antes": PINM.VERSION}
+    res = collections.Counter()
+    for tabla, clave in (("municipios", "municipio"), ("entidades_locales", "clave"),
+                         ("contratos_formales_archivo", "id"), ("contratos_sin_ficha", "huella")):
+        try:
+            with _db_leer() as con:
+                claves = [r[0] for r in con.execute(f"SELECT {clave}, data FROM {tabla}") if PINM.puede_tener(r[1])]
+        except sqlite3.OperationalError:     # tabla aún sin crear (base nueva): nada que repasar
+            continue
+        for k in claves:
+            with _db_lock:
+                fila = _db.execute(f"SELECT data FROM {tabla} WHERE {clave}=?", (k,)).fetchone()
+                if not fila:
+                    continue
+                d = json.loads(fila[0])
+                n = PINM.anonimizar_json(d)
+                if n:
+                    _db.execute(f"UPDATE {tabla} SET data=? WHERE {clave}=?", (json.dumps(d, ensure_ascii=False), k))
+                    _db.commit()
+                    res[tabla + "_filas"] += 1
+                    res[tabla + "_contratos"] += n
+    for tabla in ("contratos_menors_locales", "contratos_menors_archivo"):
+        try:
+            with _db_leer() as con:
+                filas = con.execute(f"SELECT id, adjudicatari, nif, descripcio FROM {tabla} "
+                                    f"WHERE {_PINM_LIKE_MENORES}").fetchall()
+        except sqlite3.OperationalError:
+            continue
+        cambios = []
+        for id_, adj, nif, desc in filas:
+            r = {"adjudicatari": adj or "", "nif": nif or "", "descripcio": desc or ""}
+            if PINM.anonimizar_contrato(r):
+                cambios.append((r["adjudicatari"], r["nif"], r["descripcio"], id_))
+        if cambios:
+            with _db_lock:
+                _db.executemany(f"UPDATE {tabla} SET adjudicatari=?, nif=?, descripcio=? WHERE id=?", cambios)
+                _db.commit()
+        res[tabla] = len(cambios)
+    _settings_set(_PINM_SETTING, PINM.VERSION)
+    print(f"[privacidad] particulares de contratos de inmuebles: {dict(res)}", flush=True)
+    return dict(res)
+
+
 def _carga_place_menores():
     """Feed de menores de PLACE: al FINAL del arranque (después de todas las fuentes propias: manda la fuente propia) y
     en un hilo aparte -- la primera carga (~850.000 filas) tarda varios minutos y gunicorn mata el worker si el
@@ -18910,6 +18986,10 @@ def _carga_place_menores():
         diag["nombres_dni_enmascarados"] = _purgar_nombres_dni()
     except Exception as e:
         print(f"[privacidad] nombres con forma de DNI: ERROR, no se aplicó ({type(e).__name__}: {e})", flush=True)
+    try:                                     # 15-12-2026 (RGPD): particulares de contratos de inmuebles
+        diag["particulares_inmuebles"] = _purgar_particulares_inmuebles()
+    except Exception as e:
+        print(f"[privacidad] particulares de inmuebles: ERROR, no se aplicó ({type(e).__name__}: {e})", flush=True)
     _cargar_contratos_menores_place()
     if _DISCO_CONFIABLE:
         try:                                 # repaso único de duplicados con las fuentes propias (mismo criterio que la carga)
@@ -21704,6 +21784,9 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
     licitación (0 si no), ver _adjudicatarias_repetidas."""
     if nombre_sin_dni(c.get("empresa")) != c.get("empresa"):   # 07-11-2026: por si quedara alguno en la base
         c = dict(c, empresa=nombre_sin_dni(c.get("empresa")))
+    if c.get("empresa") != PINM.ETIQUETA and PINM.es_particular_inmueble(c.get("empresa"), c.get("nif"), c.get("titulo")):
+        c = dict(c)                                            # 15-12-2026: ídem, particulares de inmuebles
+        PINM.anonimizar_contrato(c)
     imp = c.get("importe", "") or "No localizado"
     imp_cls = "importe" if imp != "No localizado" else "importe noloc"
     # Revisión del 02-11-2026 (ficha de Willis Iberia): la fuente PUBLICA 0 € (comprobado en PLACE: «Importe de
@@ -21744,7 +21827,10 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
                      f'</span>')
 
     directivo, cargo_dir = _directivo_contrato(c)
-    if varias:
+    if c.get("empresa") == PINM.ETIQUETA:                     # 15-12-2026: sin búsquedas en registros ni cargos
+        directivo = ""
+        dir_html = f'<span class="noloc-nota">{_t("Contrato sobre un inmueble: no publicamos el nombre del particular.")}</span>'
+    elif varias:
         dir_html = '<span class="lid">—</span>'
     elif directivo:
         # el BORME escribe "APELLIDOS NOMBRE" y el índice de cargos públicos "Nombre Apellidos": se prueban variantes
@@ -24376,6 +24462,10 @@ def _render_fila_contrato_menor(r):
     (ver `table{display:block;overflow-x:auto}` en el media query de
     700px), el mismo mecanismo que ya absorbe la 4ª columna de la tabla
     formal."""
+    if r.get("adjudicatari") != PINM.ETIQUETA and PINM.es_particular_inmueble(r.get("adjudicatari"), r.get("nif"),
+                                                                              r.get("descripcio")):
+        r = dict(r)                                            # 15-12-2026: particulares de inmuebles
+        PINM.anonimizar_contrato(r)
     adjudicatari = nombre_sin_dni(r.get("adjudicatari", ""))   # 07-11-2026: por si quedara alguno en la base
     fuente = r.get("fuente", "")
     fuente_badge = f'<span class="fuente-badge fuente-rpc">{esc(_FUENTE_CM_LABEL.get(fuente, fuente or "?"))}</span>'
@@ -24416,7 +24506,9 @@ def _render_fila_contrato_menor(r):
         match_html = ""
 
     pf = _persona_fisica_cm(r)
-    if pf:
+    if adjudicatari == PINM.ETIQUETA:                         # 15-12-2026: sin búsquedas en registros ni cargos
+        dir_html = f'<span class="noloc-nota">{_t("Contrato sobre un inmueble: no publicamos el nombre del particular.")}</span>'
+    elif pf:
         origen = {"nif": _t("Según su DNI/NIE en la fuente oficial"),
                   "nif_enmascarado": _t("La fuente oficial publica su DNI/NIE enmascarado, como el de toda persona física"),
                   }.get(pf) or _t("Su nombre figura con DNI/NIE en otra fuente oficial")
