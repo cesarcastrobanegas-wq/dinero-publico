@@ -4241,3 +4241,21 @@ msgstr "Zalantzarik baduzu, erantzun mezu honi."
 #: app.py (informe gratis generado solo, 10-12-2026)
 msgid "Tu informe de contratación pública"
 msgstr "Zure kontratazio publikoko txostena"
+
+msgid "Contratos formales desde septiembre de 2021."
+msgstr "Kontratu formalak 2021eko iraileaz geroztik."
+
+msgid "Contratos formales desde {fecha}."
+msgstr "Kontratu formalak data honetatik: {fecha}."
+
+msgid "Además, 1 anterior que ya estaba guardado."
+msgstr "Gainera, lehenagoko 1, lehendik gordeta zegoena."
+
+msgid "Además, {n} anteriores que ya estaban guardados."
+msgstr "Gainera, lehenagoko {n}, lehendik gordeta zeudenak."
+
+msgid "1 sin fecha."
+msgstr "1 datarik gabe."
+
+msgid "{n} sin fecha."
+msgstr "{n} datarik gabe."

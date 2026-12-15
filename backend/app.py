@@ -15721,7 +15721,7 @@ def _concentracion_html(contratos_formales, menores):
     pares_m, anios = [], []
     for r in menores or []:
         adj = (r.get("adjudicatari") or "").strip()
-        f = (r.get("data_adjudicacio") or "")[:4]
+        f = _fecha_valida_ficha(r.get("data_adjudicacio"))[:4]   # 16-12-2026: sin años imposibles (2926)
         if f.isdigit():
             anios.append(int(f))
         if adj and adj not in ("No localizada", "Desierto"):
@@ -25721,6 +25721,47 @@ def _reglas_bloques_html(d, quien):
     return "".join(partes)
 
 
+def _fecha_valida_ficha(f):
+    """'AAAA-MM-DD' con un año posible (2000 .. año que viene), o "". Hay fechas imposibles que vienen así de la fuente
+    (KontratazioA: «0013-12-08»; menores con 2029 o 2926): no cuentan para el periodo."""
+    f = str(f or "")[:10]
+    if len(f) < 7 or not f[:4].isdigit():
+        return ""
+    return f if 2000 <= int(f[:4]) <= time.gmtime().tm_year + 1 else ""
+
+
+def _periodo_formales_html(contratos):
+    """Revisión 16-12-2026 (encargo de César): bajo las cifras de la cabecera de la ficha, de qué periodo son. Los
+    contratos formales van desde septiembre de 2021 (ARCHIVO_HASTA; lo anterior se archivó), pero de algunas fuentes
+    se siguen enseñando contratos anteriores que ya estaban guardados (un 3 % en la copia del 05-11): se dicen aparte
+    con su número, y también los que no traen fecha. Si el primer contrato es posterior, se dice desde cuándo."""
+    fechas = [_fecha_valida_ficha(c.get("fecha")) for c in contratos or []]
+    validas = [f for f in fechas if f]
+    if not validas:
+        return ""
+    anteriores = sum(1 for f in validas if f < ARCHIVO_HASTA)
+    sin_fecha = len(fechas) - len(validas)
+    desde = min(f for f in validas if f >= ARCHIVO_HASTA) if anteriores < len(validas) else ARCHIVO_HASTA
+    if anteriores or desde[:7] == ARCHIVO_HASTA[:7]:
+        texto = _t("Contratos formales desde septiembre de 2021.")
+    else:
+        texto = _t("Contratos formales desde {fecha}.").format(fecha=f"{desde[5:7]}/{desde[:4]}")
+    if anteriores:
+        texto += " " + (_t("Además, 1 anterior que ya estaba guardado.") if anteriores == 1 else
+                        _t("Además, {n} anteriores que ya estaban guardados.").format(n=fmt_num(anteriores)))
+    if sin_fecha:
+        texto += " " + (_t("1 sin fecha.") if sin_fecha == 1 else _t("{n} sin fecha.").format(n=fmt_num(sin_fecha)))
+    return f'<div class="portada-actualizado ficha-periodo">{texto}</div>'
+
+
+def _periodo_menores_txt(menores):
+    """' · 2021-2026': años de los contratos menores de la ficha (sin fechas imposibles), o ""."""
+    anios = sorted({int(f[:4]) for f in (_fecha_valida_ficha(r.get("data_adjudicacio")) for r in menores or []) if f})
+    if not anios:
+        return ""
+    return f" · {anios[0]}" if anios[0] == anios[-1] else f" · {anios[0]}-{anios[-1]}"
+
+
 def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
     q_prov = _q_prov(provincia)
     q_prov_first = _q_prov_first(provincia)
@@ -25750,6 +25791,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           <div class="stat"><span>{fmt_num(total_e)}</span>{_t("Empresas únicas")}</div>
           <div class="stat"><span>{fmt_eur(str(total_imp))}</span>{_t("Importe total")}</div>
         </div>"""
+        if muni_filter and len(datos) == 1:          # 16-12-2026: periodo de las cifras, solo en la ficha de uno
+            stats += _periodo_formales_html(datos[0].get("contratos", []))
 
     back_html = f'<span class="back-link"><a href="/{q_prov_first}">← {_t("Ver todos los municipios")}</a></span>'
 
@@ -25992,7 +26035,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                 titulo_cm = _t("Contratos menores (fuentes del ayuntamiento y PLACE)")
             contratos_menors_html = f"""<details class="cm-card"{abierto}>
                 <summary>
-                  📋 {titulo_cm}
+                  📋 {titulo_cm}{_periodo_menores_txt(menors_muni)}
                   <span class="badge" style="background:var(--tint);color:var(--accent);border-color:var(--border)">
                     {total_cm_n} · {fmt_eur(str(total_cm))}{sufijo_iva}
                   </span>{_aviso_historico_cm(menors_muni)}
