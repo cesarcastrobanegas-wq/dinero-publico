@@ -10799,6 +10799,32 @@ def _recuperar_historico_perdido():
               "recuperación (todos igual o más completos que el seed del repo).", flush=True)
 
 
+# 15-12-2026: estos ficheros del repositorio se reescribieron SOLO para quitar los nombres, NIF y direcciones de
+# particulares en contratos de inmuebles (ver particulares_inmuebles.py). La base de producción ya está anonimizada por
+# el repaso del arranque (_purgar_particulares_inmuebles), así que si estaba aplicada la huella vieja, la nueva cuenta
+# como aplicada: volver a pasarlos añadiría contratos ya archivados o filtrados (backfill) o reemplazaría por la lista
+# vieja del fichero lo que haya entrado después (correcciones de 5 años).
+_HUELLAS_SOLO_ANONIMIZADAS = {
+    "backfill_galicia_place_sha": ("a946befa14a56ea3", "004d18173efc389a"),
+    "backfill_ajuntament_place_sha": ("3cdb3b0315dfd4a5", "f1e3f59cc6666324"),
+    "backfill_nombres_place_sha": ("709c2c0820b74791", "47f3977f4cecd821"),
+    "correccion_formales_5anios_sha": ("3cf5b9961e476cf5", "aa84f0641ead337f"),
+}
+
+
+def _huella_ya_aplicada(clave, guardada, huella):
+    """True si el fichero de huella `huella` ya está aplicado: la misma huella, o la vieja de _HUELLAS_SOLO_ANONIMIZADAS
+    (en ese caso se anota la nueva, para que el próximo arranque no tenga ni que mirarlo)."""
+    if guardada == huella:
+        return True
+    vieja, nueva = _HUELLAS_SOLO_ANONIMIZADAS.get(clave, (None, None))
+    if guardada and guardada == vieja and huella == nueva:
+        _settings_set(clave, huella)
+        print(f"[startup] {clave}: fichero solo anonimizado (15-12-2026), se da por aplicado", flush=True)
+        return True
+    return False
+
+
 BACKFILL_GALICIA_PLACE_FILE = os.path.join(BASE_DIR, "backfill_galicia_place.json.gz")
 _BACKFILL_GALICIA_PLACE_CLAVE = "backfill_galicia_place_sha"
 
@@ -10862,7 +10888,7 @@ def _aplicar_backfill_galicia_place():
         huella = hashlib.sha256(crudo).hexdigest()[:16]
         with _db_lock:
             fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (_BACKFILL_GALICIA_PLACE_CLAVE,)).fetchone()
-        if fila and fila[0] == huella:
+        if fila and _huella_ya_aplicada(_BACKFILL_GALICIA_PLACE_CLAVE, fila[0], huella):
             return
         datos = json.loads(_gzip.decompress(crudo).decode("utf-8"))
         anadidos, sin_fila = {}, []
@@ -10964,7 +10990,7 @@ def _aplicar_backfill_ajuntament_place():
         huella = hashlib.sha256(crudo).hexdigest()[:16]
         with _db_lock:
             fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (_BACKFILL_AJUNTAMENT_PLACE_CLAVE,)).fetchone()
-        if fila and fila[0] == huella:
+        if fila and _huella_ya_aplicada(_BACKFILL_AJUNTAMENT_PLACE_CLAVE, fila[0], huella):
             return
         datos = json.loads(_gzip.decompress(crudo).decode("utf-8"))
         anadidos, sin_fila = {}, []
@@ -11026,7 +11052,7 @@ def _aplicar_backfill_nombres_place():
         huella = hashlib.sha256(crudo).hexdigest()[:16]
         with _db_lock:
             fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (_BACKFILL_NOMBRES_PLACE_CLAVE,)).fetchone()
-        if fila and fila[0] == huella:
+        if fila and _huella_ya_aplicada(_BACKFILL_NOMBRES_PLACE_CLAVE, fila[0], huella):
             return
         datos = json.loads(_gzip.decompress(crudo).decode("utf-8"))
         anadidos, sin_fila = {}, []
@@ -12228,7 +12254,7 @@ def _aplicar_correccion_formales_5anios():
         with _db_lock:
             fila = _db.execute("SELECT valor FROM settings WHERE clave=?",
                                 (_CORRECCION_FORMALES_5ANIOS_CLAVE,)).fetchone()
-        if fila and fila[0] == huella:
+        if fila and _huella_ya_aplicada(_CORRECCION_FORMALES_5ANIOS_CLAVE, fila[0], huella):
             return
         datos = json.loads(_gzip.decompress(crudo).decode("utf-8"))
         corregidos, sin_ficha, sin_cambios, total_archivados = 0, [], 0, 0
