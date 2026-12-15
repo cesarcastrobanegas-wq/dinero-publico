@@ -126,7 +126,7 @@ def main():
         for tipo, q in consultas:
             comparar(tipo, q)
             comparar(tipo, q, provs[1], f"{tipo} por provincia")
-        # una ficha que cambia: hasta reconstruir, el camino de siempre (y el mismo resultado)
+        # una ficha que cambia
         muni0 = list(app.MUNICIPIOS_POR_PROVINCIA[provs[0]])[0]
         with app._db_lock:
             fila = app._db.execute("SELECT data FROM municipios WHERE municipio=?",
@@ -138,10 +138,43 @@ def main():
             app._db.execute("UPDATE municipios SET data=? WHERE municipio=?",
                             (json.dumps(d, ensure_ascii=False), app.clave_municipio(muni0, provs[0])))
             app._db.commit()
+        # 16-12-2026: tras cambiar una ficha, el índice sigue sirviendo con el «parche» (esa ficha se lee en directo)
+        parches = app._buscar_indice_estado["con_parche"]
         r, usado = con_indice("empresa", "construcciones")
-        comprobar(not usado, "tras cambiar una ficha se siguió usando el índice viejo")
+        comprobar(usado and app._buscar_indice_estado["con_parche"] == parches + 1,
+                  "tras cambiar una ficha no se usó el índice con el parche")
         comprobar(json.dumps(r) == json.dumps(de_siempre("empresa", "construcciones")), "resultado tras el cambio")
         comprobar(r["resultados"][0]["empresa"] == "CONSTRUCCIONES NUEVAS SL", "no se ve el cambio de la ficha")
+        for tipo, q in consultas:
+            comparar(tipo, q, etiqueta=f"{tipo} con parche")
+            comparar(tipo, q, provs[0], f"{tipo} con parche por provincia")
+        # ficha borrada y ficha nueva (otro rowid, al final del recorrido)
+        muni1 = list(app.MUNICIPIOS_POR_PROVINCIA[provs[1]])[0]
+        with app._db_lock:
+            app._db.execute("DELETE FROM municipios WHERE municipio=?", (app.clave_municipio(muni1, provs[1]),))
+            app._db.commit()
+        muni_n = list(app.MUNICIPIOS_POR_PROVINCIA[provs[2]])[-1]
+        app._db_set_municipio(muni_n, {"municipio": muni_n, "total_contratos": 2, "contratos": [
+            {"empresa": "CONSTRUCCIONES FÍCTICAS SL", "nif": "B00000099", "titulo": "Nueva", "importe": "1.000,00 €",
+             "importe_num": 1000.0, "estado": "ADJ", "url": "https://x/n", "licitacion_id": "LN1",
+             "directivo": "Ánxel Fíctor Ñéqua", "cargo": "Administrador único"},
+            {"empresa": "Obras y Viales SAU", "nif": "", "titulo": "Nueva 2", "importe": "3,00 €", "importe_num": 3,
+             "estado": "ADJ", "url": "https://x/n2", "licitacion_id": "LN2"}]}, provs[2])
+        for tipo, q in consultas:
+            comparar(tipo, q, etiqueta=f"{tipo} con ficha borrada y nueva")
+            comparar(tipo, q, provs[2], f"{tipo} con ficha nueva por provincia")
+        comprobar(app._buscar_indice_estado["parche_fichas"] == 3,
+                  f"fichas en el parche: {app._buscar_indice_estado['parche_fichas']} (deberían ser 3)")
+        # con más cambios que BUSCAR_INDICE_PARCHE_MAX: el camino de siempre
+        guardado_max = app.BUSCAR_INDICE_PARCHE_MAX
+        app.BUSCAR_INDICE_PARCHE_MAX = 2
+        with app._db_lock:                      # otra ficha cambiada: la firma ya no es la del parche guardado
+            app._db.execute("UPDATE municipios SET ts=ts WHERE rowid=(SELECT max(rowid) FROM municipios)")
+            app._db.commit()
+        r, usado = con_indice("empresa", "construcciones")
+        comprobar(not usado and json.dumps(r) == json.dumps(de_siempre("empresa", "construcciones")),
+                  "con demasiadas fichas cambiadas debería ir por el camino de siempre")
+        app.BUSCAR_INDICE_PARCHE_MAX = guardado_max
         app._buscar_indice_construir()
         comparar("empresa", "construcciones", etiqueta="empresa tras reconstruir")
         # el BORME que cambia (se sustituye el diccionario entero, como al subirlo)
