@@ -164,7 +164,8 @@ class ConApp(unittest.TestCase):
                           ("prueba-pinm-1", "Pueblo Ficticio", "zaragoza", "place-menores", NOMBRE, "***4567**", 500.0,
                            f"Alquiler de local en {CALLE}", 1.0))
             a._db.commit()
-        # Al leer ya sale anonimizado aunque la purga no haya pasado
+        # Al leer UNA ficha ya sale anonimizado aunque la purga no haya pasado
+        a._PINM_PENDIENTE["si"] = True
         d = a._db_get_municipio("pueblo ficticio")
         self.assertEqual(d["contratos"][0]["empresa"], ETI)
         self.assertEqual(d["contratos"][1]["empresa"], NOMBRE2)
@@ -180,6 +181,7 @@ class ConApp(unittest.TestCase):
         self.assertNotIn("Inventada", crudo)
         self.assertEqual(menor[:2], (ETI, ""))
         self.assertNotIn("Inventada", menor[2])
+        self.assertFalse(a._PINM_PENDIENTE["si"])                  # tras el repaso, las lecturas no pagan el prefiltro
         self.assertEqual(a._purgar_particulares_inmuebles()["hecho_antes"], P.VERSION)   # una vez por versión
         self.assertEqual(a._purgar_particulares_inmuebles(forzar=True).get("municipios_contratos", 0), 0)
         # Guardar una ficha nueva (refresco de PLACE) también lo anonimiza
@@ -188,6 +190,20 @@ class ConApp(unittest.TestCase):
             crudo = a._db.execute("SELECT data FROM municipios WHERE municipio='pueblo ficticio'").fetchone()[0]
         self.assertNotIn(CALLE, crudo)
         self.assertIn(ETI, crudo)
+
+    def test_entidades(self):
+        a = self.app
+        a._entidades_tablas()
+        a._guardar_contratos_entidad("zaragoza:entidad-ficticia", "mancomunidad", "Mancomunidad Ficticia", "zaragoza",
+                                     [dict(contrato(f"Arrendamiento de local sito en {CALLE}"), url="https://x/1")])
+        with a._db_lock:
+            crudo = a._db.execute("SELECT data FROM entidades_locales WHERE clave='zaragoza:entidad-ficticia'").fetchone()[0]
+        self.assertNotIn(NOMBRE, crudo)
+        self.assertNotIn("Inventada", crudo)
+        # Mismo contrato con nombre otra vez (refresco): no se duplica (la huella es la URL)
+        a._guardar_contratos_entidad("zaragoza:entidad-ficticia", "mancomunidad", "Mancomunidad Ficticia", "zaragoza",
+                                     [dict(contrato(f"Arrendamiento de local sito en {CALLE}"), url="https://x/1")])
+        self.assertEqual(len(a._db_get_entidad_local("zaragoza:entidad-ficticia")["contratos"]), 1)
 
     def test_pintar_en_cuatro_idiomas(self):
         a = self.app

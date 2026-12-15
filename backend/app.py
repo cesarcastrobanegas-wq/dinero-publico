@@ -425,13 +425,20 @@ except ImportError:
     import particulares_inmuebles as PINM          # noqa: E402
 
 
-def _enmascarar_al_leer(d, crudo):
+# Mientras el repaso del arranque (_purgar_particulares_inmuebles) no haya borrado los nombres de la base, las lecturas
+# de UNA ficha los quitan al vuelo. Solo hasta entonces y solo de una en una: el prefiltro cuesta ~45 s sobre las 8.141
+# fichas (medido en la copia del 05-11), y lo que se guarda después ya entra anonimizado.
+_PINM_PENDIENTE = {"si": True}
+
+
+def _enmascarar_al_leer(d, crudo, una=False):
     """Al leer una ficha de la base: enmascara los nombres con forma de DNI/NIE (ver nombre_sin_dni) si el texto los
     puede llevar. Así ni las páginas ni los JSON los enseñan aunque el repaso del arranque no haya terminado.
-    15-12-2026: y los particulares de contratos de inmuebles (PINM), con el mismo criterio."""
+    15-12-2026: con una=True (una sola ficha) y mientras el repaso no haya acabado, también los particulares de
+    contratos de inmuebles (PINM)."""
     if _RE_NOMBRE_DNI_CRUDO.search(crudo):
         enmascarar_nombres_dni(d)
-    elif PINM.puede_tener(crudo):
+    elif una and _PINM_PENDIENTE["si"] and PINM.puede_tener(crudo):
         PINM.anonimizar_json(d)
     return d
 
@@ -3432,7 +3439,7 @@ def _db_get_municipio(municipio, provincia=None, sin_fallidas=False):
         return None
     data, prov = row
     try:
-        d = _enmascarar_al_leer(json.loads(data), data)   # 07-11-2026: ningún DNI/NIE como nombre
+        d = _enmascarar_al_leer(json.loads(data), data, una=True)   # 07-11-2026: ningún DNI/NIE como nombre
         d.setdefault("provincia", prov or "murcia")
         return _sin_fallidas(d) if sin_fallidas else d
     except Exception:
@@ -11369,6 +11376,7 @@ def _guardar_contratos_entidad(clave, tipo, nombre, provincia, contratos):
     if fila and not nuevos:
         return 0
     todos = sorted(actuales + nuevos, key=lambda c: c.get("fecha") or "", reverse=True)
+    PINM.anonimizar_json(nuevos)             # 15-12-2026: particulares de contratos de inmuebles (ver PINM)
     data = json.dumps({"tipo": tipo, "nombre": nombre, "provincia": provincia, "contratos": todos}, ensure_ascii=False)
     with _db_lock:
         _db.execute("INSERT INTO entidades_locales (clave, tipo, nombre, provincia, data, n, importe, ts) VALUES "
@@ -11594,6 +11602,8 @@ def _db_get_entidad_local(clave):
     if not fila:
         return None
     d = json.loads(fila[3])
+    if _PINM_PENDIENTE["si"] and PINM.puede_tener(fila[3]):     # 15-12-2026: ver _enmascarar_al_leer
+        PINM.anonimizar_json(d)
     d.update(tipo=fila[0], nombre=fila[1], provincia=fila[2], clave=clave)
     return d
 
@@ -18930,6 +18940,7 @@ def _purgar_particulares_inmuebles(forzar=False):
     BORRA de la base (fichas, entidades, archivos y contratos menores): así no viaja en las copias de cache.db. Una vez
     por versión de la regla (PINM.VERSION). Solo escribe recuentos, nunca un nombre."""
     if not forzar and _settings_get(_PINM_SETTING) == PINM.VERSION:
+        _PINM_PENDIENTE["si"] = False
         return {"hecho_antes": PINM.VERSION}
     res = collections.Counter()
     for tabla, clave in (("municipios", "municipio"), ("entidades_locales", "clave"),
@@ -18969,6 +18980,7 @@ def _purgar_particulares_inmuebles(forzar=False):
                 _db.commit()
         res[tabla] = len(cambios)
     _settings_set(_PINM_SETTING, PINM.VERSION)
+    _PINM_PENDIENTE["si"] = False
     print(f"[privacidad] particulares de contratos de inmuebles: {dict(res)}", flush=True)
     return dict(res)
 
