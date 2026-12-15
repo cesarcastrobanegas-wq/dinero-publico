@@ -5,6 +5,22 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: gl\n"
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "De los fondos estructurales está el periodo 2014-2020 (FEDER y FSE), y de los de investigación, Horizon Europe (desde 2021). Todavía no están FEDER y FSE+ 2021-2027, el Plan de Recuperación (Next Generation EU) ni las ayudas agrarias (PAC); los añadiremos más adelante, sin fecha cerrada. En la mayoría de las operaciones de los fondos estructurales 2014-2020 la fuente no publica el beneficiario."
+msgstr "Dos fondos estruturais está o período 2014-2020 (FEDER e FSE), e dos de investigación, Horizon Europe (desde 2021). Aínda non están FEDER e FSE+ 2021-2027, o Plan de Recuperación (Next Generation EU) nin as axudas agrarias (PAC); engadirémolos máis adiante, sen data pechada. Na maioría das operacións dos fondos estruturais 2014-2020 a fonte non publica o beneficiario."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están FEDER y FSE+ 2021-2027; los añadiremos más adelante, sin fecha cerrada."
+msgstr "Aínda non están FEDER e FSE+ 2021-2027; engadirémolos máis adiante, sen data pechada."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no está el Plan de Recuperación (Next Generation EU); lo añadiremos más adelante, sin fecha cerrada."
+msgstr "Aínda non está o Plan de Recuperación (Next Generation EU); engadirémolo máis adiante, sen data pechada."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están las ayudas agrarias (PAC); las añadiremos más adelante, sin fecha cerrada."
+msgstr "Aínda non están as axudas agrarias (PAC); engadirémolas máis adiante, sen data pechada."
+
 
 #: app.py:3369
 msgid "No consta en el BORME desde 2009"
@@ -3632,22 +3648,6 @@ msgstr "Como pedirlle os seus contratos ao concello (en castelán)"
 #: app.py (05-12-2026, guías cortas: fichas de municipio y «Otras guías»)
 msgid "Cómo pedir información a tu ayuntamiento, paso a paso"
 msgstr "Como pedir información ao teu concello, paso a paso (en castelán)"
-
-#: app.py (15-12-2026, fondos UE sin fechas pasadas)
-msgid "De los fondos estructurales está el periodo 2014-2020 (FEDER y FSE), y de los de investigación, Horizon Europe (desde 2021). Todavía no están FEDER y FSE+ 2021-2027, el Plan de Recuperación (Next Generation EU) ni las ayudas agrarias (PAC); los añadiremos más adelante, sin fecha cerrada. En la mayoría de las operaciones de los fondos estructurales 2014-2020 la fuente no publica el beneficiario."
-msgstr "Dos fondos estruturais está o período 2014-2020 (FEDER e FSE), e dos de investigación, Horizon Europe (desde 2021). Aínda non están FEDER e FSE+ 2021-2027, o Plan de Recuperación (Next Generation EU) nin as axudas agrarias (PAC); engadirémolos máis adiante, sen data pechada. Na maioría das operacións dos fondos estruturais 2014-2020 a fonte non publica o beneficiario."
-
-#: app.py (15-12-2026, fondos UE sin fechas pasadas)
-msgid "Todavía no están FEDER y FSE+ 2021-2027; los añadiremos más adelante, sin fecha cerrada."
-msgstr "Aínda non están FEDER e FSE+ 2021-2027; engadirémolos máis adiante, sen data pechada."
-
-#: app.py (15-12-2026, fondos UE sin fechas pasadas)
-msgid "Todavía no está el Plan de Recuperación (Next Generation EU); lo añadiremos más adelante, sin fecha cerrada."
-msgstr "Aínda non está o Plan de Recuperación (Next Generation EU); engadirémolo máis adiante, sen data pechada."
-
-#: app.py (15-12-2026, fondos UE sin fechas pasadas)
-msgid "Todavía no están las ayudas agrarias (PAC); las añadiremos más adelante, sin fecha cerrada."
-msgstr "Aínda non están as axudas agrarias (PAC); engadirémolas máis adiante, sen data pechada."
 
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Aínda sen datos de fondos UE para esta provincia."
