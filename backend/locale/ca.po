@@ -3657,6 +3657,42 @@ msgstr "Com demanar-ne els contractes a l'ajuntament (en castellà)"
 msgid "Cómo pedir información a tu ayuntamiento, paso a paso"
 msgstr "Com demanar informació al teu ajuntament, pas a pas (en castellà)"
 
+#: app.py (página de espera, 14-12-2026)
+msgid "Progreso"
+msgstr "Progrés"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Preparando la búsqueda…"
+msgstr "Preparant la cerca…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Descargando los contratos de las fuentes oficiales…"
+msgstr "Baixant els contractes de les fonts oficials…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Ordenando los contratos…"
+msgstr "Ordenant els contractes…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Comprobando las empresas adjudicatarias…"
+msgstr "Comprovant les empreses adjudicatàries…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Listo. Abriendo la ficha…"
+msgstr "Fet. Obrint la fitxa…"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Idioma"
+msgstr "Idioma"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Menú"
+msgstr "Menú"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Secciones"
+msgstr "Seccions"
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Encara sense dades de fons UE per a aquesta província."
 

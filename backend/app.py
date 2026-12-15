@@ -283,6 +283,24 @@ def _i18n_selector_html():
     return f'<nav class="idiomas" aria-label="Idioma">{enlaces}</nav>'
 
 
+def _i18n_selector_compacto_html():
+    """Selector de idioma del MÓVIL (14-12-2026, comentario de un usuario): «ES ▾» que despliega los idiomas, aparte del menú
+    de secciones. Mismos enlaces que _i18n_selector_html. Vacío si no hay idiomas publicados."""
+    publicados = _i18n_publicados()
+    if not publicados:
+        return ""
+    actual = _I18N_IDIOMA.get()
+    ruta, query = _I18N_RUTA.get()
+    opciones = [("es", "Castellano")] + [(l, I18N_IDIOMAS[l][0]) for l in publicados]
+    activo = ' class="activo" aria-current="true"'
+    enlaces = "".join(
+        f'<a href="{html.escape(_i18n_url(l, ruta, query))}" hreflang="{l}" lang="{l}" data-i18n-fijo'
+        f'{activo if l == actual else ""}>{html.escape(nombre)}</a>'
+        for l, nombre in opciones)
+    return (f'<details class="mb-idioma"><summary aria-label="{_t("Idioma")}">{actual.upper()} ▾</summary>'
+            f'<div class="mb-lista" role="menu">{enlaces}</div></details>')
+
+
 # Rutas que NO llevan prefijo de idioma aunque la página esté traducida: ficheros estáticos y API.
 _I18N_RE_ENLACE = re.compile(
     r'((?:href|action)=")/(?!/)(?!(?:static/|api/|sw\.js|manifest\.json|ads\.txt|robots\.txt|sitemap\.xml'
@@ -2311,6 +2329,16 @@ PAGE_SIZE = 50               # contratos máximos por página
 _result_cache: dict = {}   # normalizar(municipio) → {"ts": float, "resultado": dict}
 _cache_lock   = threading.Lock()
 RESULT_CACHE_TTL = 6 * 3600   # 6 horas
+# 14-12-2026 (comentario de un usuario: «busqué Archena, tardó muchísimo y salía una consola con los procesos internos»).
+# Medido en producción: «Ver contratos» de un municipio con ficha de más de RESULT_CACHE_TTL lanzaba la descarga en
+# directo con la página de espera: 14 s con los ZIP de PLACE ya en caché, bastante más si hay que bajarlos, aunque la
+# ficha guardada se sirve en 0,6 s. Ahora, si hay ficha guardada, se enseña al momento y se refresca por detrás (como
+# mucho BUSCAR_REFRESCO_FONDO_MAX a la vez y nunca dos del mismo municipio). La página de espera queda solo para
+# municipios sin ficha y para «Actualizar». BUSCAR_FICHA_GUARDADA=0 vuelve a lo de antes.
+BUSCAR_FICHA_GUARDADA = os.environ.get("BUSCAR_FICHA_GUARDADA", "1") != "0"
+BUSCAR_REFRESCO_FONDO_MAX = max(1, int(os.environ.get("BUSCAR_REFRESCO_FONDO_MAX", "2") or 2))
+_refresco_fondo: dict = {}          # clave del municipio -> hora de inicio
+_refresco_fondo_estado = {"lanzados": 0, "repetidos": 0, "sin_hueco": 0}
 # Tope de fichas en memoria (2026-10-11). Sin tope, el precalentamiento del arranque y el refresco nocturno dejaban
 # miles de fichas enteras en RAM durante 6 horas (4.474 el 11-10: unos 325 MB medidos en local), y la caché apenas
 # ahorra nada: solo la lee POST /buscar, y sacar una ficha de cache.db es un SELECT por clave. Al pasar del tope se
@@ -15909,6 +15937,33 @@ def _refresco_fases_leer():
         return []
 
 
+def _refrescar_ficha_en_fondo(municipio, provincia):
+    """Refresca la ficha de un municipio en un hilo, sin página de espera (ver BUSCAR_FICHA_GUARDADA). Devuelve si lo
+    ha lanzado: no si ya se está refrescando ese municipio o si ya hay BUSCAR_REFRESCO_FONDO_MAX en marcha."""
+    clave = clave_municipio(municipio, provincia)
+    with _jobs_lock:
+        if clave in _refresco_fondo:
+            _refresco_fondo_estado["repetidos"] += 1
+            return False
+        if len(_refresco_fondo) >= BUSCAR_REFRESCO_FONDO_MAX:
+            _refresco_fondo_estado["sin_hueco"] += 1
+            return False
+        _refresco_fondo[clave] = time.time()
+        _refresco_fondo_estado["lanzados"] += 1
+        job_id = "fondo-" + str(uuid.uuid4())
+        _jobs[job_id] = {"status": "running", "log": [], "error": None}
+
+    def _correr():
+        try:
+            _job_run(job_id, municipio, provincia)
+        finally:
+            with _jobs_lock:
+                _refresco_fondo.pop(clave, None)
+                _jobs.pop(job_id, None)
+    threading.Thread(target=_correr, name=f"refresco-fondo-{clave}", daemon=True).start()
+    return True
+
+
 def _job_run(job_id, municipio, provincia="murcia"):
     try:
         _tf = (time.time(), time.thread_time())
@@ -20221,8 +20276,8 @@ button.share-btn{font-family:inherit;}
      en UNA fila que se desliza de lado y los idiomas en otra (siguen los 44 px táctiles del 28-10): 144 px con el
      aviso. Y en la portada el buscador con el gancho va antes del bloque «¿Tienes una empresa?» (order en una .main
      flex; :has() sin soporte = orden de siempre). */
-  header{padding:6px 12px;flex-wrap:wrap;row-gap:6px;column-gap:10px;}
-  .header-brand{flex:1 1 100%;gap:10px !important;}
+  header{padding:6px 12px;flex-wrap:nowrap;column-gap:8px;}
+  .header-brand{flex:1 1 auto;min-width:0;gap:10px !important;}
   header h1{font-size:13px;line-height:1.2;}
   header p{font-size:11px;}
   .logo-dp{font-size:15px;column-gap:4px;}
@@ -20234,6 +20289,27 @@ button.share-btn{font-family:inherit;}
   header .idiomas{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0;}
   header .idiomas::-webkit-scrollbar{display:none;}
   header .idiomas a{flex:0 0 auto;}
+  /* 14-12-2026 (comentario de un usuario: «salen todos los botones arriba, mezclados los de idioma con los de
+     funcionalidades»): en el móvil la fila de secciones y la de idiomas se sustituyen por una barra con la lupa, el
+     idioma compacto («ES ▾») y el menú «☰» con las secciones. Cabecera de una sola fila. */
+  header .header-nav,header .idiomas{display:none;}
+  .movil-barra{display:flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto;}
+  .movil-barra .mb-btn,.movil-barra summary{min-width:44px;min-height:44px;padding:0 8px !important;display:inline-flex;
+    align-items:center;justify-content:center;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;
+    background:var(--surface);color:var(--text);font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;
+    list-style:none;}
+  .movil-barra summary::-webkit-details-marker{display:none;}
+  .movil-barra .mb-idioma summary{font-size:12px;}
+  .movil-barra details{position:relative;}
+  .movil-barra details[open] summary{border-color:var(--accent);}
+  .movil-barra .mb-lista{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;
+    min-width:230px;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:10px;
+    box-shadow:0 8px 24px rgba(16,24,40,.18);}
+  .movil-barra .mb-idioma .mb-lista{min-width:150px;}
+  .movil-barra .mb-lista a{min-height:44px;display:flex;align-items:center;padding:0 12px;border-radius:6px;
+    color:var(--text);text-decoration:none;font-size:14px;}
+  .movil-barra .mb-lista a:hover,.movil-barra .mb-lista a.activo{background:var(--tint);}
+  header h1{overflow-wrap:normal;}
   .main:has(> .emp-bloque){display:flex;flex-direction:column;}
   .main:has(> .emp-bloque) > .hero-panel{order:-1;}
   /* El header sticky es más alto en móvil que en escritorio (el nav pasa
@@ -20337,7 +20413,10 @@ button.share-btn{font-family:inherit;}
   .rk-prov-pc{display:none;}
   .rk-prov-movil{display:block;}
 }
-@media (min-width:701px){.rk-prov-movil{display:none;}}
+@media (min-width:701px){.rk-prov-movil{display:none;}.movil-barra{display:none;}}
+/* 14-12-2026: en los móviles más estrechos (iPhone SE, 320-375 px) el lema pequeño de la cabecera no cabe junto a la
+   barra (se partía «Contrataci-ón»); el título se queda y el lema se oculta. */
+@media (max-width:400px){header .header-brand p{display:none;}}
 /* Pulido 28-10: zonas táctiles de al menos 44 px en el móvil (botones y enlaces que hacen de botón; los enlaces dentro
    de un párrafo no, como permiten las pautas WCAG) */
 @media (max-width:700px){
@@ -20613,20 +20692,38 @@ def spinner_page(job_id, municipio, provincia="murcia"):
     <div class="sp-ring" id="ring"></div>
     <div class="sp-label">{_t("Analizando contratos de")} <strong>{esc(municipio)}</strong><br>
     {_t("Descargando datos de {fuente}…").format(fuente=esc(fuente_corta))}</div>
-    <div class="sp-log" id="log">{_t("Iniciando…")}</div>
+    <div class="sp-progreso" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="3"
+      aria-label="{_t("Progreso")}" style="margin:0 auto;width:100%;max-width:360px;height:8px;border-radius:4px;
+      background:var(--border);overflow:hidden"><div id="barra" style="height:100%;width:3%;background:var(--accent);
+      border-radius:4px;transition:width .6s ease"></div></div>
+    <div class="sp-fase" id="fase" style="font-size:13px;color:var(--dim)">{_t("Preparando la búsqueda…")}</div>
     <div class="err-box" id="err"><span id="errmsg"></span><a href="/">← {_t("Volver")}</a></div>
   </div>
 </div>
 <script>
 const JOB="{job_id}";
-const logEl=document.getElementById("log");
+// 14-12-2026 (comentario de un usuario): ya no se enseña el registro interno del trabajo, solo un mensaje sencillo por fase
+// y una barra de progreso. La barra avanza con el tiempo (sin llegar nunca al final antes de acabar) y no baja de lo
+// que corresponde a la fase en la que va el trabajo, que se deduce de su registro.
+const faseEl=document.getElementById("fase"),barraEl=document.getElementById("barra"),T0=Date.now();
+const FASES=[[/directivo|BORME/i,70,{json.dumps(_t("Comprobando las empresas adjudicatarias…"))}],
+  [/Total contratos|Fusionado/i,60,{json.dumps(_t("Ordenando los contratos…"))}],
+  [/ZIP|feed|PLACE|BORM|PSCP|Kontratazio|Navarra|Descarg/i,15,{json.dumps(_t("Descargando los contratos de las fuentes oficiales…"))}]];
+let suelo=3;
+function pintar(log){{
+  const ultima=(log&&log.length)?log[log.length-1]:"";
+  for(const [re,p,txt] of FASES){{if(re.test(ultima)){{suelo=Math.max(suelo,p);faseEl.textContent=txt;break;}}}}
+  const t=(Date.now()-T0)/1000, porTiempo=95*(1-Math.exp(-t/15));
+  const v=Math.round(Math.min(95,Math.max(suelo,porTiempo)));
+  barraEl.style.width=v+"%";barraEl.parentNode.setAttribute("aria-valuenow",v);
+}}
 async function poll(){{
   try{{
     const r=await fetch("/api/job/"+JOB);
     const d=await r.json();
-    if(d.log&&d.log.length)logEl.innerHTML=d.log.map(l=>`<div>${{l}}</div>`).join("");
-    logEl.scrollTop=logEl.scrollHeight;
-    if(d.status==="done"){{window.location.href="{redirect_url}";return;}}
+    pintar(d.log);
+    if(d.status==="done"){{barraEl.style.width="100%";faseEl.textContent={json.dumps(_t("Listo. Abriendo la ficha…"))};
+      window.location.href="{redirect_url}";return;}}
     if(d.status==="error"){{
       document.getElementById("ring").style.display="none";
       document.getElementById("errmsg").textContent={json.dumps(_t("Error:") + " ")}+(d.error||{json.dumps(_t("desconocido"))});
@@ -21175,6 +21272,12 @@ def _header_html(provincia="todas", con_lema=True, buscador_aqui=False):
     rankings_href = "/rankings" + _q_prov_first(provincia)
     lema_html = f"<p>{esc(_site_tagline())}</p>" if con_lema else ""
     buscar_href = "#adv-search" if buscador_aqui else "/#adv-search"   # lupa del móvil: a este buscador o al de la portada
+    # 14-12-2026 (comentario de un usuario): las secciones, una sola vez; en escritorio en la fila de siempre y en el móvil
+    # dentro del menú «☰», con el idioma aparte («ES ▾»): ya no van mezclados botones de idioma y de funciones.
+    secciones = "".join(f'<a href="{h}"{c}>{t}</a>' for h, t, c in (
+        (rankings_href, _t("Rankings"), ""), (rankings_href + "#alcaldes", _t("Sueldos Alcaldes"), ""),
+        ("/sueldos-concejales", _t("Sueldos Concejales"), ""), ("/fondos-ue", _t("Fondos UE"), ""),
+        ("/convocatorias", _t("Convocatorias abiertas"), ' class="nav-conv"'), ("/casos", _t("Casos"), "")))
     return f"""<header>
   <a href="/" class="header-brand" style="text-decoration:none;display:flex;align-items:center;gap:14px;">
     <div class="logo-svg">{LOGO_HTML}</div>
@@ -21185,15 +21288,20 @@ def _header_html(provincia="todas", con_lema=True, buscador_aqui=False):
   </a>
   <nav class="header-nav">
     <a href="{buscar_href}" class="nav-buscar" aria-label="{_t("Buscar")}">🔍 {_t("Buscar")}</a>
-    <a href="{rankings_href}">{_t("Rankings")}</a>
-    <a href="{rankings_href}#alcaldes">{_t("Sueldos Alcaldes")}</a>
-    <a href="/sueldos-concejales">{_t("Sueldos Concejales")}</a>
-    <a href="/fondos-ue">{_t("Fondos UE")}</a>
-    <a href="/convocatorias" class="nav-conv">{_t("Convocatorias abiertas")}</a>
-    <a href="/casos">{_t("Casos")}</a>
+    {secciones}
     <button id="pwa-install-btn" class="pwa-install-btn" type="button" hidden>{_t("Instalar app")}</button>
   </nav>
   {_i18n_selector_html()}
+  <div class="movil-barra">
+    <a href="{buscar_href}" class="mb-btn" aria-label="{_t("Buscar")}">🔍</a>
+    {_i18n_selector_compacto_html()}
+    <details class="mb-menu"><summary aria-label="{_t("Menú")}">☰</summary>
+      <nav class="mb-lista" aria-label="{_t("Secciones")}">{secciones}</nav>
+    </details>
+  </div>
+  <script>(function(){{var b=document.currentScript.parentNode;document.addEventListener('click',function(e){{
+    b.querySelectorAll('.movil-barra details[open]').forEach(function(d){{if(!d.contains(e.target))d.removeAttribute('open');}});
+  }});}})();</script>
 </header>"""
 
 
@@ -27819,6 +27927,7 @@ def _diagnostico_arranque():
         "memoria_desglose": _memoria_desglose(),
         "carga": _estado_carga(),
         "buscar_indice": dict(_buscar_indice_estado, activo=_buscar_indice_activo()),
+        "refresco_fondo": dict(_refresco_fondo_estado, en_marcha=len(_refresco_fondo), activo=BUSCAR_FICHA_GUARDADA),
         "disco": _uso_disco(),
         "fondos_ue_cargas": _fondos_ue_cargas(),
     }
@@ -35355,6 +35464,10 @@ def _route_post(path, params):
                     if d and (time.time() - d.get("timestamp", 0)) < RESULT_CACHE_TTL:
                         _cache_set(mun_ok, d, provincia)
                         cached = d
+                    elif d and BUSCAR_FICHA_GUARDADA:
+                        # ficha guardada pero de hace más de 6 h: al momento, y se refresca por detrás
+                        _refrescar_ficha_en_fondo(mun_ok, provincia)
+                        return _redirect_resp(redirect_url)
                 if cached:
                     return _redirect_resp(redirect_url)
             else:
