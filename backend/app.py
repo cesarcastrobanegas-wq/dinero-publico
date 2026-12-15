@@ -36238,6 +36238,133 @@ try:
     _FRENO_RANKINGS_PAG_HORA = max(0, int(os.environ.get("FRENO_RANKINGS_PAG_HORA", "1500")))
 except ValueError:
     _FRENO_RANKINGS_PAG_HORA = 1500
+# D (15-12-2026, encargo de César tras ver /admin/visitas): extractor repartido de FICHAS en los cuatro idiomas (picos del
+# 11 y 12-12: ~85.000 páginas de «personas» en dos días, fichas de municipio y de entidad a partes casi iguales en es, gl,
+# ca y eu, una o dos páginas por IP desde miles de IP, y solo 141 peticiones de style.css: no eran navegadores). Ni B (por
+# red /24) ni C2 (solo /rankings) lo ven.
+# Señal: un navegador de verdad pide la hoja de estilos; ese extractor solo baja el HTML. Una IP que hoy ya ha pedido
+# style.css (o la hoja de comprobación) queda «demostrada» y nunca se frena. Si en una hora las fichas pedidas por
+# navegadores desde IP NO demostradas pasan de FRENO_FICHAS_HORA (todas las IP juntas), las siguientes reciben una página
+# mínima «Comprobando…» que carga /static/comprobar.css (sin caché) y se recarga sola al segundo: un navegador queda
+# demostrado y ve la ficha; quien solo baja HTML se queda ahí. Nunca a Google/Bing verificados, a los bots que dicen su
+# nombre (no son «personas»; tienen su propio cupo), ni con el token de administración.
+# FRENO_FICHAS_MODO: «medir» (por defecto) solo cuenta lo que habría frenado y cuántas de esas IP pidieron después la hoja
+# de estilos (personas que habría frenado por error); «frenar» lo aplica. FRENO_FICHAS_HORA=0 lo apaga.
+# Sin datos personales: como en B, la IP solo vive en memoria como un resumen con una sal aleatoria, que aquí cambia cada
+# día (la hoja de estilos se guarda un día en el navegador); al cambiar de día se borra todo. A la base solo van sumas.
+try:
+    _FRENO_FICHAS_HORA = max(0, int(os.environ.get("FRENO_FICHAS_HORA", "300")))
+except ValueError:
+    _FRENO_FICHAS_HORA = 300
+_FRENO_FICHAS_MODO = "frenar" if os.environ.get("FRENO_FICHAS_MODO", "medir").strip().lower() == "frenar" else "medir"
+_FRENO_FICHAS_MAX_IP = 200000       # IP distintas por día en memoria; con la tabla llena, las nuevas no se frenan
+_FRENO_FICHAS_DNS_HORA = 200        # comprobaciones de Google/Bing por DNS inverso por hora en este freno
+_RE_FICHA_PORTADA = re.compile(r"^(?:/(?:gl|ca|eu))?/?$")
+_RE_FICHA_RUTA = re.compile(r"^(?:/(?:gl|ca|eu))?/(?:entidad/?|empresa/[^/]+/?)$")
+_RE_QS_MUNI = re.compile(r"(?:^|&)muni=", re.I)
+_RE_UA_DICE_BUSCADOR = re.compile(r"google|bing", re.I)
+# Redes desde las que Google y Bing rastrean también con nombre de navegador: solo ahí se pregunta al DNS inverso (un
+# extractor con miles de IP no puede llenar los hilos de consultas).
+_FRENO_REDES_BUSCADORES = tuple(ipaddress.ip_network(r) for r in (
+    "66.249.64.0/19", "157.55.0.0/16", "207.46.0.0/16", "40.77.0.0/16", "52.167.144.0/24", "13.66.139.0/24",
+    "199.30.16.0/20"))
+_freno_fichas_estado = {"dia": "", "sal": b"", "demostradas": set(), "dudosas": {}, "hora": -1, "n": 0, "dns": 0}
+_COMPROBAR_CSS = b"/* ok */\n"
+_COMPROBANDO_TXT = {
+    "es": ("Comprobando…", "Un momento: comprobamos que la página la pide un navegador. Si no avanza sola, recárgala."),
+    "gl": ("Comprobando…", "Un momento: comprobamos que a páxina a pide un navegador. Se non avanza soa, recárgaa."),
+    "ca": ("Comprovant…", "Un moment: comprovem que la pàgina la demana un navegador. Si no avança sola, torna-la a carregar."),
+    "eu": ("Egiaztatzen…", "Une bat: orria nabigatzaile batek eskatzen duela egiaztatzen ari gara. Bakarrik aurrera egiten ez badu, kargatu berriro."),
+}
+
+
+def _freno_fichas_es_ficha(path, query):
+    return bool((_RE_FICHA_PORTADA.match(path) and _RE_QS_MUNI.search(query or "")) or _RE_FICHA_RUTA.match(path))
+
+
+def _freno_fichas_clave(ip):
+    """Resumen de la IP con la sal del día (IPv6: su /64, que es lo que tiene un mismo cliente). Llamar con _freno_lock."""
+    dia = _ahora_madrid().strftime("%Y-%m-%d")
+    if _freno_fichas_estado["dia"] != dia:
+        _freno_fichas_estado.update(dia=dia, sal=os.urandom(16), demostradas=set(), dudosas={})
+    if ":" in ip:
+        ip = ":".join(ip.split(":")[:4])
+    return hashlib.blake2b(ip.encode(), key=_freno_fichas_estado["sal"], digest_size=8).digest()
+
+
+def _freno_fichas_demostrar(ip):
+    """La IP ha pedido la hoja de estilos: es un navegador. Si antes le tocaba (o le habría tocado) la comprobación, se
+    cuenta: así se sabe a cuántas personas de verdad afecta el freno."""
+    with _freno_lock:
+        clave = _freno_fichas_clave(ip)
+        if clave in _freno_fichas_estado["demostradas"]:
+            return
+        if len(_freno_fichas_estado["demostradas"]) < _FRENO_FICHAS_MAX_IP:
+            _freno_fichas_estado["demostradas"].add(clave)
+        dudosa = _freno_fichas_estado["dudosas"].pop(clave, None)
+    if dudosa:
+        _freno_anotar("D_superada" if dudosa == "frenar" else "D_habria_persona")
+
+
+def _freno_fichas_html(path):
+    lang = _i18n_separar_prefijo(path)[0] or "es"
+    titulo, texto = _COMPROBANDO_TXT.get(lang, _COMPROBANDO_TXT["es"])
+    n = os.urandom(6).hex()
+    return (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{titulo}</title>'
+            f'<link rel="stylesheet" href="/static/comprobar.css?n={n}"><meta http-equiv="refresh" content="1">'
+            f'</head><body style="font-family:system-ui,sans-serif;padding:24px;color:#1c2333"><p><b>{titulo}</b></p>'
+            f'<p>{texto}</p></body></html>').encode("utf-8")
+
+
+def _freno_fichas(environ, path, ip, dir_ip, ua, ahora_s):
+    """Freno D. None si sigue; si no, la respuesta corta (estado, cuerpo, cabeceras)."""
+    if path == "/static/comprobar.css" or path.startswith("/static/style.css"):
+        _freno_fichas_demostrar(ip)
+        if path == "/static/comprobar.css":
+            return "200 OK", _COMPROBAR_CSS, [("Content-Type", "text/css; charset=utf-8")]
+        return None
+    if (not _FRENO_FICHAS_HORA or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD")
+            or not _freno_fichas_es_ficha(path, environ.get("QUERY_STRING", "") or "")
+            or not _visitas_cliente(ua)[0]):
+        return None
+    hora = int(ahora_s // 3600)
+    with _freno_lock:
+        clave = _freno_fichas_clave(ip)
+        if clave in _freno_fichas_estado["demostradas"]:
+            return None
+        if _freno_fichas_estado["hora"] != hora:
+            _freno_fichas_estado.update(hora=hora, n=0, dns=0)
+        _freno_fichas_estado["n"] += 1
+        if _freno_fichas_estado["n"] <= _FRENO_FICHAS_HORA:
+            return None
+        preguntar = (_freno_fichas_estado["dns"] < _FRENO_FICHAS_DNS_HORA
+                     and (_RE_UA_DICE_BUSCADOR.search(ua)
+                          or any(dir_ip in r for r in _FRENO_REDES_BUSCADORES if r.version == dir_ip.version)))
+        if preguntar:
+            _freno_fichas_estado["dns"] += 1
+    if preguntar and _buscador_verificado(ip, ua, exigir_ua=False):
+        _freno_anotar("D_buscador_verificado")
+        return None
+    with _freno_lock:
+        clave = _freno_fichas_clave(ip)
+        if len(_freno_fichas_estado["dudosas"]) < _FRENO_FICHAS_MAX_IP and clave not in _freno_fichas_estado["dudosas"]:
+            _freno_fichas_estado["dudosas"][clave] = _FRENO_FICHAS_MODO
+            nueva = True
+        else:
+            nueva = False
+    if _FRENO_FICHAS_MODO != "frenar":
+        _freno_anotar("D_habria")
+        if nueva:
+            _freno_anotar("D_habria_ip")
+        return None
+    _freno_anotar("D_comprobacion")
+    if nueva:
+        _freno_anotar("D_comprobacion_ip")
+    return "429 Too Many Requests", _freno_fichas_html(path), [("Content-Type", "text/html; charset=utf-8"),
+                                                                ("Retry-After", "1"), ("X-Robots-Tag", "noindex")]
+
+
 _RE_RANKINGS_RUTA = re.compile(r"^(?:/(?:gl|ca|eu))?/rankings/?$")
 _RE_QS_PAGINACION = re.compile(r"(?:^|&)pag_?[a-z]*=", re.I)
 _freno_rk_estado = {"hora": -1, "n": 0, "frenadas": 0}
@@ -36295,6 +36422,9 @@ def _freno_extractores(environ, ahora_s=None):
                 cuerpo = ("Demasiadas peticiones a las páginas siguientes de los rankings en la última hora. La primera "
                           "página sigue disponible en /rankings. Vuelve a intentarlo más tarde.\n").encode("utf-8")
                 return "429 Too Many Requests", cuerpo, [("Retry-After", str(espera))]
+    respuesta_d = _freno_fichas(environ, path, ip, dir_ip, ua, ahora_s)
+    if respuesta_d:
+        return respuesta_d
     if (not _FRENO_PAGINAS_HORA or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD")
             or path.startswith(_FRENO_RUTAS_SIN_CONTAR)):
         return None
@@ -36340,6 +36470,9 @@ def _freno_diagnostico():
         n_redes, frenadas = len(_freno_estado["redes"]), sum(1 for c in _freno_estado["redes"].values() if c[1])
     return {"redes_bloqueadas": [str(r) for r in _FRENO_REDES], "paginas_hora_por_red": _FRENO_PAGINAS_HORA,
             "redes_esta_hora": n_redes, "redes_frenadas_esta_hora": frenadas,
+            "fichas_modo": _FRENO_FICHAS_MODO, "fichas_hora": _FRENO_FICHAS_HORA,
+            "fichas_ip_demostradas_hoy": len(_freno_fichas_estado["demostradas"]),
+            "fichas_no_demostradas_esta_hora": _freno_fichas_estado["n"] if _freno_fichas_estado["hora"] == int(time.time() // 3600) else 0,
             "desde_el_arranque": dict(_freno_desde_arranque)}
 
 
@@ -36349,7 +36482,14 @@ _FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba Cloud)"),
                     ("B_buscador_verificado", "Google/Bing verificados que pasaron el límite (no frenados)"),
                     ("A_buscador_verificado", "Google/Bing verificados en redes de A (no frenados)"),
                     ("C2_frenada", "C2: frenadas por el tope global de /rankings paginados"),
-                    ("C2_buscador_verificado", "Google/Bing verificados por encima del tope C2 (no frenados)"))
+                    ("C2_buscador_verificado", "Google/Bing verificados por encima del tope C2 (no frenados)"),
+                    ("D_habria", "D (midiendo): fichas que habría frenado"),
+                    ("D_habria_ip", "D (midiendo): IP distintas que habría frenado"),
+                    ("D_habria_persona", "D (midiendo): de esas IP, cuántas pidieron después la hoja de estilos (personas)"),
+                    ("D_comprobacion", "D: fichas con «Comprobando…»"),
+                    ("D_comprobacion_ip", "D: IP distintas con «Comprobando…»"),
+                    ("D_superada", "D: IP que pasaron la comprobación (personas, 1 s de espera)"),
+                    ("D_buscador_verificado", "Google/Bing verificados por encima del tope D (no frenados)"))
 
 
 def _freno_tabla_html(filas, tabla, num):
@@ -36364,7 +36504,11 @@ def _freno_tabla_html(filas, tabla, num):
         f"A: redes de servidores sin personas ({', '.join(str(r) for r in _FRENO_REDES) or 'ninguna'}). "
         f"B: más de {_FRENO_PAGINAS_HORA} páginas en una hora desde la misma red (/24). Nunca se frena /admin, el token "
         "de administración ni Google/Bing verificados por DNS inverso. Lo frenado no cuenta como visita. Si «B: frenadas» "
-        "sube y no es por un extractor (mira «Redes de personas»), el límite se queda corto: sube FRENO_PAGINAS_HORA_RED.")
+        "sube y no es por un extractor (mira «Redes de personas»), el límite se queda corto: sube FRENO_PAGINAS_HORA_RED. "
+        f"D ({'MIDIENDO, no frena' if _FRENO_FICHAS_MODO != 'frenar' else 'FRENANDO'}): fichas pedidas por navegadores "
+        f"desde IP que hoy no han pedido la hoja de estilos, por encima de {_FRENO_FICHAS_HORA} por hora entre todas; "
+        "las IP que piden después la hoja de estilos son personas (al frenar, esperan 1 s y pasan). "
+        "FRENO_FICHAS_MODO=frenar lo aplica; FRENO_FICHAS_HORA=0 lo apaga.")
 
 
 # ─── CONTADOR DE VISITAS PROPIO (2026-10-12) ───────────────────────────────────────────────────────
@@ -36537,7 +36681,10 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
         if interno:
             claves = [("interno", nombre)]
         else:
-            claves = [("persona" if persona else "bot", nombre), ("ruta_persona" if persona else "ruta_bot", ruta),
+            # 15-12-2026: las de personas, con los tramos con cifras como «*» (una ficha de empresa por NIF llenaba la
+            # tabla de rutas sueltas y el extractor de fichas de los días 11 y 12 no se veía entero)
+            claves = [("persona" if persona else "bot", nombre),
+                      ("ruta_persona", re.sub(r"/[^/?]*\d[^/?]*", "/*", ruta)) if persona else ("ruta_bot", ruta),
                       ("red_persona" if persona else "red_bot", red), ("estado", codigo or "?")]
         if not interno and not persona:
             # qué páginas pide cada bot (16-11-2026); los tramos con cifras (un NIF, un id) como «*» para agrupar
@@ -36807,8 +36954,9 @@ def app(environ, start_response):
         with _peticiones_lock:
             _PETICIONES_RECIENTES.append((info["ruta"], info["inicio"], 0.0, info["bot"],
                                           info["agente"] + f" ({estado_f[:3]} freno)"))
-        start_response(estado_f, [("Content-Type", "text/plain; charset=utf-8"), ("Content-Length", str(len(cuerpo_f))),
-                                  ("Cache-Control", "no-store")] + extra_f)
+        if not any(k.lower() == "content-type" for k, _v in extra_f):
+            extra_f = [("Content-Type", "text/plain; charset=utf-8")] + extra_f
+        start_response(estado_f, [("Content-Length", str(len(cuerpo_f))), ("Cache-Control", "no-store")] + extra_f)
         return [cuerpo_f if info["metodo"] != "HEAD" else b""]
     if _RE_UA_BLOQUEADO.search(environ.get("HTTP_USER_AGENT", "") or ""):
         with _peticiones_lock:
