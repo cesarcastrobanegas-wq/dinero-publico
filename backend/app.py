@@ -28934,21 +28934,25 @@ _CASOS_FECHAS = {
 # está en la pieza y que cada municipio enlazado desde la pieza está aquí. Pieza nueva = entrada nueva.
 _CASOS_IMAGEN = {
     "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": {
+        "foto": "casas-ibanez",
         "lugar": 'Casas-Ibáñez (Albacete)', "cifra": '171.520,69 €',
         "nota": 'sin IVA, en ocho contratos menores el mismo día',
         "linea": 'Ocho obras de pavimentación a la misma empresa, todas por debajo del límite de 40.000 €.',
         "municipios": [('Casas-Ibáñez', 'albacete')]},
     "o-pino-mellora-accesos-cinco-contratos-mismo-dia": {
+        "foto": "o-pino",
         "lugar": 'O Pino (A Coruña)', "cifra": '188.123,98 €',
         "nota": 'sin IVA, en cinco contratos menores el mismo día',
         "linea": 'Cinco obras de mejora de accesos a la misma empresa; cuatro a menos de 2.300 € del límite.',
         "municipios": [('O Pino', 'a_coruna')]},
     "vilalba-atencion-temprana-contratos-14996": {
+        "foto": "vilalba",
         "lugar": 'Vilalba (Lugo)', "cifra": '14.996,70 €',
         "nota": 'cada uno de dos contratos menores seguidos',
         "linea": 'El servicio de Atención Temprana, por periodos y a 3,30 € del límite de 15.000 €.',
         "municipios": [('Vilalba', 'lugo')]},
     "noia-estaciones-bombeo-dos-obras-mismo-dia": {
+        "foto": "noia",
         "lugar": 'Noia (A Coruña)', "cifra": '56.640,90 €',
         "nota": 'sin IVA, en dos contratos menores el mismo día',
         "linea": 'Dos obras con el mismo objeto a la misma empresa; una, a 1.952,08 € del límite.',
