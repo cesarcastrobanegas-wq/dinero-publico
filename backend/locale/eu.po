@@ -4271,3 +4271,6 @@ msgstr "1 datarik gabe."
 
 msgid "{n} sin fecha."
 msgstr "{n} datarik gabe."
+
+msgid "Contratos menores desde septiembre de 2021."
+msgstr "Kontratu txikiak 2021eko iraileaz geroztik."
