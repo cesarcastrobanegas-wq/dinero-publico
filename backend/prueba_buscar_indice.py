@@ -197,15 +197,41 @@ def main():
         r, usado = con_indice("empresa", "construcciones")
         comprobar(not usado and json.dumps(r) == json.dumps(de_siempre("empresa", "construcciones")),
                   "con demasiadas fichas cambiadas debería ir por el camino de siempre")
+        # 17-12-2026: el diagnóstico dice por qué no se usó el índice
+        comprobar(app._buscar_indice_estado["descartes"].get("demasiadas_fichas", 0) >= 1
+                  and app._buscar_indice_estado["descarte_max_fichas"] > 2,
+                  f"descarte por demasiadas fichas sin contar: {app._buscar_indice_estado['descartes']}")
         app.BUSCAR_INDICE_PARCHE_MAX = guardado_max
         app._buscar_indice_construir()
         comparar("empresa", "construcciones", etiqueta="empresa tras reconstruir")
+        # 17-12-2026: una ficha que se guarda mientras dura la búsqueda: se descarta y se cuenta
+        antes = app._buscar_indice_estado["descartes"].get("cambio_durante_busqueda", 0)
+        original = app._buscar_indice_contratos
+
+        def contratos_y_guardar(ix, pos):
+            r = original(ix, pos)
+            with app._db_lock:
+                app._db.execute("UPDATE municipios SET ts=ts WHERE rowid=(SELECT min(rowid) FROM municipios)")
+                app._db.commit()
+            return r
+        app._buscar_indice_contratos = contratos_y_guardar
+        try:
+            r, usado = con_indice("empresa", "construcciones")
+        finally:
+            app._buscar_indice_contratos = original
+        comprobar(not usado and app._buscar_indice_estado["descartes"].get("cambio_durante_busqueda", 0) == antes + 1,
+                  f"cambio durante la búsqueda sin contar: {app._buscar_indice_estado['descartes']}")
+        comprobar(json.dumps(r) == json.dumps(de_siempre("empresa", "construcciones")),
+                  "tras descartar por un cambio durante la búsqueda, el resultado no es el de siempre")
+        app._buscar_indice_construir()
         # el BORME que cambia (se sustituye el diccionario entero, como al subirlo)
         viejo = app.ADMINISTRADORES_BORME
         app.ADMINISTRADORES_BORME = dict(viejo, **{"B00000001": {"nombre": "Nadie Inventado", "cargo": "Adm. único",
                                                                  "desde": "20200101", "fuente": "BORME-A-2020-1-30"}})
         r, usado = con_indice("directivo", "inventado")
         comprobar(not usado, "tras cambiar el BORME se siguió usando el índice viejo")
+        comprobar(app._buscar_indice_estado["descartes"].get("borme_o_conexion", 0) >= 1,
+                  f"descarte por el BORME sin contar: {app._buscar_indice_estado['descartes']}")
         app._buscar_indice_construir()
         comparar("directivo", "inventado", etiqueta="directivo con el BORME nuevo")
         app.ADMINISTRADORES_BORME = viejo
