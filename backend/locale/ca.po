@@ -4261,6 +4261,18 @@ msgstr "Si tens qualsevol dubte, respon aquest correu."
 msgid "Tu informe de contratación pública"
 msgstr "El teu informe de contractació pública"
 
+msgid "Importe de los contratos formales"
+msgstr "Import dels contractes formals"
+
+msgid "Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos anteriores)."
+msgstr "Contractes menors des de setembre de 2021; dels formals, el {pct} % també (n'hi ha alguns d'anteriors)."
+
+msgid "Contratos adjudicados desde septiembre de 2021."
+msgstr "Contractes adjudicats des de setembre de 2021."
+
+msgid "Las empresas se cuentan por su NIF y el importe es el de los contratos formales."
+msgstr "Les empreses es compten pel seu NIF i l'import és el dels contractes formals."
+
 msgid "Contratos formales desde septiembre de 2021."
 msgstr "Contractes formals des de setembre de 2021."
 

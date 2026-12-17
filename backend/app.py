@@ -7499,11 +7499,46 @@ def es_pseudo_municipio(municipio):
     return any(normalizar(m) == buscado for m in _todos_los_pseudo_nombres())
 
 
+# Revisión 16-12-2026 (cifras de la portada): la lista de la app guarda «Ezkio» e «Itsaso» (Gipuzkoa) como dos fichas,
+# de cuando Itsaso estuvo segregado (2016-2020). El Supremo anuló la segregación y desde 2021 es UN municipio,
+# Ezkio-Itsaso: la portada contaba 8.133 en lugar de 8.132. Para contar, las partes valen por uno. Las fichas siguen
+# como están (unirlas toca alcaldes, población y la fuente de Euskadi: es otra decisión).
+_MUNICIPIOS_PARTES_DE_UNO = ({"ezkio", "itsaso"},)
+
+
 def _n_municipios_reales(datos):
     """Cuántos municipios de verdad hay en `datos`: sin las fichas especiales (Región de Murcia, Provincia de Girona,
-    AGE, universidades...). Pulido 28-10: la portada decía 8.141 y rankings 8.131; ahora es el mismo recuento."""
+    AGE, universidades...). Pulido 28-10: la portada decía 8.141 y rankings 8.131; ahora es el mismo recuento.
+    16-12-2026: las partes de un mismo municipio (_MUNICIPIOS_PARTES_DE_UNO) cuentan una vez."""
     pseudo = {normalizar(m) for m in _todos_los_pseudo_nombres()}
-    return sum(1 for d in datos if normalizar(d.get("municipio", "")) not in pseudo)
+    nombres = [normalizar(d.get("municipio", "")) for d in datos]
+    n = sum(1 for m in nombres if m not in pseudo)
+    presentes = set(nombres)
+    for partes in _MUNICIPIOS_PARTES_DE_UNO:
+        n -= max(0, len(partes & presentes) - 1)
+    return n
+
+
+def _n_empresas_unicas(datos):
+    """Empresas adjudicatarias distintas de los contratos formales, con el MISMO criterio que el reparto de la ficha
+    («una misma empresa se cuenta junta por su NIF»): por NIF cuando lo hay (8+ caracteres) y, si no, por nombre; un
+    nombre sin NIF que en otro contrato sí lleva NIF cuenta en ese NIF. Revisión 16-12-2026: la portada contaba
+    nombres distintos (101.866 el 15-12): la misma empresa escrita de varias formas salía varias veces (medido en la
+    copia del 05-11: 110.508 por nombre frente a 73.456 con este criterio)."""
+    nifs, nombre_con_nif, sin_nif = set(), set(), set()
+    for d in datos:
+        for c in d.get("contratos", []):
+            emp = c.get("empresa", "")
+            if not emp or emp in _EMPRESA_NO_ATRIBUIBLE:
+                continue
+            n = re.sub(r"[^A-Z0-9]", "", (c.get("nif") or "").upper())
+            k = normalizar(emp)
+            if len(n) >= 8:
+                nifs.add(n)
+                nombre_con_nif.add(k)
+            else:
+                sin_nif.add(k)
+    return len(nifs) + len(sin_nif - nombre_con_nif)
 
 
 _RE_ORGANO_CCAA_MURCIA = re.compile(r"region(al)? de murcia")
@@ -27040,6 +27075,20 @@ def _portada_empresas_html():
   }})();</script>"""
 
 
+def _portada_nota_cifras_html(pct_desde=None):
+    """Revisión 16-12-2026: una línea bajo las cifras de la portada que dice de qué son. Un buscador con IA repetía
+    «más de 2 millones de contratos menores» sin periodo; y el importe, junto a los menores, parecía la suma de todo.
+    Los menores anteriores a septiembre de 2021 están archivados (ARCHIVO_HASTA); de los formales se siguen
+    enseñando algunos anteriores (un 3 % en la copia del 05-11), así que su parte se dice con la cifra calculada."""
+    if pct_desde is not None and pct_desde < 99.5:
+        periodo = _t("Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos "
+                     "anteriores).").format(pct=fmt_num(int(pct_desde)))
+    else:
+        periodo = _t("Contratos adjudicados desde septiembre de 2021.")
+    return ('<div class="portada-actualizado">' + periodo + " "
+            + _t("Las empresas se cuentan por su NIF y el importe es el de los contratos formales.") + "</div>")
+
+
 def _portada_cifras_secciones_html():
     """Segunda fila de cifras de la portada (2026-10-13): fondos UE y convocatorias abiertas, cada una con enlace a
     su sección. Los fondos UE son los de la vista de España de /fondos-ue (sin la cooperación entre países, que allí
@@ -27087,18 +27136,20 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
         if ts_ultima:
             # Hora peninsular sin depender de tzdata (antes: zoneinfo, con la hora local del equipo si faltaba).
             f_ult = _ahora_madrid(ts_ultima).strftime("%d-%m-%Y")
-        total_e = len(set(
-            normalizar(c.get("empresa", ""))
-            for d in datos for c in d.get("contratos", [])
-            if c.get("empresa") not in ("", ) + _EMPRESA_NO_ATRIBUIBLE
-        ))
+        total_e = _n_empresas_unicas(datos)       # 16-12-2026: por NIF, como la ficha (antes, nombres distintos)
         total_imp = sum(c.get("importe_num", 0.0) for d in datos for c in d.get("contratos", []))
-        return total_m, total_c, total_menores, total_e, total_imp, f_ult
+        # 16-12-2026: qué parte de los formales con fecha es del corte del archivado en adelante (para la nota).
+        fechas = [str(c.get("fecha") or "")[:10] for d in datos for c in d.get("contratos", []) if c.get("fecha")]
+        pct_desde = (100.0 * sum(1 for f in fechas if f >= ARCHIVO_HASTA) / len(fechas)) if fechas else None
+        return total_m, total_c, total_menores, total_e, total_imp, pct_desde, f_ult   # la fecha, siempre la última
 
     # Revisión del 12-11-2026: /gl/ y /ca/ decían «actualizados el 10-11-2026» y / el 11-11-2026, con 3 contratos de
     # diferencia. Son las mismas cuentas para todos los idiomas: se calculan una vez (_portada_cabecera) y, si
     # cambian, las portadas de los demás idiomas se vuelven a montar con ellas.
-    total_m, total_c, total_menores, total_e, total_imp, f_ult = _portada_cabecera(_calcular)
+    cab = tuple(_portada_cabecera(_calcular))
+    if len(cab) == 6:                              # versión guardada antes del 16-12-2026 (sin el porcentaje)
+        cab = cab[:5] + (None,) + cab[5:]
+    total_m, total_c, total_menores, total_e, total_imp, pct_desde, f_ult = cab
     actualizado_html = (f'<div class="portada-actualizado">{_t("Datos actualizados el {fecha}").format(fecha=f_ult)}</div>'
                         if f_ult else "")
 
@@ -27107,8 +27158,8 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
       <div class="stat"><span>{fmt_num(total_c)}</span>{_t("Contratos formales")}</div>
       <div class="stat"><span>{fmt_num(total_menores)}</span>{_t("Contratos menores")}</div>
       <div class="stat"><span>{fmt_num(total_e)}</span>{_t("Empresas únicas")}</div>
-      <div class="stat"><span>{fmt_eur(str(total_imp))}</span>{_t("Importe total")}</div>
-    </div>""" + actualizado_html + _portada_cifras_secciones_html()
+      <div class="stat"><span>{fmt_eur(str(total_imp))}</span>{_t("Importe de los contratos formales")}</div>
+    </div>""" + _portada_nota_cifras_html(pct_desde) + actualizado_html + _portada_cifras_secciones_html()
 
     # Cobertura por región -- una sola tarjeta por provincia con TODO junto
     # (municipios, habitantes, contratos, importe, deuda/hab.). Hasta
