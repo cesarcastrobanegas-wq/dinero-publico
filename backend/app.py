@@ -15756,7 +15756,7 @@ def _concentracion_html(contratos_formales, menores):
     pares_m, anios = [], []
     for r in menores or []:
         adj = (r.get("adjudicatari") or "").strip()
-        f = (r.get("data_adjudicacio") or "")[:4]
+        f = _fecha_valida_ficha(r.get("data_adjudicacio"))[:4]   # 16-12-2026: sin años imposibles (2926)
         if f.isdigit():
             anios.append(int(f))
         if adj and adj not in ("No localizada", "Desierto"):
@@ -25756,6 +25756,47 @@ def _reglas_bloques_html(d, quien):
     return "".join(partes)
 
 
+def _fecha_valida_ficha(f):
+    """'AAAA-MM-DD' con un año posible (2000 .. año que viene), o "". Hay fechas imposibles que vienen así de la fuente
+    (KontratazioA: «0013-12-08»; menores con 2029 o 2926): no cuentan para el periodo."""
+    f = str(f or "")[:10]
+    if len(f) < 7 or not f[:4].isdigit():
+        return ""
+    return f if 2000 <= int(f[:4]) <= time.gmtime().tm_year + 1 else ""
+
+
+def _periodo_formales_html(contratos):
+    """Revisión 16-12-2026 (encargo de César): bajo las cifras de la cabecera de la ficha, de qué periodo son. Los
+    contratos formales van desde septiembre de 2021 (ARCHIVO_HASTA; lo anterior se archivó), pero de algunas fuentes
+    se siguen enseñando contratos anteriores que ya estaban guardados (un 3 % en la copia del 05-11): se dicen aparte
+    con su número, y también los que no traen fecha. Si el primer contrato es posterior, se dice desde cuándo."""
+    fechas = [_fecha_valida_ficha(c.get("fecha")) for c in contratos or []]
+    validas = [f for f in fechas if f]
+    if not validas:
+        return ""
+    anteriores = sum(1 for f in validas if f < ARCHIVO_HASTA)
+    sin_fecha = len(fechas) - len(validas)
+    desde = min(f for f in validas if f >= ARCHIVO_HASTA) if anteriores < len(validas) else ARCHIVO_HASTA
+    if anteriores or desde[:7] == ARCHIVO_HASTA[:7]:
+        texto = _t("Contratos formales desde septiembre de 2021.")
+    else:
+        texto = _t("Contratos formales desde {fecha}.").format(fecha=f"{desde[5:7]}/{desde[:4]}")
+    if anteriores:
+        texto += " " + (_t("Además, 1 anterior que ya estaba guardado.") if anteriores == 1 else
+                        _t("Además, {n} anteriores que ya estaban guardados.").format(n=fmt_num(anteriores)))
+    if sin_fecha:
+        texto += " " + (_t("1 sin fecha.") if sin_fecha == 1 else _t("{n} sin fecha.").format(n=fmt_num(sin_fecha)))
+    return f'<div class="portada-actualizado ficha-periodo">{texto}</div>'
+
+
+def _periodo_menores_txt(menores):
+    """' · 2021-2026': años de los contratos menores de la ficha (sin fechas imposibles), o ""."""
+    anios = sorted({int(f[:4]) for f in (_fecha_valida_ficha(r.get("data_adjudicacio")) for r in menores or []) if f})
+    if not anios:
+        return ""
+    return f" · {anios[0]}" if anios[0] == anios[-1] else f" · {anios[0]}-{anios[-1]}"
+
+
 def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
     q_prov = _q_prov(provincia)
     q_prov_first = _q_prov_first(provincia)
@@ -25785,6 +25826,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           <div class="stat"><span>{fmt_num(total_e)}</span>{_t("Empresas únicas")}</div>
           <div class="stat"><span>{fmt_eur(str(total_imp))}</span>{_t("Importe total")}</div>
         </div>"""
+        if muni_filter and len(datos) == 1:          # 16-12-2026: periodo de las cifras, solo en la ficha de uno
+            stats += _periodo_formales_html(datos[0].get("contratos", []))
 
     back_html = f'<span class="back-link"><a href="/{q_prov_first}">← {_t("Ver todos los municipios")}</a></span>'
 
@@ -26027,7 +26070,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                 titulo_cm = _t("Contratos menores (fuentes del ayuntamiento y PLACE)")
             contratos_menors_html = f"""<details class="cm-card"{abierto}>
                 <summary>
-                  📋 {titulo_cm}
+                  📋 {titulo_cm}{_periodo_menores_txt(menors_muni)}
                   <span class="badge" style="background:var(--tint);color:var(--accent);border-color:var(--border)">
                     {total_cm_n} · {fmt_eur(str(total_cm))}{sufijo_iva}
                   </span>{_aviso_historico_cm(menors_muni)}
@@ -27466,7 +27509,15 @@ BUSCAR_INDICE_ESPERA_MAX_S = 1800       # si el precálculo no avisa en 30 min (
 _buscar_indice = None                   # el índice listo (se sustituye entero, nunca se modifica)
 _buscar_indice_precalculo = threading.Event()
 _buscar_indice_estado = {"estado": "sin construir", "construcciones": 0, "con_indice": 0, "sin_indice": 0,
-                         "precalculos": 0}
+                         "precalculos": 0, "con_parche": 0, "parche_fichas": 0}
+# 16-12-2026 (noche, encargo de César: «buscar empresa tarda ~20 s»): en producción las fichas cambian casi sin parar
+# (refrescos de fondo, nocturno), la firma dejaba de coincidir enseguida y TODAS las búsquedas iban por el camino de
+# siempre: el diagnóstico del 15-12 decía 0 con índice y 12 sin él. Ahora los triggers apuntan además qué fichas
+# cambiaron; si son pocas (hasta BUSCAR_INDICE_PARCHE_MAX), la búsqueda usa el índice para las demás y lee en directo
+# solo esas (el «parche», se guarda mientras no cambie nada más). El resultado es el mismo que por el camino de
+# siempre (prueba_buscar_indice.py lo compara).
+BUSCAR_INDICE_PARCHE_MAX = 300
+_buscar_indice_parche_memo = {}
 _buscar_indice_version_db = {"con": None}
 
 
@@ -27488,9 +27539,14 @@ def _buscar_indice_version(cerrojo_cogido=False):
             _db.execute("CREATE TEMP TABLE IF NOT EXISTS buscar_indice_version (n INTEGER NOT NULL)")
             if _db.execute("SELECT count(*) FROM temp.buscar_indice_version").fetchone()[0] == 0:
                 _db.execute("INSERT INTO temp.buscar_indice_version VALUES (0)")
-            for op in ("INSERT", "UPDATE", "DELETE"):
+            # 16-12-2026: además del contador, qué fichas (rowid) cambiaron y con qué número del contador: la búsqueda
+            # usa el índice para las demás y lee en directo solo esas (ver _buscar_indice_parche)
+            _db.execute("CREATE TEMP TABLE IF NOT EXISTS buscar_indice_cambiadas (rid INTEGER PRIMARY KEY, n INTEGER NOT NULL)")
+            for op, filas in (("INSERT", ("NEW",)), ("UPDATE", ("OLD", "NEW")), ("DELETE", ("OLD",))):
+                apuntar = " ".join(f"INSERT OR REPLACE INTO buscar_indice_cambiadas VALUES ({f}.rowid, "
+                                   f"(SELECT n FROM buscar_indice_version));" for f in filas)
                 _db.execute(f"CREATE TEMP TRIGGER IF NOT EXISTS buscar_indice_{op.lower()} AFTER {op} ON "
-                            f"main.municipios BEGIN UPDATE buscar_indice_version SET n = n + 1; END")
+                            f"main.municipios BEGIN UPDATE buscar_indice_version SET n = n + 1; {apuntar} END")
             _db.commit()
             _buscar_indice_version_db["con"] = _db
         if _db.in_transaction:
@@ -27586,6 +27642,77 @@ def _ficha_y_posiciones(s):
         return None
 
 
+def _buscar_indice_meter_ficha(ix, rowid, data, prov, tablas):
+    """Mete en el índice `ix` los contratos de una ficha (la fila rowid, data, provincia de municipios). `tablas`:
+    (emp_id, dir_id, memo_dir, cadenas) del índice. False si la ficha no se puede leer (no entra, como en
+    _db_iter_municipios); ValueError si tiene una forma que el índice no sabe guardar."""
+    emp_id, dir_id, memo_dir, cadenas = tablas
+    dp = _ficha_y_posiciones(data) if isinstance(data, str) else None
+    if dp is not None:
+        d, posiciones = dp
+    else:
+        try:
+            d = json.loads(data)
+        except Exception:
+            return False                  # como _db_iter_municipios: una ficha ilegible no entra
+        posiciones = None
+    if not isinstance(d, dict):
+        raise ValueError(f"ficha {rowid} que no es un objeto")
+    if posiciones is not None and len(posiciones) != len(d.get("contratos", [])):
+        posiciones = None
+    f = len(ix.fic_rowid)
+    ix.fic_rowid.append(rowid)
+    ix.fic_muni.append(cadenas.setdefault(d.get("municipio", ""), d.get("municipio", "")))
+    ix.fic_prov.append(prov)
+    # 06-12-2026 fallidas y 07-12-2026 bloques aparte de R1-R5: no cuentan (ver _sin_fallidas)
+    leida = _sin_fallidas(d)
+    no_cuentan = {id(x) for k in _CLAVES_LECTURA_FICHA for x in leida.get(k) or []}
+    del leida
+    for ci, c in enumerate(d.get("contratos", [])):
+        if id(c) in no_cuentan:
+            continue
+        imp = c.get("importe_num", 0.0) or 0.0
+        if not isinstance(imp, (int, float)) or isinstance(imp, bool):
+            raise ValueError(f"importe_num no numérico en la ficha {rowid}")
+        if RIMP.varias_sin_reparto(c):    # R4: no se atribuye a la primera adjudicataria
+            c = dict(c, empresa=RIMP.VARIAS_EMPRESAS, nif="", directivo="", cargo="")
+        emp = c.get("empresa", "")
+        e = emp_id.get(emp)
+        if e is None:
+            e = emp_id[emp] = len(ix.emp_raw)
+            ix.emp_raw.append(emp)
+            ix.emp_norm.append(normalizar(emp))
+        llave = (emp, c.get("nif", ""), c.get("directivo", ""), c.get("cargo", ""))
+        par = memo_dir.get(llave)
+        if par is None:
+            par = memo_dir[llave] = _directivo_contrato(c)
+        k = -1
+        if par[0]:
+            k = dir_id.get(par)
+            if k is None:
+                k = dir_id[par] = len(ix.dir_par)
+                ix.dir_par.append(par)
+                ix.dir_norm.append(normalizar(par[0]))
+        ix.ent_fic.append(f)
+        ix.ent_ci.append(ci)
+        ix.ent_imp.append(float(imp))
+        ix.ent_emp.append(e)
+        ix.ent_dir.append(k)
+        ix.ent_ini.append(posiciones[ci][0] if posiciones else -1)
+        ix.ent_fin.append(posiciones[ci][1] if posiciones else -1)
+    return True
+
+
+def _nuevo_buscar_indice():
+    from array import array
+    ix = _BuscarIndice()
+    ix.fic_rowid, ix.fic_muni, ix.fic_prov = array("q"), [], []
+    ix.ent_fic, ix.ent_ci, ix.ent_imp = array("i"), array("i"), array("d")
+    ix.ent_emp, ix.ent_dir, ix.ent_ini, ix.ent_fin = array("i"), array("i"), array("i"), array("i")
+    ix.emp_raw, ix.emp_norm, ix.dir_par, ix.dir_norm = [], [], [], []
+    return ix
+
+
 def _buscar_indice_construir():
     """Construye el índice entero y lo deja en _buscar_indice. Devuelve el índice, o None si no se pudo."""
     from array import array
@@ -27607,75 +27734,18 @@ def _buscar_indice_construir():
             con.execute("BEGIN")
             cur = con.execute("SELECT rowid, data, provincia FROM municipios ORDER BY rowid")
             primeras = cur.fetchmany(40)
-        ix = _BuscarIndice()
-        ix.fic_rowid, ix.fic_muni, ix.fic_prov = array("q"), [], []
-        ix.ent_fic, ix.ent_ci, ix.ent_imp = array("i"), array("i"), array("d")
-        ix.ent_emp, ix.ent_dir, ix.ent_ini, ix.ent_fin = array("i"), array("i"), array("i"), array("i")
-        ix.emp_raw, ix.emp_norm, ix.dir_par, ix.dir_norm = [], [], [], []
-        emp_id, dir_id, memo_dir, cadenas = {}, {}, {}, {}
+        ix = _nuevo_buscar_indice()
+        tablas = ({}, {}, {}, {})
         filas, n_fic = primeras, 0
         while filas:
             for rowid, data, prov in filas:
-                dp = _ficha_y_posiciones(data) if isinstance(data, str) else None
-                if dp is not None:
-                    d, posiciones = dp
-                else:
-                    try:
-                        d = json.loads(data)
-                    except Exception:
-                        continue                      # como _db_iter_municipios: una ficha ilegible no entra
-                    posiciones = None
-                if not isinstance(d, dict):
-                    raise ValueError(f"ficha {rowid} que no es un objeto")
-                if posiciones is not None and len(posiciones) != len(d.get("contratos", [])):
-                    posiciones = None
-                f = len(ix.fic_rowid)
-                ix.fic_rowid.append(rowid)
-                ix.fic_muni.append(cadenas.setdefault(d.get("municipio", ""), d.get("municipio", "")))
-                ix.fic_prov.append(prov)
-                # 06-12-2026 fallidas y 07-12-2026 bloques aparte de R1-R5: no cuentan (ver _sin_fallidas)
-                leida = _sin_fallidas(d)
-                no_cuentan = {id(x) for k in _CLAVES_LECTURA_FICHA for x in leida.get(k) or []}
-                del leida
-                for ci, c in enumerate(d.get("contratos", [])):
-                    if id(c) in no_cuentan:
-                        continue
-                    imp = c.get("importe_num", 0.0) or 0.0
-                    if not isinstance(imp, (int, float)) or isinstance(imp, bool):
-                        raise ValueError(f"importe_num no numérico en la ficha {rowid}")
-                    if RIMP.varias_sin_reparto(c):    # R4: no se atribuye a la primera adjudicataria
-                        c = dict(c, empresa=RIMP.VARIAS_EMPRESAS, nif="", directivo="", cargo="")
-                    emp = c.get("empresa", "")
-                    e = emp_id.get(emp)
-                    if e is None:
-                        e = emp_id[emp] = len(ix.emp_raw)
-                        ix.emp_raw.append(emp)
-                        ix.emp_norm.append(normalizar(emp))
-                    llave = (emp, c.get("nif", ""), c.get("directivo", ""), c.get("cargo", ""))
-                    par = memo_dir.get(llave)
-                    if par is None:
-                        par = memo_dir[llave] = _directivo_contrato(c)
-                    k = -1
-                    if par[0]:
-                        k = dir_id.get(par)
-                        if k is None:
-                            k = dir_id[par] = len(ix.dir_par)
-                            ix.dir_par.append(par)
-                            ix.dir_norm.append(normalizar(par[0]))
-                    ix.ent_fic.append(f)
-                    ix.ent_ci.append(ci)
-                    ix.ent_imp.append(float(imp))
-                    ix.ent_emp.append(e)
-                    ix.ent_dir.append(k)
-                    ix.ent_ini.append(posiciones[ci][0] if posiciones else -1)
-                    ix.ent_fin.append(posiciones[ci][1] if posiciones else -1)
-                n_fic += 1
-                del d
+                if _buscar_indice_meter_ficha(ix, rowid, data, prov, tablas):
+                    n_fic += 1
             if n_fic % 200 < 40:
                 _ceder_a_peticiones()             # que las páginas no esperen por esto
             filas = cur.fetchmany(40)
         con.execute("COMMIT")
-        del emp_id, dir_id, memo_dir, cadenas
+        del tablas
         ix.firma, ix.construido, ix.segundos = firma, time.time(), round(time.time() - t0, 1)
         globals()["_buscar_indice"] = ix
         _buscar_indice_estado.update(estado="listo", construcciones=_buscar_indice_estado["construcciones"] + 1,
@@ -27760,6 +27830,110 @@ def _buscar_indice_contratos(ix, posiciones):
     return out
 
 
+def _buscar_indice_parche(ix):
+    """(firma, parche) para buscar ahora con el índice `ix`: parche None si está al día; si han cambiado pocas fichas,
+    (excluir, delta): `excluir[f]` marca las fichas de `ix` que ya no valen y `delta` es un índice pequeño, con la
+    misma forma, de esas fichas tal como están ahora. None si no se puede (entonces, el camino de siempre)."""
+    with _db_lock:
+        firma = _buscar_indice_firma(cerrojo_cogido=True)
+        if firma is None:
+            return None
+        if firma == ix.firma:
+            return firma, None
+        if firma[1:] != ix.firma[1:] or firma[0][0] != ix.firma[0][0]:
+            return None                       # ha cambiado el BORME o la conexión: el índice entero no vale
+        memo = _buscar_indice_parche_memo
+        if memo.get("ix") is ix and memo.get("firma") == firma:
+            return firma, memo["parche"]
+        rids = [r for (r,) in _db.execute("SELECT rid FROM temp.buscar_indice_cambiadas WHERE n > ?",
+                                          (ix.firma[0][1],))]
+        if not rids or len(rids) > BUSCAR_INDICE_PARCHE_MAX:
+            return None
+        filas = _db.execute(f"SELECT rowid, data, provincia FROM municipios WHERE rowid IN "
+                            f"({','.join('?' * len(rids))}) ORDER BY rowid", rids).fetchall()
+    delta, tablas = _nuevo_buscar_indice(), ({}, {}, {}, {})
+    for rowid, data, prov in filas:
+        _buscar_indice_meter_ficha(delta, rowid, data, prov, tablas)
+    cambiadas = set(rids)
+    parche = (bytearray(r in cambiadas for r in ix.fic_rowid), delta)
+    memo.update(ix=ix, firma=firma, parche=parche)
+    _buscar_indice_estado["parche_fichas"] = len(rids)
+    return firma, parche
+
+
+def _buscar_con_parche(ix, parche, firma, tipo, q, q_norm, provincia):
+    """_buscar_con_indice con el índice `ix` menos las fichas cambiadas, más esas mismas leídas ahora (`delta`). El
+    orden de recorrido de la búsqueda de siempre es (rowid de la ficha, posición del contrato en ella): se rehace con
+    los dos trozos y, desde ahí, se ordena y se suma igual que siempre."""
+    excluir, delta = parche
+    partes = ((ix, excluir), (delta, None))
+    cands = []                                  # (rowid, ci, parte, posición)
+    for k, (x, excl) in enumerate(partes):
+        fic_ok = bytearray((excl is None or not excl[f]) and (provincia is None or x.fic_prov[f] == provincia)
+                           for f in range(len(x.fic_rowid)))
+        ent_fic, ent_ci, fic_rowid = x.ent_fic, x.ent_ci, x.fic_rowid
+        if tipo == "empresa":
+            hay, ent = bytearray(q_norm in n for n in x.emp_norm), x.ent_emp
+            cands += [(fic_rowid[ent_fic[p]], ent_ci[p], k, p) for p in range(len(ent))
+                      if hay[ent[p]] and fic_ok[ent_fic[p]]]
+        else:
+            hay, ent = bytearray(q_norm in n for n in x.dir_norm), x.ent_dir
+            cands += [(fic_rowid[ent_fic[p]], ent_ci[p], k, p) for p in range(len(ent))
+                      if ent[p] >= 0 and hay[ent[p]] and fic_ok[ent_fic[p]]]
+    cands.sort()
+
+    def imp(t):
+        return partes[t[2]][0].ent_imp[t[3]]
+
+    def leer(ts):
+        out = {}
+        for k in (0, 1):
+            ps = [t[3] for t in ts if t[2] == k]
+            if ps:
+                r = _buscar_indice_contratos(partes[k][0], ps)
+                if r is None:
+                    return None
+                out.update(((k, p), c) for p, c in r.items())
+        return out
+
+    def muni(t):
+        x = partes[t[2]][0]
+        return x.fic_muni[x.ent_fic[t[3]]]
+
+    if tipo == "empresa":
+        cands.sort(key=imp, reverse=True)                     # estable, como el sort de siempre
+        total = sum(imp(t) for t in cands)
+        contratos = leer(cands[:500])
+        if contratos is None or _buscar_indice_firma() != firma:
+            return None
+        resultados = [_contrato_json(contratos[(t[2], t[3])], muni(t)) for t in cands[:500]]
+        return {"tipo": "empresa", "query": q, "resultados": resultados, "total_contratos": len(cands),
+                "total_importe": fmt_eur(str(total))}
+    grupos = {}
+    for t in cands:
+        x = partes[t[2]][0]
+        emp = x.emp_raw[x.ent_emp[t[3]]]
+        g = grupos.get(emp)
+        if g is None:
+            directivo, cargo_dir = x.dir_par[x.ent_dir[t[3]]]
+            g = grupos[emp] = {"empresa": emp, "directivo": directivo, "cargo": cargo_dir, "contratos": [], "total": 0.0}
+        g["contratos"].append(t)
+        g["total"] += imp(t)
+    lista = sorted(grupos.values(), key=lambda g: g["total"], reverse=True)
+    for g in lista[:200]:
+        g["contratos"].sort(key=imp, reverse=True)
+    contratos = leer([t for g in lista[:200] for t in g["contratos"]])
+    if contratos is None or _buscar_indice_firma() != firma:
+        return None
+    for g in lista[:200]:
+        g["contratos"] = [_contrato_json(contratos[(t[2], t[3])], muni(t)) for t in g["contratos"]]
+        g["total_importe"] = fmt_eur(str(g["total"]))
+        g["n_contratos"] = len(g["contratos"])
+    total_global = sum(g["total"] for g in lista)
+    return {"tipo": "directivo", "query": q, "grupos": lista[:200], "n_empresas": len(lista),
+            "total_importe": fmt_eur(str(total_global))}
+
+
 def _buscar_con_indice(tipo, q, q_norm, provincia=None):
     """Lo mismo que api_buscar para «empresa» y «directivo», con el índice. None si no se puede usar (apagado, sin
     construir, desfasado o cualquier error): entonces se busca como siempre."""
@@ -27767,9 +27941,15 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
     if ix is None or not _buscar_indice_activo():
         return None
     try:
-        firma = _buscar_indice_firma()
-        if firma is None or firma != ix.firma:
+        fp = _buscar_indice_parche(ix)
+        if fp is None:
             return None
+        firma, parche = fp
+        if parche is not None:
+            r = _buscar_con_parche(ix, parche, firma, tipo, q, q_norm, provincia) if tipo in ("empresa", "directivo") else None
+            if r is not None:
+                _buscar_indice_estado["con_parche"] += 1
+            return r
         prov_ok = (lambda f: True) if provincia is None else (lambda f: ix.fic_prov[f] == provincia)
         fic_vale = None if provincia is None else bytearray(prov_ok(f) for f in range(len(ix.fic_rowid)))
         if tipo == "empresa":

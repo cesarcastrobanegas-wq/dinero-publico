@@ -4272,3 +4272,21 @@ msgstr "Contratos adxudicados desde setembro de 2021."
 
 msgid "Las empresas se cuentan por su NIF y el importe es el de los contratos formales."
 msgstr "As empresas cóntanse polo seu NIF e o importe é o dos contratos formais."
+
+msgid "Contratos formales desde septiembre de 2021."
+msgstr "Contratos formais desde setembro de 2021."
+
+msgid "Contratos formales desde {fecha}."
+msgstr "Contratos formais desde {fecha}."
+
+msgid "Además, 1 anterior que ya estaba guardado."
+msgstr "Ademais, 1 anterior que xa estaba gardado."
+
+msgid "Además, {n} anteriores que ya estaban guardados."
+msgstr "Ademais, {n} anteriores que xa estaban gardados."
+
+msgid "1 sin fecha."
+msgstr "1 sen data."
+
+msgid "{n} sin fecha."
+msgstr "{n} sen data."

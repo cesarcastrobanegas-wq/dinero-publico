@@ -4253,3 +4253,21 @@ msgstr "2021eko iraileaz geroztik esleitutako kontratuak."
 
 msgid "Las empresas se cuentan por su NIF y el importe es el de los contratos formales."
 msgstr "Enpresak IFZaren arabera zenbatzen dira, eta zenbatekoa kontratu formalena da."
+
+msgid "Contratos formales desde septiembre de 2021."
+msgstr "Kontratu formalak 2021eko iraileaz geroztik."
+
+msgid "Contratos formales desde {fecha}."
+msgstr "Kontratu formalak data honetatik: {fecha}."
+
+msgid "Además, 1 anterior que ya estaba guardado."
+msgstr "Gainera, lehenagoko 1, lehendik gordeta zegoena."
+
+msgid "Además, {n} anteriores que ya estaban guardados."
+msgstr "Gainera, lehenagoko {n}, lehendik gordeta zeudenak."
+
+msgid "1 sin fecha."
+msgstr "1 datarik gabe."
+
+msgid "{n} sin fecha."
+msgstr "{n} datarik gabe."
