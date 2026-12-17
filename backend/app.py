@@ -3376,8 +3376,18 @@ def _db_municipios_ligeros(provincia=None):
     out = []
     for d in _db_iter_municipios(provincia, sin_fallidas=True):     # 06-12-2026: solo para enseñar
         contratos = d.get("contratos", [])
+        # 17-12-2026: para la nota de la portada, cuántos formales tienen fecha y cuántos son del corte del archivado
+        # en adelante. Como dos números de la ficha y no como la fecha de cada contrato: las demás páginas que usan
+        # estas fichas (rankings, mapa...) no cambian y la memoria tampoco.
+        con_fecha = desde = 0
+        for c in contratos:
+            f = str(c.get("fecha") or "")[:10]
+            if f:
+                con_fecha += 1
+                desde += f >= ARCHIVO_HASTA
         out.append({"municipio": d.get("municipio", ""), "provincia": d.get("provincia", "murcia"),
                     "total_contratos": d.get("total_contratos", len(contratos)),
+                    "fechas_formales": [con_fecha, desde],
                     "contratos": [{k: c[k] for k in _CAMPOS_CONTRATO_LIGERO if k in c} for c in contratos]})
         del d, contratos
     return out
@@ -27083,8 +27093,10 @@ def _portada_nota_cifras_html(pct_desde=None):
     if pct_desde is not None and pct_desde < 99.5:
         periodo = _t("Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos "
                      "anteriores).").format(pct=fmt_num(int(pct_desde)))
-    else:
+    elif pct_desde is not None:
         periodo = _t("Contratos adjudicados desde septiembre de 2021.")
+    else:                                   # 17-12-2026: sin fechas no se sabe de los formales: solo los menores
+        periodo = _t("Contratos menores desde septiembre de 2021.")
     return ('<div class="portada-actualizado">' + periodo + " "
             + _t("Las empresas se cuentan por su NIF y el importe es el de los contratos formales.") + "</div>")
 
@@ -27139,8 +27151,22 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
         total_e = _n_empresas_unicas(datos)       # 16-12-2026: por NIF, como la ficha (antes, nombres distintos)
         total_imp = sum(c.get("importe_num", 0.0) for d in datos for c in d.get("contratos", []))
         # 16-12-2026: qué parte de los formales con fecha es del corte del archivado en adelante (para la nota).
-        fechas = [str(c.get("fecha") or "")[:10] for d in datos for c in d.get("contratos", []) if c.get("fecha")]
-        pct_desde = (100.0 * sum(1 for f in fechas if f >= ARCHIVO_HASTA) / len(fechas)) if fechas else None
+        # 17-12-2026: la portada se monta con las fichas reducidas (_db_municipios_ligeros), cuyos contratos no llevan
+        # fecha: el porcentaje salía siempre None y la nota decía «Contratos adjudicados desde septiembre de 2021»
+        # (todos), que no es exacto. Ahora esas fichas traen los recuentos en «fechas_formales».
+        n_fecha = n_desde = 0
+        for d in datos:
+            ff = d.get("fechas_formales")
+            if ff:
+                n_fecha += ff[0]
+                n_desde += ff[1]
+                continue
+            for c in d.get("contratos", []):
+                f = str(c.get("fecha") or "")[:10]
+                if f:
+                    n_fecha += 1
+                    n_desde += f >= ARCHIVO_HASTA
+        pct_desde = (100.0 * n_desde / n_fecha) if n_fecha else None
         return total_m, total_c, total_menores, total_e, total_imp, pct_desde, f_ult   # la fecha, siempre la última
 
     # Revisión del 12-11-2026: /gl/ y /ca/ decían «actualizados el 10-11-2026» y / el 11-11-2026, con 3 contratos de

@@ -73,8 +73,9 @@ def main():
               f"nota con porcentaje: {n96}")
     n100 = en("es", app._portada_nota_cifras_html, 100.0)
     comprobar("Contratos adjudicados desde septiembre de 2021." in n100, f"nota sin porcentaje: {n100}")
-    comprobar("Contratos adjudicados desde septiembre de 2021." in en("es", app._portada_nota_cifras_html, None),
-              "sin fechas, nota sin porcentaje")
+    nn = en("es", app._portada_nota_cifras_html, None)
+    comprobar("Contratos menores desde septiembre de 2021." in nn and "adjudicados" not in nn,
+              f"sin fechas, la nota no dice nada de los formales: {nn}")
     for lang, trozo in (("gl", "setembro de 2021"), ("ca", "setembre de 2021"), ("eu", "2021eko iraileaz")):
         for pct in (96.0, 100.0):
             t = en(lang, app._portada_nota_cifras_html, pct)
@@ -94,6 +95,29 @@ def main():
             comprobar(app._portada_version_fecha(v) == "16-12-2026", "la fecha sigue siendo el último valor")
         except Exception as e:
             mal.append(f"portada con versión de {len(v)} valores: {type(e).__name__}: {e}")
+
+    # 5. 17-12-2026: la portada de verdad se monta con las fichas REDUCIDAS de la base (_db_municipios_ligeros), sin la
+    # fecha de cada contrato. En producción la nota salió «Contratos adjudicados desde septiembre de 2021» (todos).
+    for muni, prov, contratos in (
+            ("Archena", "murcia", [{"empresa": "OBRAS PRUEBA, S.L.", "nif": "B00000001", "importe_num": 10.0,
+                                    "fecha": "2019-03-01", "estado": "ADJ"},
+                                   {"empresa": "OBRAS PRUEBA, S.L.", "nif": "B00000001", "importe_num": 10.0,
+                                    "fecha": "2022-03-01", "estado": "ADJ"}]),
+            ("Abanilla", "murcia", [{"empresa": "OTRA INVENTADA SL", "nif": "B00000002", "importe_num": 1.0,
+                                     "fecha": f"2023-0{k}-01", "estado": "ADJ"} for k in range(1, 9)]
+                                   + [{"empresa": "SIN FECHA INVENTADA SL", "nif": "B00000003", "importe_num": 1.0,
+                                       "estado": "ADJ"}])):
+        app._db_set_municipio(muni, {"municipio": muni, "total_contratos": len(contratos), "contratos": contratos,
+                                     "timestamp": __import__("time").time()}, prov)
+    ligeros = app._db_municipios_ligeros()
+    ff = {d["municipio"]: d.get("fechas_formales") for d in ligeros}
+    comprobar(ff.get("Archena") == [2, 1] and ff.get("Abanilla") == [8, 8], f"recuentos de fechas en las fichas reducidas: {ff}")
+    comprobar(all("fecha" not in c for d in ligeros for c in d["contratos"]), "los contratos reducidos siguen sin fecha")
+    with app._portada_cabecera_lock:
+        app._portada_cabecera_memo.update(valor=None, ts=0)
+    h = en("es", app.render_landing_nacional_html, ligeros)
+    comprobar("de los formales, el 90 % también" in h, "portada desde la base: 9 de 10 formales desde sept. 2021 -> 90 %")
+    comprobar("Contratos adjudicados desde septiembre de 2021" not in h, "portada desde la base: no dice que todos")
 
     print(f"{bien[0]} bien, {len(mal)} mal")
     for m in mal:

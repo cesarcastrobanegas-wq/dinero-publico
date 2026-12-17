@@ -4290,3 +4290,6 @@ msgstr "1 sen data."
 
 msgid "{n} sin fecha."
 msgstr "{n} sen data."
+
+msgid "Contratos menores desde septiembre de 2021."
+msgstr "Contratos menores desde setembro de 2021."
