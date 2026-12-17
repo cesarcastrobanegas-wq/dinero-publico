@@ -165,6 +165,29 @@ def main():
             comparar(tipo, q, provs[2], f"{tipo} con ficha nueva por provincia")
         comprobar(app._buscar_indice_estado["parche_fichas"] == 3,
                   f"fichas en el parche: {app._buscar_indice_estado['parche_fichas']} (deberían ser 3)")
+        # 17-12-2026: volver a guardar una ficha que YA existe por el camino del refresco (_db_set_municipio, que es
+        # un INSERT ... ON CONFLICT DO UPDATE), dos veces seguidas. Con los triggers del 16-12 fallaba con «UNIQUE
+        # constraint failed: buscar_indice_cambiadas.rid» y el refresco nocturno no guardaba ninguna ficha.
+        for vez in (1, 2):
+            try:
+                app._db_set_municipio(muni_n, {"municipio": muni_n, "total_contratos": 1, "contratos": [
+                    {"empresa": "CONSTRUCCIONES REGUARDADAS SL", "nif": "B00000098", "titulo": f"Otra vez {vez}",
+                     "importe": "7,00 €", "importe_num": 7.0, "estado": "ADJ", "url": "https://x/r",
+                     "licitacion_id": f"LR{vez}"}]}, provs[2])
+                guardada = True
+            except Exception as e:
+                print(f"  error al volver a guardar: {type(e).__name__}: {e}")
+                guardada = False
+            comprobar(guardada, f"no se pudo volver a guardar una ficha que ya existía (vez {vez})")
+        with app._db_lock:
+            comprobar(not app._db.in_transaction, "quedó una transacción abierta tras volver a guardar")
+        r, usado = con_indice("empresa", "reguardadas")
+        comprobar(usado and json.dumps(r) == json.dumps(de_siempre("empresa", "reguardadas")),
+                  "tras volver a guardar una ficha, el índice con parche no da lo mismo que el camino de siempre")
+        comprobar(bool(r.get("resultados")) and r["resultados"][0]["empresa"] == "CONSTRUCCIONES REGUARDADAS SL",
+                  "no se ve la ficha vuelta a guardar")
+        for tipo, q in consultas:
+            comparar(tipo, q, etiqueta=f"{tipo} con ficha vuelta a guardar")
         # con más cambios que BUSCAR_INDICE_PARCHE_MAX: el camino de siempre
         guardado_max = app.BUSCAR_INDICE_PARCHE_MAX
         app.BUSCAR_INDICE_PARCHE_MAX = 2

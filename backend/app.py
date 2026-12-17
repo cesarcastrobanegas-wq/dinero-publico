@@ -27492,8 +27492,15 @@ def _buscar_indice_version(cerrojo_cogido=False):
             # usa el índice para las demás y lee en directo solo esas (ver _buscar_indice_parche)
             _db.execute("CREATE TEMP TABLE IF NOT EXISTS buscar_indice_cambiadas (rid INTEGER PRIMARY KEY, n INTEGER NOT NULL)")
             for op, filas in (("INSERT", ("NEW",)), ("UPDATE", ("OLD", "NEW")), ("DELETE", ("OLD",))):
-                apuntar = " ".join(f"INSERT OR REPLACE INTO buscar_indice_cambiadas VALUES ({f}.rowid, "
-                                   f"(SELECT n FROM buscar_indice_version));" for f in filas)
+                # 17-12-2026: con ON CONFLICT(rid) DO UPDATE y no con INSERT OR REPLACE. El guardado de las fichas
+                # (_db_set_municipio) es un INSERT ... ON CONFLICT(municipio) DO UPDATE, y SQLite aplica dentro del
+                # trigger la regla de conflicto de la sentencia de fuera (ABORT), no el OR REPLACE: en el UPDATE se
+                # apuntan OLD.rowid y NEW.rowid, que son el mismo, y fallaba con «UNIQUE constraint failed». Desde el
+                # despliegue del #135 (16-12 17:21) no se pudo volver a guardar ninguna ficha que ya existiera: el
+                # refresco nocturno del 17-12 marcó en error todos los municipios.
+                apuntar = " ".join(f"INSERT INTO buscar_indice_cambiadas VALUES ({f}.rowid, "
+                                   f"(SELECT n FROM buscar_indice_version)) ON CONFLICT(rid) DO UPDATE SET n=excluded.n;"
+                                   for f in filas)
                 _db.execute(f"CREATE TEMP TRIGGER IF NOT EXISTS buscar_indice_{op.lower()} AFTER {op} ON "
                             f"main.municipios BEGIN UPDATE buscar_indice_version SET n = n + 1; {apuntar} END")
             _db.commit()
