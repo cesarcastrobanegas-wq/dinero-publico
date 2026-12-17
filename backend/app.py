@@ -27535,7 +27535,30 @@ BUSCAR_INDICE_ESPERA_MAX_S = 1800       # si el precálculo no avisa en 30 min (
 _buscar_indice = None                   # el índice listo (se sustituye entero, nunca se modifica)
 _buscar_indice_precalculo = threading.Event()
 _buscar_indice_estado = {"estado": "sin construir", "construcciones": 0, "con_indice": 0, "sin_indice": 0,
-                         "precalculos": 0, "con_parche": 0, "parche_fichas": 0}
+                         "precalculos": 0, "con_parche": 0, "parche_fichas": 0,
+                         "descartes": {}, "descarte_max_fichas": 0, "ultimo_descarte": None}
+
+
+def _buscar_indice_descarte(motivo, fichas=None):
+    """17-12-2026: por qué una búsqueda no ha podido usar el índice (ni con parche) y ha ido por el camino de siempre.
+    Solo cuenta: no cambia nada de lo que se busca ni de lo que se devuelve. Motivos: sin_construir, sin_firma
+    (escrituras sin confirmar), borme_o_conexion, sin_fichas_apuntadas, demasiadas_fichas (más de
+    BUSCAR_INDICE_PARCHE_MAX), cambio_durante_busqueda, lectura, error."""
+    d = _buscar_indice_estado["descartes"]
+    d[motivo] = d.get(motivo, 0) + 1
+    if fichas is not None:
+        _buscar_indice_estado["descarte_max_fichas"] = max(_buscar_indice_estado["descarte_max_fichas"], fichas)
+    _buscar_indice_estado["ultimo_descarte"] = {"motivo": motivo, "fichas": fichas,
+                                                "utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}
+
+
+def _buscar_indice_fallo_final(contratos, firma):
+    """Lo que se comprueba al terminar una búsqueda con el índice: motivo de descarte, o None si vale."""
+    if contratos is None:
+        return "lectura"
+    if _buscar_indice_firma() != firma:
+        return "cambio_durante_busqueda"
+    return None
 # 16-12-2026 (noche, encargo de César: «buscar empresa tarda ~20 s»): en producción las fichas cambian casi sin parar
 # (refrescos de fondo, nocturno), la firma dejaba de coincidir enseguida y TODAS las búsquedas iban por el camino de
 # siempre: el diagnóstico del 15-12 decía 0 con índice y 12 sin él. Ahora los triggers apuntan además qué fichas
@@ -27870,10 +27893,12 @@ def _buscar_indice_parche(ix):
     with _db_lock:
         firma = _buscar_indice_firma(cerrojo_cogido=True)
         if firma is None:
+            _buscar_indice_descarte("sin_firma")
             return None
         if firma == ix.firma:
             return firma, None
         if firma[1:] != ix.firma[1:] or firma[0][0] != ix.firma[0][0]:
+            _buscar_indice_descarte("borme_o_conexion")
             return None                       # ha cambiado el BORME o la conexión: el índice entero no vale
         memo = _buscar_indice_parche_memo
         if memo.get("ix") is ix and memo.get("firma") == firma:
@@ -27881,6 +27906,7 @@ def _buscar_indice_parche(ix):
         rids = [r for (r,) in _db.execute("SELECT rid FROM temp.buscar_indice_cambiadas WHERE n > ?",
                                           (ix.firma[0][1],))]
         if not rids or len(rids) > BUSCAR_INDICE_PARCHE_MAX:
+            _buscar_indice_descarte("demasiadas_fichas" if rids else "sin_fichas_apuntadas", len(rids))
             return None
         filas = _db.execute(f"SELECT rowid, data, provincia FROM municipios WHERE rowid IN "
                             f"({','.join('?' * len(rids))}) ORDER BY rowid", rids).fetchall()
@@ -27937,7 +27963,9 @@ def _buscar_con_parche(ix, parche, firma, tipo, q, q_norm, provincia):
         cands.sort(key=imp, reverse=True)                     # estable, como el sort de siempre
         total = sum(imp(t) for t in cands)
         contratos = leer(cands[:500])
-        if contratos is None or _buscar_indice_firma() != firma:
+        motivo = _buscar_indice_fallo_final(contratos, firma)
+        if motivo:
+            _buscar_indice_descarte(motivo)
             return None
         resultados = [_contrato_json(contratos[(t[2], t[3])], muni(t)) for t in cands[:500]]
         return {"tipo": "empresa", "query": q, "resultados": resultados, "total_contratos": len(cands),
@@ -27956,7 +27984,9 @@ def _buscar_con_parche(ix, parche, firma, tipo, q, q_norm, provincia):
     for g in lista[:200]:
         g["contratos"].sort(key=imp, reverse=True)
     contratos = leer([t for g in lista[:200] for t in g["contratos"]])
-    if contratos is None or _buscar_indice_firma() != firma:
+    motivo = _buscar_indice_fallo_final(contratos, firma)
+    if motivo:
+        _buscar_indice_descarte(motivo)
         return None
     for g in lista[:200]:
         g["contratos"] = [_contrato_json(contratos[(t[2], t[3])], muni(t)) for t in g["contratos"]]
@@ -27972,6 +28002,8 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
     construir, desfasado o cualquier error): entonces se busca como siempre."""
     ix = _buscar_indice
     if ix is None or not _buscar_indice_activo():
+        if ix is None and _buscar_indice_activo():
+            _buscar_indice_descarte("sin_construir")
         return None
     try:
         fp = _buscar_indice_parche(ix)
@@ -27993,7 +28025,9 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
             pos.sort(key=lambda p: imp[p], reverse=True)          # estable, como el sort de siempre
             total = sum(imp[p] for p in pos)
             contratos = _buscar_indice_contratos(ix, pos[:500])
-            if contratos is None or _buscar_indice_firma() != firma:
+            motivo = _buscar_indice_fallo_final(contratos, firma)
+            if motivo:
+                _buscar_indice_descarte(motivo)
                 return None
             resultados = [_contrato_json(contratos[p], ix.fic_muni[ix.ent_fic[p]]) for p in pos[:500]]
             return {"tipo": "empresa", "query": q, "resultados": resultados, "total_contratos": len(pos),
@@ -28018,7 +28052,9 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
             for g in lista[:200]:
                 g["contratos"].sort(key=lambda p: imp[p], reverse=True)
             contratos = _buscar_indice_contratos(ix, [p for g in lista[:200] for p in g["contratos"]])
-            if contratos is None or _buscar_indice_firma() != firma:
+            motivo = _buscar_indice_fallo_final(contratos, firma)
+            if motivo:
+                _buscar_indice_descarte(motivo)
                 return None
             for g in lista[:200]:
                 g["contratos"] = [_contrato_json(contratos[p], ix.fic_muni[ix.ent_fic[p]]) for p in g["contratos"]]
@@ -28029,6 +28065,7 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
                     "total_importe": fmt_eur(str(total_global))}
     except Exception as e:
         print(f"[buscar-indice] búsqueda: {type(e).__name__}: {e}", flush=True)
+        _buscar_indice_descarte("error")
     return None
 
 
