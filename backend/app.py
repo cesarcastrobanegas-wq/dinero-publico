@@ -21663,7 +21663,18 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
       pwaAjustarOffset();
     }}
 
-    if (window.matchMedia('(display-mode: standalone)').matches) {{
+    // Contador propio (sin cookies ni identificadores ni nada guardado en el dispositivo): cada página vista con
+    // JavaScript avisa una vez («vista»: así se distinguen las personas de los programas que piden páginas sin
+    // ejecutarlas, 18-12-2026) y, desde la app instalada, también «app». Ver _visitas_evento.
+    // 18-12-2026: el aviso «app» iba DESPUÉS de la salida de abajo (app ya instalada) y nunca se enviaba: el panel
+    // daba 0 páginas vistas desde la app con 17 instalaciones en 30 días.
+    function dpEvento(tipo) {{
+      try {{ if (navigator.sendBeacon) navigator.sendBeacon('/api/evento', tipo); }} catch (e) {{}}
+    }}
+    dpEvento('vista');
+    var dpEnApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    if (dpEnApp) {{
+      dpEvento('app');
       return;  // ya instalada, no hace falta ofrecer ni botón ni banner
     }}
 
@@ -21725,14 +21736,6 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
         deferredPrompt.prompt();
         deferredPrompt.userChoice.then(function() {{ deferredPrompt = null; }});
       }});
-    }}
-    // Contador propio (sin cookies ni identificadores): avisa de la instalación y de las páginas vistas desde la
-    // app ya instalada. Ver _visitas_evento.
-    function dpEvento(tipo) {{
-      try {{ if (navigator.sendBeacon) navigator.sendBeacon('/api/evento', tipo); }} catch (e) {{}}
-    }}
-    if ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true) {{
-      dpEvento('app');
     }}
     window.addEventListener('appinstalled', function() {{
       dpEvento('instalacion');
@@ -36729,7 +36732,7 @@ _visitas_lock = threading.Lock()
 _visitas_pend = {}                  # (dia, clase, nombre) -> [peticiones, paginas, bytes, segundos]
 _visitas_huellas_pend = {}          # (semana, huella) -> [días vistos, vino desde la app instalada]
 _visitas_estado = {"ultimo_volcado": 0.0, "tabla": False, "sal": None, "sal_semana": "", "dia_cerrado": ""}
-_VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina"}
+_VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina", "vista": "vista_js"}
 # Límite de /api/evento (08-11-2026): como mucho _EVENTO_CUPO_HORA eventos por hora y por conexión, para que nadie pueda
 # inflar las instalaciones ni las páginas vistas desde la app mandando POST a mano. Solo en memoria y SIN guardar la IP:
 # la clave es un resumen de la IP con una sal aleatoria que solo vive en memoria y se cambia cada hora, junto con todos
@@ -36737,7 +36740,7 @@ _VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina"}
 # solo se suma, por día, cuántos eventos se han frenado («evento/frenado»), para ver si el límite se queda corto.
 # Si se llenara la tabla (_EVENTO_CUPO_MAX_CLAVES conexiones distintas en una hora), las conexiones nuevas no cuentan
 # hasta la hora siguiente: así un ataque con muchas IP tampoco infla los números.
-_EVENTO_CUPO_HORA = 120  # 08-11: subido de 30; con datos móviles mucha gente comparte IP
+_EVENTO_CUPO_HORA = 600  # 08-11: subido de 30; con datos móviles mucha gente comparte IP. 18-12: 600 (aviso «vista» en cada página)
 _EVENTO_CUPO_MAX_CLAVES = 50000
 _evento_cupo = {"hora": -1, "sal": b"", "cuentas": {}, "frenados": 0}
 _RE_UA_CLIENTE = re.compile(r"^\s*([A-Za-z][\w.-]{1,30})")
@@ -36775,6 +36778,10 @@ def _visitas_tabla():
                     "paginas INTEGER, bytes INTEGER, segundos REAL, PRIMARY KEY (dia, clase, nombre))")
         _db.execute("CREATE TABLE IF NOT EXISTS visitas_huellas (semana TEXT, huella TEXT, dias TEXT, app INTEGER, "
                     "PRIMARY KEY (semana, huella))")
+        try:
+            _db.execute("ALTER TABLE visitas_huellas ADD COLUMN js INTEGER DEFAULT 0")   # 18-12-2026
+        except sqlite3.OperationalError:
+            pass                                  # ya estaba
         _db.commit()
     _visitas_estado["tabla"] = True
 
@@ -36839,13 +36846,16 @@ def _visitas_evento(environ, tipo):
             with _visitas_lock:
                 _visitas_pend.setdefault((dia, "evento", "frenado"), [0, 0, 0, 0.0])[0] += 1
             return False
-        huella = _visitas_huella(environ, semana) if tipo == "app" else None
+        huella = _visitas_huella(environ, semana) if tipo in ("app", "vista") else None
         with _visitas_lock:
             _visitas_pend.setdefault((dia, "evento", nombre), [0, 0, 0, 0.0])[0] += 1
             if huella:
-                h = _visitas_huellas_pend.setdefault((semana, huella), [set(), 0])
+                h = _visitas_huellas_pend.setdefault((semana, huella), [set(), 0, 0])
                 h[0].add(dia)
-                h[1] = 1
+                if tipo == "app":
+                    h[1] = 1
+                else:
+                    h[2] = 1          # 18-12-2026: este visitante ejecuta JavaScript (persona, casi seguro)
         return True
     except Exception as e:
         print(f"[visitas] no se pudo anotar el evento: {type(e).__name__}: {e}", flush=True)
@@ -36879,6 +36889,12 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
         else:
             claves = [("persona" if persona else "bot", nombre), ("ruta_persona" if persona else "ruta_bot", ruta),
                       ("red_persona" if persona else "red_bot", red), ("estado", codigo or "?")]
+        if not interno and persona and pagina:
+            # 18-12-2026: señales que un navegador de verdad casi siempre manda y un programa que se hace pasar por
+            # navegador a menudo no. Solo sumas por día; nada de la petición se guarda.
+            for senal in _visitas_senales(environ):
+                claves.append(("senal_persona", senal))
+            claves.append(("hora_persona", f"{ahora.hour:02d}"))
         if not interno and not persona:
             # qué páginas pide cada bot (16-11-2026); los tramos con cifras (un NIF, un id) como «*» para agrupar
             claves.append(("bot_ruta", (nombre + " " + re.sub(r"/[^/?]*\d[^/?]*", "/*", ruta))[:160]))
@@ -36893,7 +36909,7 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
                 v[2] += n_bytes
                 v[3] += segundos
             if huella:
-                _visitas_huellas_pend.setdefault((semana, huella), [set(), 0])[0].add(dia)
+                _visitas_huellas_pend.setdefault((semana, huella), [set(), 0, 0])[0].add(dia)
             toca = (time.time() - _visitas_estado["ultimo_volcado"] >= _VISITAS_VOLCAR_CADA_S
                     and not _visitas_estado.get("volcando"))
             if toca:
@@ -36905,6 +36921,26 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
             threading.Thread(target=_visitas_volcar_en_fondo, name="visitas-volcado", daemon=True).start()
     except Exception as e:
         print(f"[visitas] no se pudo anotar: {type(e).__name__}: {e}", flush=True)
+
+
+def _visitas_senales(environ):
+    """Nombres de las señales de una página pedida por un «navegador» (ver el panel → Visitas → Señales)."""
+    ua = environ.get("HTTP_USER_AGENT", "") or ""
+    out = ["paginas"]
+    falta = False
+    if not environ.get("HTTP_ACCEPT_LANGUAGE"):
+        out.append("sin_accept_language")
+        falta = True
+    if not environ.get("HTTP_SEC_FETCH_MODE"):
+        out.append("sin_sec_fetch")           # Chrome, Edge, Firefox y Safari (desde 2023) lo mandan siempre
+        falta = True
+    if "Chrome/" in ua and "Edg/" not in ua and not environ.get("HTTP_SEC_CH_UA"):
+        out.append("chrome_sin_client_hints")  # Chrome manda Sec-CH-UA en https desde 2021
+        falta = True
+    if not environ.get("HTTP_REFERER"):
+        out.append("sin_referer")
+    out.append("con_alguna_falta" if falta else "todas_las_senales")
+    return out
 
 
 def _visitas_volcar_en_fondo():
@@ -36935,32 +36971,41 @@ def _visitas_volcar():
                         "peticiones=peticiones+excluded.peticiones, paginas=paginas+excluded.paginas, "
                         "bytes=bytes+excluded.bytes, segundos=segundos+excluded.segundos",
                         [(d, c, n, v[0], v[1], v[2], round(v[3], 3)) for (d, c, n), v in pend.items()])
-        for (semana, huella), (dias, app) in huellas.items():
-            fila = _db.execute("SELECT dias, app FROM visitas_huellas WHERE semana=? AND huella=?", (semana, huella)).fetchone()
+        for (semana, huella), (dias, app, *resto) in huellas.items():
+            js = resto[0] if resto else 0
+            fila = _db.execute("SELECT dias, app, js FROM visitas_huellas WHERE semana=? AND huella=?",
+                               (semana, huella)).fetchone()
             if fila:
                 dias = dias | set(filter(None, (fila[0] or "").split(",")))
                 app = app or fila[1] or 0
-            _db.execute("INSERT OR REPLACE INTO visitas_huellas (semana, huella, dias, app) VALUES (?,?,?,?)",
-                        (semana, huella, ",".join(sorted(dias)), app))
+                js = js or fila[2] or 0
+            _db.execute("INSERT OR REPLACE INTO visitas_huellas (semana, huella, dias, app, js) VALUES (?,?,?,?,?)",
+                        (semana, huella, ",".join(sorted(dias)), app, js))
         if _visitas_estado["dia_cerrado"] != hoy:
             # Días ya cerrados: de las huellas queda solo cuántas eran cada día.
             por_dia = collections.Counter()
+            por_dia_js = collections.Counter()
             por_semana = {}
-            for semana, dias, app in _db.execute("SELECT semana, dias, app FROM visitas_huellas").fetchall():
+            for semana, dias, app, js in _db.execute("SELECT semana, dias, app, js FROM visitas_huellas").fetchall():
                 dd = [d for d in (dias or "").split(",") if d]
                 for d in dd:
                     por_dia[d] += 1
-                w = por_semana.setdefault(semana, [0, 0, 0])
+                    por_dia_js[d] += int(bool(js))
+                w = por_semana.setdefault(semana, [0, 0, 0, 0, 0])
                 w[0] += 1
                 w[1] += int(len(dd) >= 2)
                 w[2] += int(bool(app))
+                w[3] += int(bool(js))
+                w[4] += int(bool(js) and len(dd) >= 2)
             for d, n in por_dia.items():
                 if d < hoy:
                     _db.execute(sube, (d, "visitantes", "personas", n))
-            # Semanas ya cerradas: quedan tres números y se borran las huellas y la sal.
-            for semana, (unicos, recurrentes, de_app) in por_semana.items():
+                    _db.execute(sube, (d, "visitantes", "con_js", por_dia_js[d]))
+            # Semanas ya cerradas: quedan unos números y se borran las huellas y la sal.
+            for semana, (unicos, recurrentes, de_app, con_js, recurrentes_js) in por_semana.items():
                 if semana < semana_actual:
-                    for nombre, n in (("unicos", unicos), ("recurrentes", recurrentes), ("unicos_app", de_app)):
+                    for nombre, n in (("unicos", unicos), ("recurrentes", recurrentes), ("unicos_app", de_app),
+                                      ("unicos_js", con_js), ("recurrentes_js", recurrentes_js)):
                         _db.execute(sube, (semana, "semana", nombre, n))
                     _db.execute("DELETE FROM visitas_huellas WHERE semana=?", (semana,))
             _db.execute("DELETE FROM settings WHERE clave LIKE 'visitas_sal_%' AND clave < ?", ("visitas_sal_" + semana_actual,))
@@ -36976,6 +37021,35 @@ def _visitas_volcar():
                         (limite,))
             _visitas_estado["dia_cerrado"] = hoy
         _db.commit()
+
+
+_SENALES_ETIQUETAS = (("paginas", "Páginas de «personas»"), ("todas_las_senales", "Con todas las señales"),
+                      ("con_alguna_falta", "Con alguna falta"), ("sin_sec_fetch", "Sin Sec-Fetch"),
+                      ("sin_accept_language", "Sin Accept-Language"), ("chrome_sin_client_hints", "«Chrome» sin Sec-CH-UA"),
+                      ("sin_referer", "Sin Referer"))
+
+
+def _visitas_senales_html(filas, tabla, num, pct):
+    """Panel → Visitas: señales de navegador en las páginas de «personas», por día, y páginas por hora (18-12-2026)."""
+    por_dia, horas = {}, collections.Counter()
+    for dia, clase, nombre, pet, *_r in filas:
+        if clase == "senal_persona":
+            por_dia.setdefault(dia, collections.Counter())[nombre] += pet or 0
+        elif clase == "hora_persona":
+            horas[nombre] += pet or 0
+    senales = tabla(
+        "Señales de navegador en las páginas de «personas»", ["Día"] + [e for _k, e in _SENALES_ETIQUETAS],
+        [[d] + [num(v.get(k, 0)) + ("" if k == "paginas" else f" ({pct(v.get(k, 0), v.get('paginas', 0))})")
+                for k, _e in _SENALES_ETIQUETAS] for d, v in sorted(por_dia.items(), reverse=True)],
+        "Desde el 18-12-2026. Un navegador de verdad manda casi siempre Sec-Fetch-Mode (Chrome, Edge, Firefox y Safari "
+        "desde 2023) y Accept-Language, y Chrome además Sec-CH-UA. Muchas páginas «con alguna falta» = programas que se "
+        "presentan como navegador. «Sin Referer» es normal al entrar desde un marcador o una app.")
+    total_h = sum(horas.values())
+    por_hora = tabla("Páginas de «personas» por hora (hora peninsular)", ["Hora", "Páginas", "% del día"],
+                     [[f"{h}:00", num(horas.get(h, 0)), pct(horas.get(h, 0), total_h)]
+                      for h in (f"{i:02d}" for i in range(24))] if total_h else [],
+                     "Las personas casi no navegan de 2:00 a 7:00; un reparto plano a todas horas es de programas.")
+    return senales + por_hora
 
 
 def _visitas_tamano(n):
@@ -37003,18 +37077,22 @@ def _visitas_pagina(qs, autorizado=False):
         semanas = {}
         for sem, nombre, n in _db.execute("SELECT dia, nombre, peticiones FROM visitas_dia WHERE clase='semana'").fetchall():
             semanas.setdefault(sem, {})[nombre] = n
-        vivas = _db.execute("SELECT dias, app FROM visitas_huellas WHERE semana=?", (_visitas_semana(),)).fetchall()
+        vivas = _db.execute("SELECT dias, app, js FROM visitas_huellas WHERE semana=?", (_visitas_semana(),)).fetchall()
         desde_30 = (_ahora_madrid() - timedelta(days=29)).strftime("%Y-%m-%d")
         eventos_30 = _db.execute("SELECT dia, nombre, peticiones FROM visitas_dia WHERE clase='evento' AND dia >= ? "
                                  "AND nombre IN ('instalacion', 'app_pagina', 'frenado')", (desde_30,)).fetchall()
-    visitantes_hoy = sum(1 for d, _a in vivas if hoy in (d or "").split(","))
+    visitantes_hoy = sum(1 for d, _a, _j in vivas if hoy in (d or "").split(","))
+    visitantes_js_hoy = sum(1 for d, _a, j in vivas if j and hoy in (d or "").split(","))
+    _rec = lambda d: len([x for x in (d or "").split(",") if x]) >= 2
     semanas[_visitas_semana() + " (en curso)"] = {
-        "unicos": len(vivas), "recurrentes": sum(1 for d, _a in vivas if len([x for x in (d or "").split(",") if x]) >= 2),
-        "unicos_app": sum(1 for _d, a in vivas if a)}
+        "unicos": len(vivas), "recurrentes": sum(1 for d, _a, _j in vivas if _rec(d)),
+        "unicos_app": sum(1 for _d, a, _j in vivas if a), "unicos_js": sum(1 for _d, _a, j in vivas if j),
+        "recurrentes_js": sum(1 for d, _a, j in vivas if j and _rec(d))}
     por_dia = {}
     suma = {}       # clase -> nombre -> [peticiones, paginas, bytes, segundos]
     for dia, clase, nombre, pet, pag, byt, seg in filas:
-        d = por_dia.setdefault(dia, {"persona": [0, 0, 0], "bot": [0, 0, 0], "visitantes": 0, "evento": {}})
+        d = por_dia.setdefault(dia, {"persona": [0, 0, 0], "bot": [0, 0, 0], "visitantes": 0, "visitantes_js": 0,
+                                     "evento": {}})
         if clase == "evento":
             d["evento"][nombre] = d["evento"].get(nombre, 0) + pet
         if clase in ("persona", "bot"):
@@ -37022,7 +37100,7 @@ def _visitas_pagina(qs, autorizado=False):
             d[clase][1] += pag
             d[clase][2] += byt
         elif clase == "visitantes":
-            d["visitantes"] = pet
+            d["visitantes_js" if nombre == "con_js" else "visitantes"] = pet
         s = suma.setdefault(clase, {}).setdefault(nombre, [0, 0, 0, 0.0])
         s[0] += pet
         s[1] += pag
@@ -37030,6 +37108,7 @@ def _visitas_pagina(qs, autorizado=False):
         s[3] += seg
     if hoy in por_dia:
         por_dia[hoy]["visitantes"] = visitantes_hoy
+        por_dia[hoy]["visitantes_js"] = visitantes_js_hoy
     tot_p = sum(d["persona"][2] for d in por_dia.values())
     tot_b = sum(d["bot"][2] for d in por_dia.values())
     pct = lambda a, b: f"{100 * a / b:.0f} %" if b else "–"
@@ -37042,17 +37121,23 @@ def _visitas_pagina(qs, autorizado=False):
                    or f'<tr><td colspan="{len(cabecera)}">Sin datos todavía.</td></tr>') + "</table>")
 
     dias_html = tabla(
-        "Por día", ["Día", "Visitantes (aprox.)", "Páginas vistas por personas", "Páginas vistas en la app instalada",
+        "Por día", ["Día", "Visitantes (aprox.)", "Visitantes con JavaScript (personas, aprox.)",
+                    "Páginas vistas con JavaScript", "Páginas vistas por personas", "Páginas vistas en la app instalada",
                     "Instalaciones de la app", "Descargas de datos", "Peticiones de personas",
                     "Peticiones de bots", "Bytes a personas", "Bytes a bots", "Bots sobre el total de bytes"],
-        [[d, num(v["visitantes"]), num(v["persona"][1]), num(v["evento"].get("app_pagina", 0)),
+        [[d, num(v["visitantes"]), num(v["visitantes_js"]) if v["evento"].get("vista_js") else "–",
+          num(v["evento"].get("vista_js", 0)) if v["evento"].get("vista_js") else "–",
+          num(v["persona"][1]), num(v["evento"].get("app_pagina", 0)),
           num(v["evento"].get("instalacion", 0)),
           num(v["evento"].get("descarga_persona", 0))
           + (f' (+{num(v["evento"]["descarga_bot"])} de bots)' if v["evento"].get("descarga_bot") else ""),
           num(v["persona"][0]), num(v["bot"][0]),
           _visitas_tamano(v["persona"][2]), _visitas_tamano(v["bot"][2]), pct(v["bot"][2], v["bot"][2] + v["persona"][2])]
          for d, v in sorted(por_dia.items(), reverse=True)],
-        "Visitantes: aproximación sin cookies (ver la nota del final). El día de hoy va en curso.")
+        "Visitantes: aproximación sin cookies (ver la nota del final). Cuenta cualquier programa que se presente como "
+        "navegador, también los que piden páginas sueltas desde miles de IP. «Con JavaScript»: los que además ejecutan "
+        "la página (avisan con /api/evento, sin cookies): es la mejor cifra de personas (desde el 18-12-2026; «–» antes). "
+        "El día de hoy va en curso.")
     desde_7 = (_ahora_madrid() - timedelta(days=6)).strftime("%Y-%m-%d")
     app_tot = {(n, p): 0 for n in ("instalacion", "app_pagina", "frenado") for p in (7, 30)}
     for dia_e, nombre_e, n_e in eventos_30:
@@ -37068,8 +37153,10 @@ def _visitas_pagina(qs, autorizado=False):
         "se cuenta. Las personas distintas que usan la app salen por semana, abajo («Únicos desde la app instalada»).")
     semanas_html = tabla(
         "Por semana (lunes a domingo)", ["Semana", "Visitantes únicos (aprox.)", "Recurrentes (vinieron dos días o más)",
-                                         "% recurrentes", "Únicos desde la app instalada"],
+                                         "% recurrentes", "Únicos con JavaScript", "Recurrentes con JavaScript",
+                                         "Únicos desde la app instalada"],
         [[sem, num(v.get("unicos", 0)), num(v.get("recurrentes", 0)), pct(v.get("recurrentes", 0), v.get("unicos", 0)),
+          num(v["unicos_js"]) if "unicos_js" in v else "–", num(v["recurrentes_js"]) if "recurrentes_js" in v else "–",
           num(v.get("unicos_app", 0))] for sem, v in sorted(semanas.items(), reverse=True)[:26]],
         "«Recurrente» solo se puede medir dentro de la misma semana: al acabar, las huellas se borran.")
 
@@ -37093,6 +37180,7 @@ def _visitas_pagina(qs, autorizado=False):
         + _freno_tabla_html(filas, tabla, num)
         + ranking("red_bot", "Redes de bots con más tráfico", "Red (IP recortada)", nota=f"De los días ya cerrados se guardan las {_VISITAS_REDES_POR_DIA} redes con más bytes, durante {_VISITAS_REDES_DIAS} días.")
         + ranking("red_persona", "Redes de «personas» con más tráfico", "Red (IP recortada)", nota="Una red con miles de peticiones y aspecto de navegador suele ser un extractor que se hace pasar por persona.")
+        + _visitas_senales_html(filas, tabla, num, pct)
         + ranking("estado", "Códigos de respuesta", "Código")
         + ranking("interno", "Tráfico interno (/admin y diagnóstico: flujos de Actions, copias)", "Cliente")
         + tabla("Portada: clics en el bloque para empresas", ["Botón", f"Clics en los últimos {dias} días", "Hoy"],
@@ -37225,6 +37313,42 @@ def app(environ, start_response):
             _PETICIONES_RECIENTES.append((info["ruta"], info["inicio"], fin - info["inicio"], info["bot"], info["agente"]))
         if fin - info["inicio"] >= PETICIONES_LENTAS_SEG:
             _lentas_guardar(info, fin)
+
+
+# Robots de vista previa de enlaces (18-12-2026): facebookexternalhit pidió la portada 9.385 veces en 60 días (1,1 GB;
+# ~117 KB cada vez) para enseñar la tarjeta de un enlace compartido, y de la página solo lee las etiquetas og: del
+# <head>. A estos robots se les manda el <head> entero (título, descripción, og:, twitter:, canonical) con el <body>
+# vacío: unos pocos KB. Solo páginas HTML con 200; lo demás (imágenes de og:image incluidas) va como siempre.
+# meta-externalagent NO entra: no es una vista previa, recorre el sitio.
+_RE_UA_PREVIEW = re.compile(r"facebookexternalhit|Facebot|Twitterbot|LinkedInBot|WhatsApp|TelegramBot|Slackbot|"
+                            r"Discordbot|SkypeUriPreview|Pinterestbot|redditbot|Embedly|Iframely|vkShare|Mastodon|"
+                            r"Bluesky Cardyb|Google-PageRenderer|Applebot-Preview", re.I)
+_PREVIEWS_ESTADO = {"ligeras": 0, "bytes_ahorrados": 0}
+
+
+def _pagina_ligera_preview(environ, code, headers, body):
+    """(code, headers, body): para un robot de vista previa, la página HTML solo con su <head> (ver arriba)."""
+    try:
+        if (code != 200 or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD")
+                or not isinstance(body, (bytes, bytearray)) or not body
+                or not str(headers.get("Content-Type", "")).startswith("text/html")
+                or not _RE_UA_PREVIEW.search(environ.get("HTTP_USER_AGENT", "") or "")):
+            return code, headers, body
+        comprimido = str(headers.get("Content-Encoding", "")).lower() == "gzip"
+        crudo = _gzip.decompress(bytes(body)) if comprimido else bytes(body)
+        fin = crudo.find(b"</head>")
+        if fin < 0:
+            return code, headers, body
+        ligero = crudo[:fin + len(b"</head>")] + b"<body></body></html>"
+        nuevo = _gzip.compress(ligero, compresslevel=6) if comprimido else ligero
+        headers = dict(headers)
+        headers["Content-Length"] = str(len(nuevo))
+        headers.pop("ETag", None)
+        _PREVIEWS_ESTADO["ligeras"] += 1
+        _PREVIEWS_ESTADO["bytes_ahorrados"] += max(0, len(body) - len(nuevo))
+        return code, headers, nuevo
+    except Exception:
+        return code, headers, body           # ante cualquier duda, la página entera
 
 
 def _app_wsgi(environ, start_response):
@@ -37426,6 +37550,7 @@ def _app_wsgi(environ, start_response):
     else:
         code, headers, body = 405, {"Content-Length": "0"}, b""
 
+    code, headers, body = _pagina_ligera_preview(environ, code, headers, body)
     code, headers, body = _filtro_salida_dni(_ruta_para_aviso(path, environ.get("QUERY_STRING", "")), code, headers,
                                              body)    # 08-11-2026: ningún DNI/NIE completo
     status_line = f"{code} {_HTTP_STATUS_TEXT.get(code, 'OK')}"
