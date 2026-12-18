@@ -30491,10 +30491,15 @@ def _caso_imagen_html(slug, miniatura=False):
 
 
 def _caso_imagen_resp(path):
-    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen\.(png|jpg)", path)
+    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen(?:\.(png|jpg))?", path)
     slug = m.group(1) if m else ""
-    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)) or m.group(2) != _caso_imagen_ext(slug):
+    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)):
         return 404, {"Content-Length": "0"}, b""
+    # 18-12-2026: la dirección vieja (imagen.png de antes de la foto, o «imagen» sin extensión) redirige con 301 a la
+    # de ahora, para que no se rompan los enlaces ya compartidos. En gl/ca/eu, _i18n_ajustar_respuesta pone el prefijo.
+    if m.group(2) != _caso_imagen_ext(slug):
+        return 301, {"Location": f"/casos/{slug}/imagen.{_caso_imagen_ext(slug)}", "Content-Length": "0",
+                     "Cache-Control": "public, max-age=86400"}, b""
     png = _CASO_IMAGENES.get(slug)
     if png is None:
         try:
@@ -35343,7 +35348,7 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/sitemap-noticias.xml":
         return _resp(_sitemap_noticias_xml(), content_type="application/xml; charset=utf-8", gzip_ok=gzip_ok)
 
-    if path.startswith("/casos/") and path.endswith(("/imagen.png", "/imagen.jpg")):   # imagen 1200x675 de la pieza
+    if path.startswith("/casos/") and path.endswith(("/imagen.png", "/imagen.jpg", "/imagen")):   # imagen 1200x675 de la pieza (y 301 de la vieja)
         return _caso_imagen_resp(path)
     if path.startswith("/casos/") and path.endswith(".png") and "/tarjeta" in path:   # tarjetas de cada caso
         return _caso_tarjeta_resp(path)

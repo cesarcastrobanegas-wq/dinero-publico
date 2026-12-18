@@ -74,7 +74,10 @@ def main():
         tipo = "image/jpeg" if ext == "jpg" else "image/png"
         comprobar(app._caso_imagen_ruta("/casos/" + slug) == f"/casos/{slug}/imagen.{ext}", f"{slug}: ruta imagen.{ext}")
         otra = "png" if ext == "jpg" else "jpg"
-        comprobar(get(f"/casos/{slug}/imagen.{otra}")[0] == 404, f"{slug}: imagen.{otra} da 404")
+        for vieja in (f"/casos/{slug}/imagen.{otra}", f"/casos/{slug}/imagen"):    # 18-12: 301 a la de ahora
+            r_v = get(vieja)
+            comprobar(r_v[0] == 301 and r_v[1].get("Location") == f"/casos/{slug}/imagen.{ext}",
+                      f"{vieja}: 301 a imagen.{ext} ({r_v[0]} {r_v[1].get('Location')})")
         code, h, png = get(f"/casos/{slug}/imagen.{ext}")
         comprobar(code == 200 and h.get("Content-Type") == tipo, f"{slug}: imagen.{ext} responde {code}")
         if code != 200:
@@ -204,6 +207,14 @@ def main():
     comprobar("Casos sobre este municipio" not in ficha(app, "Abanilla", "murcia", "es"), "Abanilla sin casos")
     comprobar(app._casos_de_municipio_html("Cartagena", "murcia").count("<li>") == 3, "Cartagena: tres piezas")
     comprobar(get("/casos/no-existe/imagen.png")[0] == 404, "imagen de una pieza que no existe: 404")
+    comprobar(get("/casos/no-existe/imagen")[0] == 404, "imagen sin extensión de una pieza que no existe: 404")
+    for lang in ("gl", "ca", "eu"):                                   # 18-12: la 301 también con prefijo de idioma
+        s_l = "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia"
+        r_l = app._route_get_i18n(f"/{lang}/casos/{s_l}/imagen.png", {}, gzip_ok=False)
+        comprobar(r_l[0] == 301 and r_l[1].get("Location") == f"/{lang}/casos/{s_l}/imagen.jpg",
+                  f"/{lang}: 301 de imagen.png a /{lang}/.../imagen.jpg ({r_l[0]} {r_l[1].get('Location')})")
+        r_l2 = app._route_get_i18n(f"/{lang}/casos/{s_l}/imagen.jpg", {}, gzip_ok=False)
+        comprobar(r_l2[0] == 200 and r_l2[2][:2] == b"\xff\xd8", f"/{lang}: imagen.jpg con prefijo responde la foto")
     comprobar(get("/casos/../imagen.png")[0] == 404, "ruta rara: 404")
     # una página que no es de /casos sigue con la imagen genérica
     code, _h, portada = get("/metodologia")
