@@ -201,8 +201,17 @@ def main():
         comprobar(app._buscar_indice_estado["descartes"].get("demasiadas_fichas", 0) >= 1
                   and app._buscar_indice_estado["descarte_max_fichas"] > 2,
                   f"descarte por demasiadas fichas sin contar: {app._buscar_indice_estado['descartes']}")
+        # 17-12-2026: con el parche desbordado, el hilo lo rehace sin esperar los 10 min
+        ix_ahora = app._buscar_indice
+        comprobar(app._buscar_indice_desbordado(ix_ahora), "no se ve el parche desbordado")
+        comprobar(app._buscar_indice_espera_rehacer(ix_ahora) == app.BUSCAR_INDICE_DESBORDE_MIN_S,
+                  "con el parche desbordado debería rehacerse antes")
         app.BUSCAR_INDICE_PARCHE_MAX = guardado_max
+        comprobar(not app._buscar_indice_desbordado(ix_ahora), "con pocas fichas cambiadas no está desbordado")
+        comprobar(app._buscar_indice_espera_rehacer(ix_ahora) == app.BUSCAR_INDICE_MIN_ENTRE_S,
+                  "con pocas fichas cambiadas, la espera de siempre")
         app._buscar_indice_construir()
+        comprobar(not app._buscar_indice_desbordado(app._buscar_indice), "recién construido no está desbordado")
         comparar("empresa", "construcciones", etiqueta="empresa tras reconstruir")
         # 17-12-2026: una ficha que se guarda mientras dura la búsqueda: se descarta y se cuenta
         antes = app._buscar_indice_estado["descartes"].get("cambio_durante_busqueda", 0)

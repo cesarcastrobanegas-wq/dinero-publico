@@ -27531,12 +27531,17 @@ def _contrato_json(c, municipio):
 #   - BUSCAR_INDICE_MEMORIA=0 en Render lo apaga (no se construye y todo va por el camino de siempre).
 BUSCAR_INDICE_COMPROBAR_S = 60          # cada cuánto mira el hilo si hay que rehacerlo
 BUSCAR_INDICE_MIN_ENTRE_S = 600         # como mucho, una reconstrucción cada 10 min (el nocturno cambia fichas sin parar)
+# 17-12-2026 (#138 lo enseñó: tras cada reinicio el arranque reescribe ~4.600 fichas justo después del primer índice y
+# las búsquedas iban 10 min por el camino de siempre, 14-31 s): si han cambiado más fichas de las que admite el parche,
+# ninguna búsqueda puede usar el índice, así que se rehace sin esperar los 10 min (construirlo tarda ~17 s en Render).
+BUSCAR_INDICE_DESBORDE_MIN_S = 120      # con el parche desbordado, como mucho una reconstrucción cada 2 min
 BUSCAR_INDICE_ESPERA_MAX_S = 1800       # si el precálculo no avisa en 30 min (falla), se construye igual
 _buscar_indice = None                   # el índice listo (se sustituye entero, nunca se modifica)
 _buscar_indice_precalculo = threading.Event()
 _buscar_indice_estado = {"estado": "sin construir", "construcciones": 0, "con_indice": 0, "sin_indice": 0,
                          "precalculos": 0, "con_parche": 0, "parche_fichas": 0,
-                         "descartes": {}, "descarte_max_fichas": 0, "ultimo_descarte": None}
+                         "descartes": {}, "descarte_max_fichas": 0, "ultimo_descarte": None,
+                         "rehechos_por_desborde": 0}
 
 
 def _buscar_indice_descarte(motivo, fichas=None):
@@ -27822,6 +27827,28 @@ def _buscar_indice_construir():
             pass
 
 
+def _buscar_indice_desbordado(ix):
+    """17-12-2026: True si, desde que se construyó `ix`, han cambiado más fichas de las que admite el parche
+    (BUSCAR_INDICE_PARCHE_MAX): entonces ninguna búsqueda puede usarlo y conviene rehacerlo ya."""
+    try:
+        with _db_lock:
+            firma = _buscar_indice_firma(cerrojo_cogido=True)
+            if firma is None or firma[0][0] != ix.firma[0][0]:
+                return False
+            n = _db.execute("SELECT COUNT(*) FROM temp.buscar_indice_cambiadas WHERE n > ?",
+                            (ix.firma[0][1],)).fetchone()[0]
+        return n > BUSCAR_INDICE_PARCHE_MAX
+    except Exception:
+        return False
+
+
+def _buscar_indice_espera_rehacer(ix):
+    """Segundos mínimos entre reconstrucciones: los de siempre, o menos si el parche ya no da abasto."""
+    if ix is not None and _buscar_indice_desbordado(ix):
+        return BUSCAR_INDICE_DESBORDE_MIN_S
+    return BUSCAR_INDICE_MIN_ENTRE_S
+
+
 def _buscar_indice_bg():
     """Hilo de fondo: espera al primer precálculo (que va después de la carga del arranque y de la copia de arranque)
     y desde entonces mantiene el índice al día."""
@@ -27835,7 +27862,10 @@ def _buscar_indice_bg():
             ix = _buscar_indice
             hecho_precalculo = _buscar_indice_estado["precalculos"] != precalculos_vistos
             if ix is None or hecho_precalculo or _buscar_indice_firma() != ix.firma:
-                if ix is None or time.time() - ultimo >= BUSCAR_INDICE_MIN_ENTRE_S:
+                espera = BUSCAR_INDICE_MIN_ENTRE_S if ix is None else _buscar_indice_espera_rehacer(ix)
+                if ix is None or time.time() - ultimo >= espera:
+                    if ix is not None and espera < BUSCAR_INDICE_MIN_ENTRE_S:
+                        _buscar_indice_estado["rehechos_por_desborde"] += 1
                     precalculos = _buscar_indice_estado["precalculos"]
                     ultimo = time.time()
                     if _buscar_indice_construir() is not None:
