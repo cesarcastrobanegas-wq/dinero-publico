@@ -15,9 +15,18 @@ Cómo se aplica (app.py):
   3. La celda del administrador no enlaza al anuncio del BORME de esa persona.
 La sociedad y sus contratos siguen visibles. Sin EXCLUSION_CLAVE no se puede aplicar (se avisa en el registro).
 
+Oposición estimada en parte (medida «oposicion_parcial», 18-12-2026): todo lo anterior sigue igual, salvo en los
+contextos de la entrada («mostrar_en»): en la ficha de ESE municipio y junto a los contratos de ESA sociedad, el nombre
+vuelve a verse. Cada contexto es otra huella HMAC (persona + municipio + provincia + sociedad), así que el fichero
+tampoco dice qué municipio ni qué sociedad. En la ficha no va el nombre: va un hueco que el navegador rellena desde
+RUTA_DIFERIDA, bloqueada en robots.txt (ver app.py, _adm_parcial_*). La excepción solo vale mientras el BORME dé a esa
+persona como administrador vigente de esa sociedad: si cesa o la sociedad se extingue, se apaga sola.
+
 Uso (con EXCLUSION_CLAVE puesta; el nombre se pide por teclado y no queda en el historial):
   python backend/limitaciones_rgpd.py anadir        añade la huella del nombre que se escriba
   python backend/limitaciones_rgpd.py quitar        quita la huella (al levantarse la limitación)
+  python backend/limitaciones_rgpd.py parcial       oposición estimada en parte: se sigue sin ver, salvo en la ficha
+                                                    del municipio y junto a la sociedad que se escriban
 """
 import hashlib
 import hmac
@@ -33,6 +42,8 @@ import cargos_suprimidos as _cs   # noqa: E402  (misma normalización y misma cl
 
 FICHERO = os.path.join(BASE_DIR, "limitaciones_rgpd.json")
 AMBITO = "administrador_borme"
+MEDIDA_PARCIAL = "oposicion_parcial"
+RUTA_DIFERIDA = "/privado/administrador"   # bloqueada en robots.txt; la ficha pide aquí el nombre desde el navegador
 REEMPLAZO = {"es": "Nombre no mostrado", "ca": "Nom no mostrat", "gl": "Nome non mostrado", "eu": "Izena ez da erakusten"}
 
 
@@ -42,8 +53,49 @@ def huella(nombre, clave=None):
     if not clave:
         raise _cs.SinClave(f"falta la variable de entorno {_cs.CLAVE_ENV}")
     # palabras ordenadas: la misma huella para «Apellido Apellido, Nombre» y «Nombre Apellido Apellido»
-    palabras = " ".join(sorted(_cs._norm(nombre).replace(",", " ").split()))
+    palabras = _palabras(nombre)
     return hmac.new(clave, ("dp-limitacion-v1|" + AMBITO + "|" + palabras).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+_RE_RM = re.compile(r"\s*\(\s*r\.?\s*m\.?[^)]*\)\s*$")
+_RE_FORMA_FINAL = re.compile(
+    r"(?:\s+(?:sociedad (?:limitada|anonima)(?: unipersonal| laboral| profesional)?|"
+    r"s ?l ?u|s ?l ?l|s ?l ?p|s ?a ?u|s ?a ?l|s ?l|s ?a|s ?coop(?: v| and)?|scp|sc|cb|aie))+$")
+
+
+def clave_sociedad(s):
+    """Nombre de sociedad comparable: minúsculas sin tildes, sin signos, sin el «(R.M. ...)» del BORME y sin la forma
+    jurídica final («Metales X, S.L.» = «METALES X SL» = «Metales X Sociedad Limitada»)."""
+    s = _RE_RM.sub("", _cs._norm(s))
+    s = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", s.replace(".", ""))).strip()
+    return _RE_FORMA_FINAL.sub("", s).strip()
+
+
+def _palabras(nombre):
+    return " ".join(sorted(_cs._norm(nombre).replace(",", " ").split()))
+
+
+def huella_contexto(nombre, municipio, provincia, sociedad, clave=None):
+    """HMAC-SHA256 (hex) de «esta persona, en la ficha de este municipio, junto a esta sociedad»."""
+    clave = clave or _cs._clave()
+    if not clave:
+        raise _cs.SinClave(f"falta la variable de entorno {_cs.CLAVE_ENV}")
+    txt = "|".join(("dp-oposicion-parcial-v1", _palabras(nombre), _cs._norm(municipio), _cs._norm(provincia),
+                    clave_sociedad(sociedad)))
+    return hmac.new(clave, txt.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def cargar_contextos(ruta=None):
+    """Huellas de contexto de las entradas con oposición estimada en parte (ver arriba). Mismo fichero que cargar()."""
+    ruta = ruta or os.environ.get("LIMITACIONES_RGPD_FILE") or FICHERO
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return frozenset()                   # cargar() ya avisa si está roto
+    return frozenset(h for e in (d.get("entradas", []) if isinstance(d, dict) else [])
+                     if isinstance(e, dict) and e.get("ambito") == AMBITO and e.get("medida") == MEDIDA_PARCIAL
+                     for h in (e.get("mostrar_en") or []) if isinstance(h, str))
 
 
 def cargar(ruta=None):
@@ -150,14 +202,38 @@ def quitar(nombre, ruta=FICHERO):
     return True
 
 
+def parcial(nombre, municipio, provincia, sociedad, ruta=FICHERO):
+    """Oposición estimada en parte: la entrada de esa persona pasa a «oposicion_parcial» y gana el contexto. Si no
+    estaba en la lista, se añade."""
+    h, ctx = huella(nombre), huella_contexto(nombre, municipio, provincia, sociedad)
+    d = json.load(open(ruta, encoding="utf-8")) if os.path.exists(ruta) else {"entradas": []}
+    entradas = d.get("entradas", [])
+    e = next((x for x in entradas if x.get("huella") == h), None)
+    if e is None:
+        e = {"huella": h, "ambito": AMBITO}
+        entradas.append(e)
+    if e.get("medida") == MEDIDA_PARCIAL and ctx in (e.get("mostrar_en") or []):
+        return False
+    e["medida"] = MEDIDA_PARCIAL
+    e["mostrar_en"] = sorted(set(e.get("mostrar_en") or []) | {ctx})
+    _guardar(entradas, ruta)
+    return True
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] not in ("anadir", "quitar"):
+    if not argv or argv[0] not in ("anadir", "quitar", "parcial"):
         sys.exit(__doc__)
     if not _cs._clave():
         print(f"Falta la variable de entorno {_cs.CLAVE_ENV}.", file=sys.stderr)
         sys.exit(2)
     nombre = input("Nombre tal como sale en el BORME: ").strip()
+    if argv[0] == "parcial":
+        municipio = input("Municipio de la ficha: ").strip()
+        provincia = input("Provincia (clave de la web, p. ej. tarragona): ").strip()
+        sociedad = input("Sociedad junto a la que se muestra: ").strip()
+        print("Hecho." if parcial(nombre, municipio, provincia, sociedad) else "No había nada que cambiar.")
+        return
     hecho = (anadir if argv[0] == "anadir" else quitar)(nombre)
     print("Hecho." if hecho else "No había nada que cambiar.")
 

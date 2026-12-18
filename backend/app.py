@@ -2390,6 +2390,7 @@ _COOKIE_PETICION = contextvars.ContextVar("cookie_peticion", default="")  # cabe
 # 09-12-2026: IP del cliente de la petición en curso, SOLO para el límite por IP del formulario de /informe-gratis (ver
 # informe_gratis.py: va en memoria, con una huella que cambia en cada arranque; nunca se guarda).
 _IP_PETICION = contextvars.ContextVar("ip_peticion", default="")
+_UA_PETICION = contextvars.ContextVar("ua_peticion", default="")       # User-Agent (ruta diferida de nombres, 18-12)
 
 
 def _token_admin_valido(token):
@@ -2898,6 +2899,11 @@ except ImportError:
     import limitaciones_rgpd as _limitaciones_rgpd
 LIMITACIONES_RGPD = _limitaciones_rgpd.cargar()
 _ETAG_SAL_LIMITACIONES = ("|".join(sorted(LIMITACIONES_RGPD)).encode() if LIMITACIONES_RGPD else b"")
+# Oposición estimada en parte (18-12-2026): huellas de los contextos (ficha de un municipio + sociedad) donde el nombre
+# limitado sí se enseña, cargado desde el navegador. Ver _adm_parcial_registro y limitaciones_rgpd.py.
+LIMITACIONES_RGPD_PARCIALES = _limitaciones_rgpd.cargar_contextos()
+if LIMITACIONES_RGPD_PARCIALES:
+    _ETAG_SAL_LIMITACIONES += ("|parcial|" + "|".join(sorted(LIMITACIONES_RGPD_PARCIALES))).encode()
 
 
 def _cargar_alcaldes_concejales():
@@ -3692,12 +3698,81 @@ def _tapar_nombres_limitados(crudo, ruta):
     est = _lim_rgpd_estado()
     if est["rx"] is None:
         return crudo, 0
+    if ruta.split("?", 1)[0] == _limitaciones_rgpd.RUTA_DIFERIDA:
+        return crudo, 0          # la única ruta que da el nombre, y solo en sus contextos (_adm_parcial_resp)
     texto = crudo.decode("utf-8", "surrogateescape")
     if not est["rapida"].search(texto):
         return crudo, 0
     lang = next((l for l in ("ca", "gl", "eu") if ruta == f"/{l}" or ruta.startswith(f"/{l}/")), "es")
     texto, n = _limitaciones_rgpd.tapar(texto, est["rx"], lang)
     return (texto.encode("utf-8", "surrogateescape"), n) if n else (crudo, 0)
+
+
+# ─── Oposición estimada en parte (18-12-2026) ─────────────────────────────────────────────────────────────────────
+# Una persona con limitación (arriba) cuyo nombre SÍ debe verse en un sitio concreto: la ficha de un municipio, junto a
+# los contratos de una sociedad. El resto sigue igual (tapado en cualquier otra página, JSON, buscador, Índice...).
+#   - La ficha no lleva el nombre en el HTML: lleva un hueco (data-nosnippet) que el navegador rellena pidiéndolo a
+#     RUTA_DIFERIDA. Esa ruta está bloqueada en robots.txt, así que Google y Bing no la piden al representar la
+#     página y el nombre no llega a su índice; responde además con X-Robots-Tag noindex, sin caché, y nada a los
+#     robots. data-nosnippet es la segunda barrera (si algún día se leyera, no saldría en el resultado).
+#   - La ruta solo da el nombre si el contexto (persona + municipio + provincia + sociedad) está en la lista y el
+#     BORME de hoy sigue dando a esa persona como administrador de esa sociedad: si cesa, se apaga sola.
+#   - El buscador interno no devuelve nada por su nombre (_buscar_sin_limitados) ni por administrador.
+def _adm_parcial_registro(empresa, nif, municipio, provincia, nombre=None):
+    """El registro del BORME de la sociedad si su administrador vigente tiene la excepción en (municipio, provincia);
+    si no, None. `nombre`: el que enseña la fila (tiene que ser el mismo)."""
+    if not (LIMITACIONES_RGPD and LIMITACIONES_RGPD_PARCIALES and municipio and provincia and empresa):
+        return None
+    n = (nif or "").upper().strip()
+    b = _administrador_borme_info(empresa, "" if "*" in n else n)
+    if not b or not _lim_rgpd_es_limitado(b.get("nombre")):
+        return None
+    if nombre is not None and _cargos_suprimidos._norm(nombre) != _cargos_suprimidos._norm(b.get("nombre")):
+        return None
+    try:
+        h = _limitaciones_rgpd.huella_contexto(b["nombre"], municipio, provincia, b.get("sociedad_borme") or empresa)
+    except _cargos_suprimidos.SinClave:
+        return None
+    return b if h in LIMITACIONES_RGPD_PARCIALES else None
+
+
+def _adm_parcial_hueco(empresa, nif, municipio, provincia):
+    """El hueco de la ficha donde el navegador pone el nombre (ver _ADM_DIFERIDO_JS)."""
+    n = (nif or "").upper().strip()
+    return (f'<span class="adm-dif" data-nosnippet data-m="{esc(municipio)}" data-p="{esc(provincia)}" '
+            f'data-e="{esc(empresa)}" data-n="{esc("" if "*" in n else n)}">…</span>')
+
+
+_ADM_DIFERIDO_JS = (
+    "<script>(function(){var v={};document.querySelectorAll('.adm-dif').forEach(function(s){"
+    "var u='" + _limitaciones_rgpd.RUTA_DIFERIDA + "?'+new URLSearchParams({m:s.dataset.m,p:s.dataset.p,"
+    "e:s.dataset.e,n:s.dataset.n||''});"
+    "(v[u]=v[u]||fetch(u,{credentials:'omit'}).then(function(r){return r.ok?r.text():''})"
+    ".catch(function(){return ''})).then(function(t){if(t)s.textContent=t})})})();</script>")
+
+
+def _adm_parcial_resp(qs):
+    """GET RUTA_DIFERIDA?m=&p=&e=&n=: el nombre en texto, solo para un contexto con la excepción; 404 si no."""
+    cab = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet"}
+    if _RE_UA_BOT.search(_UA_PETICION.get() or ""):
+        return _resp("", code=403, content_type="text/plain; charset=utf-8", headers=cab)
+    g = lambda k: (qs.get(k) or [""])[0][:200]
+    b = _adm_parcial_registro(g("e"), g("n"), g("m"), g("p"))
+    if not b:
+        return _resp("", code=404, content_type="text/plain; charset=utf-8", headers=cab)
+    return _resp(b["nombre"], content_type="text/plain; charset=utf-8", headers=cab)
+
+
+def _q_es_nombre_limitado(q):
+    """¿La búsqueda es el nombre (o dos o más palabras del nombre) de una persona con limitación?"""
+    if not (LIMITACIONES_RGPD and q):
+        return False
+    est = _lim_rgpd_estado()
+    if est["rx"] is not None and est["rx"].search(q):
+        return True
+    qw = set(_cargos_suprimidos._norm(q).replace(",", " ").split())
+    return len(qw) >= 2 and any(qw <= set(n.replace(",", " ").split()) for n in est["nombres"])
+
 
 # ─── Solo el órgano de administración (decisiones de César, 2026-10-09) ───────────────────────────────────────────
 # 1. Apoderados y socios NO se muestran nunca: no son órgano de administración. Siguen en la tabla `directores` (no
@@ -22015,7 +22090,7 @@ def _adjudicatarias_repetidas(contratos):
             for c in cs}
 
 
-def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=None, repetida=False):
+def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=None, repetida=False, ficha=False):
     """Genera la fila <tr> de un contrato. Reutilizada por la vista de
     municipio y por los resultados de búsqueda global. `repetida`: nº de adjudicatarias con el mismo importe en su
     licitación (0 si no), ver _adjudicatarias_repetidas."""
@@ -22090,7 +22165,12 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
                 )
         else:
             match_html = ""
-        dir_html = (f'<div class="directivo">{esc(directivo)}</div>'
+        nombre_div = f'<div class="directivo">{esc(directivo)}</div>'
+        if (ficha and _lim_rgpd_es_limitado(directivo)    # oposición estimada en parte: el navegador pone el nombre
+                and _adm_parcial_registro(c.get("empresa", ""), c.get("nif", ""), municipio, provincia, directivo)):
+            hueco = _adm_parcial_hueco(c.get("empresa", ""), c.get("nif", ""), municipio, provincia)
+            nombre_div = f'<div class="directivo" data-nosnippet>{hueco}</div>'
+        dir_html = (f'{nombre_div}'
                      f'<div class="cargo">{esc(_cargo_txt(cargo_dir))}</div>'
                      f'{_borme_fuente_html(c.get("empresa", ""), c.get("nif", ""))}{match_html}')
     else:
@@ -24710,7 +24790,7 @@ def _directivo_menor(adjudicatari, nif=""):
     return nombre, cargo
 
 
-def _render_fila_contrato_menor(r):
+def _render_fila_contrato_menor(r, ficha=None):
     """Fila de la tabla de contratos menores locales -- compartida por todas
     las fuentes (Girona/RPC, Fuente Álamo, Mula, Molina de Segura...). No
     todas traen NIF ni URL por registro (ninguna de las cuatro fuentes de
@@ -24782,7 +24862,13 @@ def _render_fila_contrato_menor(r):
                     + f'<div class="cargo">{_t("Autónomo / persona física")}</div>'
                     f'<span class="noloc-nota">{origen}</span>{match_html}')
     elif dir_nombre:
-        dir_html = (f'<div class="directivo">{esc(dir_nombre)}</div>'
+        nombre_div = f'<div class="directivo">{esc(dir_nombre)}</div>'
+        # `ficha`: (municipio, provincia) de la ficha que se pinta; oposición estimada en parte (18-12-2026)
+        if (ficha and _lim_rgpd_es_limitado(dir_nombre)
+                and _adm_parcial_registro(adjudicatari, r.get("nif", ""), ficha[0], ficha[1], dir_nombre)):
+            hueco = _adm_parcial_hueco(adjudicatari, r.get("nif", ""), ficha[0], ficha[1])
+            nombre_div = f'<div class="directivo" data-nosnippet>{hueco}</div>'
+        dir_html = (f'{nombre_div}'
                      f'<div class="cargo">{esc(_cargo_txt(dir_cargo))}</div>'
                      f'{_borme_fuente_html(adjudicatari, r.get("nif", ""))}{match_html}')
     else:
@@ -25863,7 +25949,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
 
         repetidas = _adjudicatarias_repetidas(contratos_all)
         filas = "".join(_render_fila_contrato(c, municipio=muni_name_d, provincia=d.get("provincia", provincia),
-                                              repetida=repetidas.get(id(c), 0))
+                                              repetida=repetidas.get(id(c), 0), ficha=bool(muni_filter))
                          for c in contratos_shown)
 
         if not filas:
@@ -26049,7 +26135,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                 menors_shown = menors_muni[start_cm:start_cm + PAGE_SIZE]
             else:
                 menors_shown = menors_muni[:PAGE_SIZE]
-            filas_cm = "".join(_render_fila_contrato_menor(r) for r in menors_shown)
+            ficha_cm = (muni_name_d, d.get("provincia", provincia)) if muni_filter else None
+            filas_cm = "".join(_render_fila_contrato_menor(r, ficha=ficha_cm) for r in menors_shown)
 
             pag_cm_html = ""
             if total_cm_n > PAGE_SIZE:
@@ -26226,6 +26313,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
         indexar = _ficha_indexable(muni_display, prov_ficha)
         anuncios = _ficha_con_anuncios(muni_display, prov_ficha) and _ficha_de_datos_con_anuncio(
             _contratos_ficha(muni_display, prov_ficha))
+    if 'class="adm-dif"' in body:
+        body += _ADM_DIFERIDO_JS
     return _page_shell(titulo, body, description=descripcion, provincia=provincia, og_path=og_path,
                        indexar=indexar, show_ad_banner=anuncios)
 
@@ -28133,6 +28222,26 @@ def _totales_ficha(clave):
 
 
 def api_buscar(tipo, q, datos, provincia=None):
+    """El buscador avanzado (_api_buscar_crudo) sin personas con limitación (18-12-2026): buscar su nombre no da nada y
+    la pestaña Directivo no las enseña (no se cruza la persona con sus sociedades)."""
+    if _q_es_nombre_limitado((q or "").strip()):
+        vacio = {"tipo": tipo, "query": (q or "").strip()}
+        if tipo == "directivo":
+            return dict(vacio, grupos=[], n_empresas=0, total_importe=fmt_eur("0"))
+        if tipo == "empresa":
+            return dict(vacio, resultados=[], total_contratos=0, total_importe=fmt_eur("0"))
+        return dict(vacio, resultados=[])
+    r = _api_buscar_crudo(tipo, q, datos, provincia)
+    if tipo == "directivo" and LIMITACIONES_RGPD and isinstance(r, dict) and r.get("grupos"):
+        quedan = [g for g in r["grupos"] if not _lim_rgpd_es_limitado(g.get("directivo"))]
+        if len(quedan) != len(r["grupos"]):
+            r = dict(r, grupos=quedan, n_empresas=max(0, r.get("n_empresas", 0) - (len(r["grupos"]) - len(quedan))))
+            if all("total" in g for g in r["grupos"]) and r.get("n_empresas") == len(quedan):
+                r["total_importe"] = fmt_eur(str(sum(g["total"] for g in quedan)))
+    return r
+
+
+def _api_buscar_crudo(tipo, q, datos, provincia=None):
     """Backend del buscador avanzado (GET /api/buscar?tipo=...&q=...). Devuelve
     un dict JSON-serializable; ninguna búsqueda distingue mayúsculas ni acentos.
     `provincia`: la misma con la que se filtraron `datos` (None = toda España); la usa el índice en memoria."""
@@ -28713,13 +28822,16 @@ def render_busqueda_global_html(datos, q, provincia="murcia", pagina=1):
     q_norm = normalizar(q)
     resultados = []
     repetidas = {}
+    if _q_es_nombre_limitado(q):
+        datos = []                  # persona con limitación (18-12-2026): su nombre no da resultados
     for d in datos:
         muni = d.get("municipio", "")
         prov_d = d.get("provincia", "murcia")
         repetidas_d = _adjudicatarias_repetidas(d.get("contratos", []))
         for c in d.get("contratos", []):
+            dir_c = _directivo_contrato(c)[0]
             if (q_norm in normalizar(c.get("empresa", ""))
-                    or q_norm in normalizar(_directivo_contrato(c)[0])
+                    or (q_norm in normalizar(dir_c) and not _lim_rgpd_es_limitado(dir_c))
                     or q_norm in normalizar(muni)):
                 resultados.append((muni, prov_d, c))
                 if id(c) in repetidas_d:
@@ -35404,6 +35516,8 @@ def _route_get(path, qs, gzip_ok=False):
         # idioma): era lo que más pedían los rastreadores y a un buscador no le aportan nada, porque la ficha sin
         # paginar ya lleva el municipio. Cualquier dirección con pag= o pag_cm= (también pag_alc=, pag_idx=...).
         bloqueos += "Disallow: /*pag=\nDisallow: /*pag_\n"
+        # 18-12-2026: la ruta que da a los navegadores el nombre de una persona con oposición estimada en parte
+        bloqueos += "".join(f"Disallow: {pref}/privado/\n" for pref in ("", *(f"/{l}" for l in I18N_IDIOMAS)))
         # bloqueos ANTES de "Allow: /": hay rastreadores que aplican la primera regla que casa, no la más larga
         # 2026-11-06 (ancho de banda de Render, propuesta pendiente de César): fuera los rastreadores que solo recogen
         # textos para ENTRENAR modelos de IA (no traen visitas). Siguen permitidos Google y Bing, y también los que
@@ -35695,6 +35809,9 @@ def _route_get(path, qs, gzip_ok=False):
         code = 200 if job else 404
         body = json.dumps(job if job else {"status": "not_found"}, ensure_ascii=False)
         return _resp(body, content_type="application/json; charset=utf-8", code=code, gzip_ok=gzip_ok)
+
+    if path == _limitaciones_rgpd.RUTA_DIFERIDA:
+        return _adm_parcial_resp(qs)
 
     if path == "/api/buscar":
         tipo = qs.get("tipo", ["empresa"])[0]
@@ -37208,9 +37325,11 @@ def app(environ, start_response):
         t_ip = _IP_PETICION.set((environ.get("HTTP_X_FORWARDED_FOR", "") or environ.get("REMOTE_ADDR", "")
                                  or "").split(",")[0].strip())
         t_web = _EN_PETICION_WEB.set(True)          # lecturas sin el cerrojo compartido (ver _db_leer)
+        t_ua = _UA_PETICION.set(environ.get("HTTP_USER_AGENT", "") or "")
         try:
             respuesta = _app_wsgi(environ, _anotando)
         finally:
+            _UA_PETICION.reset(t_ua)
             _EN_PETICION_WEB.reset(t_web)
             _IP_PETICION.reset(t_ip)
             _COOKIE_PETICION.reset(t_cookie)
