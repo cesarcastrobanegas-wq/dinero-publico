@@ -32386,6 +32386,16 @@ _ROBOTS_IA_ENTRENAMIENTO = ("GPTBot", "CCBot", "ClaudeBot", "anthropic-ai", "Goo
 # robots.txt, y si no lo respeta irá al 403.
 _ROBOTS_SIN_VISITAS = ("AhrefsBot", "DotBot", "QlyzeBot", "ExaSearchBot")
 
+# 18-12-2026 (encargo de César, punto 8 del informe del panel): los buscadores de IA que citan la fuente recorrían todas
+# las fichas en los 4 idiomas (en 2 días: PerplexityBot ~9.000 peticiones, OAI-SearchBot ~6.500, Amzn-SearchBot ~5.800,
+# Claude-SearchBot ~3.500). Las versiones en gallego, catalán y euskera tienen los mismos datos que la castellana, así
+# que a estos solo se les deja la castellana: sus respuestas siguen pudiendo citar la ficha. Googlebot, bingbot y los
+# demás buscadores no cambian. Los de ENTRENAMIENTO siguen fuera del todo (_ROBOTS_IA_ENTRENAMIENTO, decisión de César
+# del 18-12: «cerrado del todo como está»). Los que solo abren una página cuando una persona lo pide (ChatGPT-User,
+# Claude-User, Perplexity-User) no son rastreadores y no van aquí.
+_ROBOTS_IA_SOLO_CASTELLANO = ("OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "Amzn-SearchBot", "DuckAssistBot",
+                              "MistralAI-Index", "YouBot")
+
 # «&amp;» copiado tal cual en la consulta (al principio o tras un «&»): ver la redirección de _app_wsgi
 _RE_QS_AMP = re.compile(r"(^|&)amp;")
 
@@ -35621,7 +35631,14 @@ def _route_get(path, qs, gzip_ok=False):
         # rastreadores aparte: solo dicen si Google o Apple pueden usar lo ya rastreado para entrenar; no tocan la
         # búsqueda. Bytespider y Amazonbot ya reciben un 403 (_RE_UA_BLOQUEADO); aquí quedan dichos también.
         ia = "".join(f"User-agent: {b}\n" for b in _ROBOTS_IA_ENTRENAMIENTO + _ROBOTS_SIN_VISITAS)
-        body = (f"{ia}Disallow: /\n\nUser-agent: *\nDisallow: /admin/\n{bloqueos}Allow: /\n\n"
+        # 18-12-2026: buscadores de IA, solo la versión en castellano (ver _ROBOTS_IA_SOLO_CASTELLANO). Un robot con
+        # grupo propio NO lee el de «*», así que su grupo repite todos los bloqueos (también /privado/ y /admin/).
+        # «/ca/» y «/ca$», nunca «/ca» a secas: cerraría también /casos y /convocatorias.
+        solo_es = "".join(f"User-agent: {b}\n" for b in _ROBOTS_IA_SOLO_CASTELLANO)
+        otros_idiomas = "".join(f"Disallow: /{l}/\nDisallow: /{l}$\n" for l in I18N_IDIOMAS)
+        body = (f"{ia}Disallow: /\n\n"
+                f"{solo_es}Disallow: /admin/\n{bloqueos}{otros_idiomas}Allow: /\n\n"
+                f"User-agent: *\nDisallow: /admin/\n{bloqueos}Allow: /\n\n"
                 f"Sitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/sitemap-empresas.xml\n"
                 f"Sitemap: {SITE_URL}/sitemap-noticias.xml\n")
         return _resp(body, content_type="text/plain; charset=utf-8", gzip_ok=gzip_ok)
