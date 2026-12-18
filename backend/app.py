@@ -17286,7 +17286,9 @@ _REVISION_EXCESO = "(suma / max(1.0, coalesce(json_extract(datos, '$.umbral'), 1
 _REVISION_ERROR = ("(datos LIKE '%probable error de la fuente%' OR datos LIKE '%probable error de clasificación%' "
                    "OR datos LIKE '%dato mal leído%')")
 _REVISION_DUDOSO = (f"({_REVISION_ERROR} OR datos LIKE '%fuentes distintas%' "
-                    "OR datos LIKE '%publicación duplicada%')")
+                    "OR datos LIKE '%publicación duplicada%' "
+                    # 18-12-2026: servicio o suministro que cabría como obra menor (ver indicios_contratos.py)
+                    "OR datos LIKE '%posible obra mal clasificada%')")
 # Persona física por el NIF que enseña la cola: DNI/NIE ya enmascarado ("***4567**", "****4567*") o enmascarado por la
 # fuente ("XXXXX364F"; Euskadi enmascara también CIF, que terminan en cifra). Vale también para los candidatos
 # guardados antes de que el bot trajera el aviso.
@@ -17340,6 +17342,55 @@ def _revision_registrar(huella, accion, detalle=""):
         _db.execute("INSERT INTO revision_registro VALUES (?, ?, ?, ?)",
                     (time.strftime("%Y-%m-%d %H:%M:%S"), huella, accion, detalle[:500]))
         _db.commit()
+
+
+def _revision_caso_de(c, publicados=None):
+    """El slug del caso publicado que cubre este candidato (ver _CASOS_COLA), o ""."""
+    casos = globals().get("_CASOS_COLA") or {}
+    if publicados is None:
+        publicados = {x["slug"] for x in globals().get("_CASOS", [])}
+    muni = normalizar(c.get("municipio", ""))
+    adj = normalizar(c.get("adjudicatario", ""))
+    objetos = normalizar(" ".join(k.get("descripcion", "") for k in c.get("contratos", [])))
+    for slug, regla in casos.items():
+        if slug not in publicados or normalizar(regla["municipio"]) != muni:
+            continue
+        if (any(normalizar(e) in adj for e in regla.get("empresa", []))
+                or any(normalizar(o) in objetos for o in regla.get("objeto", []))):
+            return slug
+    return ""
+
+
+def _revision_marcar_casos_publicados():
+    """Pendientes y en seguimiento que ya son un caso publicado -> «Convertido en caso», con la dirección del caso en
+    la nota. Al arrancar (la primera vez que se abre la cola) y después de cada pasada semanal. Devuelve cuántos."""
+    publicados = {x["slug"] for x in globals().get("_CASOS", [])}
+    with _db_lock:
+        filas = _db.execute("SELECT huella, datos, nota FROM revision_candidatos WHERE estado IN ('pendiente', "
+                            "'seguimiento')").fetchall()
+    marcar = []
+    for huella, datos, nota in filas:
+        try:
+            slug = _revision_caso_de(json.loads(datos), publicados)
+        except (ValueError, TypeError):
+            continue
+        if slug:
+            marcar.append((huella, slug, nota or ""))
+    if not marcar:
+        return 0
+    hoy = time.strftime("%Y-%m-%d %H:%M:%S")
+    with _db_lock:
+        _db.executemany("UPDATE revision_candidatos SET estado='caso', motivo='', revisado=?, nota=? WHERE huella=?",
+                        [(hoy, ((nota + " · ") if nota else "") + f"Publicado: /casos/{slug}", huella)
+                         for huella, slug, nota in marcar])
+        _db.commit()
+    for huella, slug, _nota in marcar:
+        _revision_registrar(huella, "caso", f"publicado: {slug}")
+    print(f"[revision] {len(marcar)} candidato(s) marcados como caso publicado", flush=True)
+    return len(marcar)
+
+
+_revision_casos_marcados = [False]
 
 
 def _revision_clave_candidato(c):
@@ -17455,7 +17506,9 @@ def _subir_revision_candidatos(crudo, forzar=False):
     por_regla = collections.Counter(f[1] for f in lote_ins)
     nuevos_90 = sum(1 for f in lote_ins if f[3] >= 90)
     aviso = _aviso_revision_por_correo(por_regla, nuevos_90) if nuevos else "sin novedades: no se envía"
+    casos = _revision_marcar_casos_publicados()
     return 200, {"nuevos": nuevos, "actualizados": actualizados, "retirados": len(retirados),
+                 "marcados_caso_publicado": casos,
                  "ya_descartados": saltados, "descartes_borrados": borrados, "lineas_con_error": malas,
                  "decisiones_trasladadas": len(trasladadas),
                  "aviso_correo": aviso}
@@ -17572,7 +17625,13 @@ def _revision_cola_html(qs, cookie):
     g = lambda k, d="": (qs.get(k, [d])[0] or d)
     estado = g("estado", "pendiente") if g("estado", "pendiente") in REVISION_ESTADOS else "pendiente"
     regla = g("regla") if g("regla") in REVISION_REGLAS else ""
-    categoria = g("categoria") if g("categoria") in ("general", "espectaculos", "emergencia") else ""
+    categoria = g("categoria") if g("categoria") in ("general", "espectaculos", "emergencia", "periodica") else ""
+    if not _revision_casos_marcados[0]:
+        _revision_casos_marcados[0] = True
+        try:
+            _revision_marcar_casos_publicados()
+        except Exception as e:                  # nunca deja el panel sin abrir
+            print(f"[revision] no se pudieron marcar los casos publicados: {type(e).__name__}: {e}", flush=True)
     comunidad = g("comunidad") if g("comunidad") in COMUNIDAD_AUTONOMA_LABEL else ""
     tipo = g("tipo") if g("tipo") in ("obras", "servicios", "suministros") else ""
     orden = g("orden", "exceso") if g("orden", "exceso") in REVISION_ORDENES else "exceso"
@@ -17596,13 +17655,17 @@ def _revision_cola_html(qs, cookie):
     campos = "huella, datos, estado, motivo, nota, detectado, revisado, vigente"
     def _consultar(exceso, orden_sql):
         if semana:
+            # 18-12-2026 (César): dentro de cada regla, las sociedades antes que las personas físicas (cuyo nombre no
+            # se puede publicar). Se leen más de los que se enseñan y se ordenan aquí, sin cambiar el orden de la SQL.
             filas = []
             for r in ([regla] if regla else list(REVISION_REGLAS)):
                 extra = "" if regla else " AND regla = ?"
-                filas += _db.execute(
+                varias = _db.execute(
                     f"SELECT {campos} FROM revision_candidatos WHERE {w}{extra} AND vigente = 1 AND categoria = '' "
                     f"AND NOT {_REVISION_DUDOSO} ORDER BY puntuacion DESC, {exceso} DESC LIMIT ?",
-                    args + ([] if regla else [r]) + [_REVISION_SEMANA_POR_REGLA]).fetchall()
+                    args + ([] if regla else [r]) + [_REVISION_SEMANA_POR_REGLA * 20]).fetchall()
+                varias.sort(key=lambda f: bool(_revision_persona_fisica(json.loads(f[1]))))   # estable
+                filas += varias[:_REVISION_SEMANA_POR_REGLA]
             return filas
         return _db.execute(f"SELECT {campos} FROM revision_candidatos WHERE {w} ORDER BY {orden_sql} "
                            f"LIMIT ? OFFSET ?", args + [REVISION_POR_PAGINA, (pag - 1) * REVISION_POR_PAGINA]).fetchall()
@@ -17628,7 +17691,9 @@ def _revision_cola_html(qs, cookie):
                + sel("estado", estado, [(k, f"{v} ({recuento.get(k, 0)})") for k, v in REVISION_ESTADOS.items()], "Estado")
                + sel("regla", regla, REVISION_REGLAS.items(), "Todas las reglas")
                + sel("categoria", categoria, [("general", "General"), ("espectaculos", "Espectáculos y fiestas"),
-                                               ("emergencia", "Emergencias")], "Todas las categorías")
+                                               ("emergencia", "Emergencias"),
+                                               ("periodica", "Compras periódicas (prensa, luz, combustible, comida)")],
+                     "Todas las categorías")
                + sel("comunidad", comunidad, sorted(COMUNIDAD_AUTONOMA_LABEL.items(), key=lambda x: normalizar(x[1])),
                      "Todas las comunidades")
                + sel("tipo", tipo, [("obras", "Obras"), ("servicios", "Servicios"), ("suministros", "Suministros")],
@@ -17667,7 +17732,8 @@ def _revision_cola_html(qs, cookie):
         marcas = "".join(f' <span class="cat err">{txt}</span>' for clave, txt in (
             ("probable error de clasificación", "probable error de clasificación"),
             ("probable error de la fuente", "probable error de la fuente"),
-            ("dato mal leído", "dato mal leído")) if any(clave in a for a in c.get("avisos", [])))
+            ("dato mal leído", "dato mal leído"), ("posible obra mal clasificada", "¿obra o IVA?"),
+            ("compra periódica", "compra periódica")) if any(clave in a for a in c.get("avisos", [])))
         if not vigente:
             avisos += '<div class="av">⚠ En la última pasada semanal ya no se detecta (los datos han cambiado).</div>'
         muni_q = quote_plus(c.get("municipio", ""))
@@ -30143,6 +30209,32 @@ _CASOS_PUBLICAR_20261214 = [
 ]
 _CASOS[1:1] = [{k: v for k, v in c.items() if k != "render"} for c in _CASOS_PUBLICAR_20261214]
 _CASOS_RENDER_POR_SLUG.update({c["slug"]: c["render"] for c in _CASOS_PUBLICAR_20261214})
+
+# Qué candidatos de la cola de revisión (/admin/revision) cubre cada caso publicado (18-12-2026, encargo de César: O Pino
+# y Cehegín seguían saliendo como pendientes en «los más claros»). Al publicar un caso salido de la cola se añade aquí
+# su línea: municipio (como lo escribe la cola) y la empresa (un trozo del nombre) o, si el adjudicatario es una persona
+# física, un trozo del objeto (nunca su nombre: el repositorio es público). _revision_marcar_casos_publicados los pasa
+# a «Convertido en caso» al arrancar y después de cada pasada semanal; solo los de casos que están en _CASOS.
+# prueba_revision_18_12.py comprueba que cada caso de fraccionamiento publicado tiene su línea.
+_CASOS_COLA = {
+    "sarrion-viviendas-municipales-contratos-menores": {"municipio": "Sarrión", "empresa": ["GUTIERREZ LIZANDRA"]},
+    "ourense-obras-accesibilidad-mismo-dia": {"municipio": "Ourense", "empresa": ["CONSERNOR"]},
+    "la-laguna-campamentos-verano-14990": {"municipio": "San Cristóbal de La Laguna", "empresa": ["GARABATO"]},
+    "utrera-piscinas-pedanias-contratos-menores": {"municipio": "Utrera", "objeto": ["PISCINA"]},
+    "villaseca-de-la-sagra-suministro-electrico-diez-contratos": {"municipio": "Villaseca de la Sagra",
+                                                                  "empresa": ["PLENITUDE"]},
+    "cortes-de-pallas-peones-ett-mismo-dia": {"municipio": "Cortes de Pallás", "empresa": ["SYNERGIE"]},
+    "cehegin-limpieza-edificios-14999": {"municipio": "Cehegín", "empresa": ["LIMCAMAR"]},
+    "fortuna-obra-fondos-europeos-cinco-contratos-menores": {"municipio": "Fortuna", "empresa": ["CUTIFOR", "MACHUCA"]},
+    "brena-baja-centro-de-dia-cuatro-contratos-14999": {"municipio": "Breña Baja", "empresa": ["YOUR TEAM"]},
+    "arroyomolinos-programa-infancia-cuatro-contratos": {"municipio": "Arroyomolinos", "empresa": ["ALAMEDILLAS"]},
+    "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": {"municipio": "Casas-Ibáñez", "empresa": ["SERRANOS"]},
+    "o-pino-mellora-accesos-cinco-contratos-mismo-dia": {"municipio": "O Pino", "empresa": ["COSMALCA"]},
+    "vilalba-atencion-temprana-contratos-14996": {"municipio": "Vilalba",
+                                                  "empresa": ["ORIENTACION DE ESTUDIOS COMERCIALES", "C.O.E.C"]},
+    "noia-estaciones-bombeo-dos-obras-mismo-dia": {"municipio": "Noia", "empresa": ["VIAQUA"]},
+    "contrato-menor-71-millones-viso-del-alcor": {"municipio": "Viso del Alcor, El", "objeto": ["VIA VERDE"]},
+}
 
 
 

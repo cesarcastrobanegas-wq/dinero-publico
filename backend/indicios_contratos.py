@@ -35,6 +35,16 @@ Limpieza de la cola (encargo de César del 12-10, tras ver que la encabezaban er
     reconocen por el NIF (DNI/NIE, entero o enmascarado); sin NIF y sin forma jurídica solo se avisa de que podría
     serlo, porque por la forma del nombre no se puede saber.
 
+Ajustes del 18-12-2026 (encargo de César, sin cambiar las huellas: lo ya decidido se conserva):
+  - Compras periódicas (categoría "periodica", -30 puntos, fuera de «los más claros» del panel): suscripciones y
+    prensa, energía eléctrica, combustible y alimentación/supermercado, cuando TODOS los contratos del candidato son
+    la compra misma (no obras, instalaciones, calderas, comedores ni publicidad). Se pagan por periodos y repetirlas
+    no indica un objeto partido. La publicidad institucional en medios NO entra (PUBLICIDAD_MEDIOS_ES_PERIODICA).
+  - Regla 2: un servicio o suministro de entre 40.000 € y 48.400 € (umbral de obras x 1,21) lleva el aviso de
+    posible obra mal clasificada o importe con IVA y -15 puntos. En la semana del 13-12 eran 13 de los 14 «más
+    claros» de la regla 2: la puntuación de exceso llegaba al máximo justo por debajo de 3 veces el umbral (45.000 €),
+    donde empieza el aviso de error de clasificación.
+
 Uso:
     python backend/indicios_contratos.py --cache cache.db --salida candidatos.ndjson.gz [--muestra 25]
 Sin --muestra solo imprime recuentos (se ejecuta en GitHub Actions, cuyo registro es público).
@@ -53,7 +63,47 @@ import unicodedata
 VERSION_REGLA_1 = "fraccionamiento-v2"
 VERSION_REGLA_2 = "menor-sobre-umbral-v1"
 FACTOR_IVA = 1.21
-PENALIZACION = {"espectaculos": 25, "emergencia": 20}
+PENALIZACION = {"espectaculos": 25, "emergencia": 20, "periodica": 30}
+# Compras periódicas (18-12-2026). Cada contrato del candidato tiene que casar con una de estas y con ninguna de
+# _RE_NO_PERIODICA. Medido con la cola del 18-12: ~175 de 8.473 pendientes (prensa y suscripciones ~140).
+_RE_PERIODICA = re.compile(
+    r"\b(SUSCRIPCI|SUBSCRICI|SUBSCRIPCI|SUBSCRIPC|PRENSA DIARIA|PRENSA ESCRITA|EJEMPLARES DE(L)? (DIARIO|PERIODICO|PRENSA)|"
+    r"PERIODICOS?\b|XORNAIS?\b|DIARIOS? (LOCAL|REGIONAL|DE INFORMACION)|HEMEROTECA)"
+    r"|\b(SUMINISTRO (DE )?(ENERGIA ELECTRICA|ELECTRICIDAD|LUZ)|SUMINISTRO ELECTRICO\b(?!.*(PROGRAMA|EVENTO|FIESTA|FERIA|"
+    r"GRUPO ELECTROGENO))|SUBMINISTRAMENT (D )?(ENERGIA|ELECTRICITAT)|SUBMINISTRACION (DE )?(ENERXIA|ELECTRICIDADE)|"
+    r"CONSUMO (DE )?(ENERGIA ELECTRICA|ELECTRICIDAD)|FACTURA(S|CION)? (DE )?(LA )?(LUZ|ENERGIA ELECTRICA|ELECTRICIDAD))"
+    r"|\b(SUMINISTRO|SUBMINISTR|ADQUISICION|COMPRA|ENTREGA|LITROS|REPOSTAJE|CONSUMO)\b.*\b(COMBUSTIBLE|CARBURANTE|"
+    r"GASOLEO|GASOIL|GASOLINA|DIESEL|PELLETS?|PROPANO|BUTANO|GAS NATURAL)\b|\bTARJETAS? (DE )?(COMBUSTIBLE|CARBURANTE|SOLRED)"
+    r"|\b(SUMINISTRO|SUBMINISTR|ADQUISICION|COMPRA|FACTURA)\b.*\b(ALIMENTOS|ALIMENTACION|COMESTIBLES|VIVERES|"
+    r"PRODUCTOS DE PRIMERA NECESIDAD|SUPERMERCADO)\b|\bVALES? (DE )?(COMPRA|ALIMENTOS)\b")
+_RE_NO_PERIODICA = re.compile(
+    r"\b(INSTALACI|IMPLANTACI|EQUIPAMIENTO|OBRAS?\b|MONTAJE|REFORMA|SUSTITUCI|CAMBIO DE|CALDERA|CALDEIRA|FOTOVOLTAIC|"
+    r"PANEL|ALUMBRADO|MATERIAL(ES)? (DE |ELECTRIC)|ANIMAL|ESPECIES|AQUARIUM|PIENSO|COMEDOR|CATERING|MENUS?\b|PUBLICIDAD|"
+    r"ANUNCIO|INSERCION|CAMPANA)")
+# Publicidad institucional en medios (Diari Segre en Lleida...): +42 candidatos en la cola del 18-12, ninguno entre
+# «los más claros». Apagado: repartir la publicidad entre medios es justo algo que merece mirarse. Decide César.
+PUBLICIDAD_MEDIOS_ES_PERIODICA = False
+_RE_MEDIO = re.compile(r"\b(DIARI|DIARIO|PERIODIC|PRENSA|EDITORIAL|EDICIONES|PUBLICACIONES|RADIO|TELEVISI|COMUNICACION|"
+                       r"MEDIA\b|NOTICIAS|LA VOZ DE|EL CORREO|HERALDO|LA OPINION|FARO DE VIGO|SEGRE)")
+_RE_PUBLICIDAD = re.compile(r"\b(PUBLICIDAD|DIFUSI|ANUNCI|INSERCI|CAMPANA|CAMPANYA|PUBLICITA|PROMOCION|COMUNICACION "
+                            r"INSTITUCIONAL)")
+
+
+def es_compra_periodica(descripciones, adjudicatario=""):
+    """True si TODOS los contratos son una compra periódica (ver _RE_PERIODICA)."""
+    d = [normalizar(x) for x in descripciones]
+    if not d:
+        return False
+    if all(_RE_PERIODICA.search(x) and not _RE_NO_PERIODICA.search(x) for x in d):
+        return True
+    return (PUBLICIDAD_MEDIOS_ES_PERIODICA and bool(_RE_MEDIO.search(normalizar(adjudicatario)))
+            and all(_RE_PUBLICIDAD.search(x) for x in d))
+
+
+AVISO_COMPRA_PERIODICA = ("compra periódica (prensa o suscripción, luz, combustible o alimentación): se paga por "
+                          "periodos; repetirla no indica por sí solo un objeto partido")
+AVISO_POSIBLE_OBRA = ("posible obra mal clasificada o importe con IVA: como obra cabría en un contrato menor (menos de "
+                      "40.000 € sin IVA); comprobar el tipo y el IVA en la fuente")
 _RE_ESPECTACULO = re.compile(r"ACTUACI|CONCIERT|CONCERT|ESPECT|ORQUEST|ARTIST|CACHE|FIESTA|FESTES|FESTIVAL|VERBENA|"
                              r"CHARANGA|DISCOMOVIL|GRUPO MUSICAL|MUSICA EN DIRECTO|PREGON|FUEGOS ARTIFICIALES")
 _RE_EMERGENCIA = re.compile(r"\bDANA\b|EMERGENCI|INCENDI|TEMPORAL DE (?:LLUVIA|VIENTO|NIEVE|MAR)|TEMPORALES|INUNDACI|RIADA|BORRASCA|CATASTROF|TORMENTA|"
@@ -283,6 +333,13 @@ def candidato_regla2(r, muni, t, fecha, imp):
         puntos["probable_error_de_clasificacion"] = -30
     categoria = "espectaculos" if _RE_ESPECTACULO.search(normalizar(r["descripcio"])) else (
         "emergencia" if _RE_EMERGENCIA.search(normalizar(r["descripcio"])) else "")
+    if not categoria and es_compra_periodica([r["descripcio"]], r["adjudicatari"]):
+        categoria = "periodica"
+        avisos.append(AVISO_COMPRA_PERIODICA)
+        puntos["categoria"] = -PENALIZACION["periodica"]
+    if t != "obras" and UMBRAL["obras"] <= imp < UMBRAL["obras"] * FACTOR_IVA:
+        avisos.append(AVISO_POSIBLE_OBRA)
+        puntos["posible_obra_o_iva"] = -15
     if categoria == "emergencia":
         return None          # la emergencia (art. 120 LCSP) no tiene el límite del contrato menor: no es un indicio
     avisos_adj, persona_fisica, resta = avisos_adjudicatario(r["adjudicatari"], r["organisme"], nif)
@@ -399,6 +456,9 @@ def analizar(cache, hoy):
             elif any(_RE_EMERGENCIA.search(normalizar(c["descripcion"])) for c in grupo):
                 categoria = "emergencia"
                 avisos.append("posible tramitación de emergencia (art. 120 LCSP: DANA, incendio, temporal...)")
+            elif es_compra_periodica([c["descripcion"] for c in grupo], grupo[0]["adjudicatario"]):
+                categoria = "periodica"
+                avisos.append(AVISO_COMPRA_PERIODICA)
             if categoria:
                 desglose["categoria"] = -PENALIZACION[categoria]
                 puntos = max(0, puntos - PENALIZACION[categoria])
