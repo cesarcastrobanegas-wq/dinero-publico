@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import ctypes, gc, sys as _sys
 import hmac
 from email.utils import parsedate_to_datetime
-from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urljoin
+from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urljoin, unquote
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -2661,7 +2661,9 @@ def _db_init():
             except sqlite3.OperationalError:
                 pass  # ya existe
         # (2026-10-13) importe de la fuente que no se da por bueno: ver _menor_importe_fiable.
-        for _col, _tipo in (("import_fuente", "REAL"), ("import_aviso", "TEXT")):
+        # (2026-12-19) lo que publica PLACE además del importe sin IVA; solo se guarda, ninguna página lo lee.
+        for _col, _tipo in (("import_fuente", "REAL"), ("import_aviso", "TEXT"), ("import_con_iva", "REAL"),
+                            ("presupuesto_sin_iva", "REAL"), ("presupuesto_con_iva", "REAL")):
             try:
                 _db.execute(f"ALTER TABLE contratos_menors_locales ADD COLUMN {_col} {_tipo}")
             except sqlite3.OperationalError:
@@ -8301,6 +8303,44 @@ def _ganador_tender_result(tr_block):
     return "", ""
 
 
+def _num_place(v):
+    """Importe de PLACE (texto) como número; None si no viene o no es un número."""
+    try:
+        return float((v or "").replace(",", "."))
+    except ValueError:
+        return None
+
+
+# ─── PRESUPUESTO E IMPORTE CON IVA (19-12-2026, encargo de César) ───────────────────────────────────────────────────
+# De cada contrato de PLACE se guarda lo que publica la fuente, sin y con IVA. SOLO SE GUARDA: ninguna página, regla,
+# suma ni ranking lee estos campos. Llevan nombre propio aunque el presupuesto sin IVA ya esté a veces en
+# `presupuesto_num` o `presupuesto_licitacion_num`: la regla R2 (reglas_importes.py) lee el segundo, y rellenarlo en
+# los contratos antiguos podría cambiar cifras de la web.
+#   presupuesto_sin_iva_num / presupuesto_con_iva_num   presupuesto base de licitación (de toda la licitación)
+#   adjudicado_sin_iva_num / adjudicado_con_iva_num     lo adjudicado a ESTA empresa (suma de sus lotes), aunque
+#                                                       importe_num sea otro porque lo adjudicado no sea fiable
+CAMPOS_IVA_PLACE = ("presupuesto_sin_iva_num", "presupuesto_con_iva_num", "adjudicado_sin_iva_num",
+                    "adjudicado_con_iva_num")
+
+
+def _presupuesto_iva_place(entry_xml):
+    """{"presupuesto_sin_iva_num", "presupuesto_con_iva_num"} de una licitación, solo con lo que trae (> 0)."""
+    pp_m = _RE_PROCUREMENT_PROJECT.search(entry_xml)
+    budget = _re_tag_block("BudgetAmount", pp_m.group(1)) if pp_m else ""
+    out = {}
+    for campo, tag in (("presupuesto_sin_iva_num", "TaxExclusiveAmount"), ("presupuesto_con_iva_num", "TotalAmount")):
+        v = _num_place(_re_tag(tag, budget)) if budget else None
+        if v and v > 0:
+            out[campo] = round(v, 2)
+    return out
+
+
+def _adjudicado_iva_place(a):
+    """{"adjudicado_sin_iva_num", "adjudicado_con_iva_num"} de un adjudicatario de _adjudicaciones_place (> 0)."""
+    return {campo: round(a[k], 2) for campo, k in (("adjudicado_sin_iva_num", "importe"),
+                                                   ("adjudicado_con_iva_num", "importe_con_iva")) if a.get(k) and a[k] > 0}
+
+
 def _adjudicaciones_place(entry_xml):
     """Adjudicatarios de una licitación de PLACE, agrupados por empresa en orden de aparición:
     [{"empresa", "nif", "importe" (float, suma sin impuestos de sus lotes; None si algún lote no lo trae),
@@ -8316,13 +8356,14 @@ def _adjudicaciones_place(entry_xml):
         empresa, nif = _ganador_tender_result(tr_block)
         if not empresa:
             continue
-        importes, lotes = [], []
+        importes, lotes, con_iva = [], [], []
         for atp_m in _RE_AWARDED_PROJECT.finditer(tr_block):
             atp = atp_m.group(1)
             lote = _re_tag("ProcurementProjectLotID", atp)
             if lote:
                 lotes.append(lote)
             lmt = _re_tag_block("LegalMonetaryTotal", atp)
+            con_iva.append(_num_place(_re_tag("PayableAmount", lmt)) if lmt else None)
             v = (_re_tag("TaxExclusiveAmount", lmt) or _re_tag("PayableAmount", lmt)) if lmt else ""
             try:
                 importes.append(float(v.replace(",", ".")))
@@ -8331,7 +8372,11 @@ def _adjudicaciones_place(entry_xml):
         if not importes:
             importes = [None]
         g = grupos.setdefault(nif or normalizar(empresa), {"empresa": empresa, "nif": nif, "importe": 0.0,
-                                                           "lotes": [], "resultado_code": rc})
+                                                           "importe_con_iva": 0.0, "lotes": [], "resultado_code": rc})
+        if g["importe_con_iva"] is not None and con_iva and None not in con_iva:
+            g["importe_con_iva"] += sum(con_iva)
+        else:
+            g["importe_con_iva"] = None
         if g["importe"] is not None and None not in importes:
             g["importe"] += sum(importes)
         else:
@@ -8575,6 +8620,7 @@ def _entry_to_contratos(entry_xml):
         base["resultado_code"] = adjs[0]["resultado_code"] or resultado_code
     # Reglas de importes (07-12-2026): tipo de contrato, sistema (acuerdo marco...), valor estimado y presupuesto
     base.update(_codigos_place(entry_xml))
+    base.update(_presupuesto_iva_place(entry_xml))       # 19-12-2026: solo se guarda (ver CAMPOS_IVA_PLACE)
     if len(adjs) > 1:
         base["n_adjudicatarios"] = len(adjs)
     if url and len(adjs) > 1 and not _adjudicado_fiable(adjs, presupuesto_num):
@@ -8587,17 +8633,21 @@ def _entry_to_contratos(entry_xml):
                 c = dict(base, empresa=a["empresa"], nif=a["nif"], importe=fmt_eur(f"{reparto[i]:.2f}"),
                          importe_num=reparto[i], importe_tipo="presupuesto_lotes", lotes=a["lotes"],
                          resultado_code=a["resultado_code"] or resultado_code)
+                c.update(_adjudicado_iva_place(a))
                 if i:
                     c["url"] = f"{url}#adj-{a['nif'] or i}"
                 filas.append(c)
             return filas
     if not url or not _adjudicado_fiable(adjs, presupuesto_num):
+        if len(adjs) == 1:
+            base.update(_adjudicado_iva_place(adjs[0]))
         return [base]
     filas = []
     for i, a in enumerate(adjs):
         c = dict(base, empresa=a["empresa"], nif=a["nif"], importe=fmt_eur(f"{a['importe']:.2f}"),
                  importe_num=round(a["importe"], 2), importe_tipo="adjudicado",
                  resultado_code=a["resultado_code"] or resultado_code)
+        c.update(_adjudicado_iva_place(a))
         if len(adjs) > 1 or len(a["lotes"]) > 1:
             c["lotes"] = a["lotes"]
         if i:
@@ -12153,6 +12203,93 @@ def _aplicar_tipos_place():
         print(f"[startup] tipos_contrato_place: ERROR, no se aplico ({type(e).__name__}: {e})", flush=True)
 
 
+# ─── Presupuesto e importe con IVA del histórico de PLACE (19-12-2026) ─────────────────────────────────────────────
+# Rellena UNA VEZ los CAMPOS_IVA_PLACE de los contratos ya guardados con el fichero de generar_importes_iva_place.py
+# ({clave: [presupuesto sin IVA, con IVA, [[adjudicado sin IVA, con IVA], ...]]}, sin nombres ni NIF). La clave son los
+# primeros 12 caracteres del idEvl. Solo AÑADE esos campos: ningún otro cambia. Con varias adjudicatarias, la empresa se
+# reconoce por su importe adjudicado sin IVA; si no casa con una sola, ese contrato se queda sin los dos de adjudicado.
+IMPORTES_IVA_PLACE_FILE = os.path.join(BASE_DIR, "importes_iva_place.json.gz")
+_IMPORTES_IVA_PLACE_CLAVE = "importes_iva_place_sha"
+
+
+def _clave_idevl(url):
+    m = _RE_IDEVL.search(url or "")
+    return unquote(m.group(1))[:12] if m else ""
+
+
+def _rellenar_iva_place(contratos, lic):
+    """Añade los CAMPOS_IVA_PLACE a los contratos de PLACE que no los tienen. Devuelve cuántos ha tocado."""
+    tocados = 0
+    for c in contratos:
+        if c.get("fuente") != "PLACE" or any(k in c for k in CAMPOS_IVA_PLACE):
+            continue
+        reg = lic.get(_clave_idevl(c.get("url")))
+        if not reg:
+            continue
+        pres, pres_iva, adjs = reg
+        nuevos = {"presupuesto_sin_iva_num": pres, "presupuesto_con_iva_num": pres_iva}
+        if len(adjs) == 1 and "#adj-" not in (c.get("url") or ""):
+            cand = adjs
+        else:
+            cand = [a for a in adjs if a[0] and abs(a[0] - (c.get("importe_num") or 0)) < 0.01]
+            cand = cand if c.get("importe_tipo") == "adjudicado" and len({tuple(a) for a in cand}) == 1 else []
+        if cand:
+            nuevos["adjudicado_sin_iva_num"], nuevos["adjudicado_con_iva_num"] = cand[0]
+        nuevos = {k: v for k, v in nuevos.items() if v}
+        if nuevos:
+            c.update(nuevos)
+            tocados += 1
+    return tocados
+
+
+def _aplicar_importes_iva_place():
+    """Ver la cabecera. Idempotente por hash en `settings`, como _aplicar_tipos_place; una ficha cada vez."""
+    if not _DISCO_CONFIABLE or not os.path.exists(IMPORTES_IVA_PLACE_FILE):
+        return
+    try:
+        with open(IMPORTES_IVA_PLACE_FILE, "rb") as f:
+            crudo = f.read()
+        huella = hashlib.sha256(crudo).hexdigest()[:16]
+        with _db_lock:
+            fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (_IMPORTES_IVA_PLACE_CLAVE,)).fetchone()
+        if fila and fila[0] == huella:
+            return
+        lic = json.loads(_gzip.decompress(crudo).decode("utf-8"))["lic"]
+        del crudo
+        n_fichas = n_contratos = 0
+        for tabla, col in (("municipios", "municipio"), ("entidades_locales", "clave")):
+            try:
+                with _db_lock:
+                    claves = [k for (k,) in _db.execute(f"SELECT {col} FROM {tabla}")]
+            except sqlite3.OperationalError:
+                continue
+            for key in claves:
+                with _db_lock:
+                    row = _db.execute(f"SELECT data FROM {tabla} WHERE {col}=?", (key,)).fetchone()
+                if not row or "PLACE" not in row[0]:
+                    continue
+                try:
+                    d = json.loads(row[0])
+                except ValueError:
+                    continue
+                tocados = _rellenar_iva_place(d.get("contratos") or [], lic)
+                if not tocados:
+                    continue
+                with _db_lock:
+                    _db.execute(f"UPDATE {tabla} SET data=? WHERE {col}=?", (json.dumps(d, ensure_ascii=False), key))
+                    _db.commit()
+                n_fichas += 1
+                n_contratos += tocados
+        with _db_lock:
+            _db.execute("INSERT INTO settings (clave, valor) VALUES (?, ?) "
+                        "ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor", (_IMPORTES_IVA_PLACE_CLAVE, huella))
+            _db.commit()
+        print(f"[startup] importes_iva_place: presupuesto e importe con IVA añadidos a {n_contratos} contratos en "
+              f"{n_fichas} fichas ({len(lic)} licitaciones en el fichero)", flush=True)
+    except Exception as e:
+        print(f"[startup] importes_iva_place: ERROR, no se aplicó ({type(e).__name__}: {e})", flush=True)
+
+
 # ─── Contratos de PLACE con fondos europeos (2026-10-17, encargo de César) ──────────────────────────────────────────
 # PLACE publica en cada licitación los programas que la financian (cbc:FundingProgramCode, lista FundingProgramCode-2.08).
 # El analizador lo guarda desde hoy en lo nuevo (campo `fondos_ue`); lo ya guardado se marca con el fichero de
@@ -12938,21 +13075,26 @@ def _guardar_contratos_menors_locales(registros):
                 """INSERT INTO contratos_menors_locales
                    (id, municipio, provincia, fuente, organisme, adjudicatari, nif,
                     import_num, data_adjudicacio, tipus_contracte, descripcio, codi_cpv,
-                    exercici, ts, import_fuente, import_aviso)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    exercici, ts, import_fuente, import_aviso, import_con_iva, presupuesto_sin_iva,
+                    presupuesto_con_iva)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(id) DO UPDATE SET
                      municipio=excluded.municipio, provincia=excluded.provincia,
                      fuente=excluded.fuente, organisme=excluded.organisme,
                      adjudicatari=excluded.adjudicatari, nif=excluded.nif,
                      import_num=excluded.import_num,
                      import_fuente=excluded.import_fuente, import_aviso=excluded.import_aviso,
+                     import_con_iva=COALESCE(excluded.import_con_iva, import_con_iva),
+                     presupuesto_sin_iva=COALESCE(excluded.presupuesto_sin_iva, presupuesto_sin_iva),
+                     presupuesto_con_iva=COALESCE(excluded.presupuesto_con_iva, presupuesto_con_iva),
                      data_adjudicacio=excluded.data_adjudicacio,
                      tipus_contracte=excluded.tipus_contracte, descripcio=excluded.descripcio,
                      codi_cpv=excluded.codi_cpv, exercici=excluded.exercici, ts=excluded.ts""",
                 (r["id"], r["municipio"], r.get("provincia", ""), r.get("fuente", ""),
                  r["organisme"], r["adjudicatari"], r.get("nif", ""), _menor_importe_fiable(r)[0],
                  r["data_adjudicacio"], r["tipus_contracte"], r["descripcio"], r["codi_cpv"],
-                 r["exercici"], ahora, *_menor_importe_fiable(r)[1:]),
+                 r["exercici"], ahora, *_menor_importe_fiable(r)[1:], r.get("import_con_iva"),
+                 r.get("presupuesto_sin_iva"), r.get("presupuesto_con_iva")),
             )
         _db.commit()
     propios = [r for r in registros if r.get("fuente") != FUENTE_CM_PLACE]
@@ -19180,6 +19322,7 @@ def _inicializar_datos():
     _aplicar_importe_adjudicado_place()
     _aplicar_fechas_formales()            # después de los backfills: rellena la fecha de lo que haya guardado
     _aplicar_tipos_place()                # códigos de PLACE para las reglas de importes R1-R6 (07-12-2026)
+    _aplicar_importes_iva_place()         # presupuesto e importe con IVA, solo guardados (19-12-2026)
     _aplicar_fondos_ue_place()            # marca de fondos europeos (PLACE) y resumen de /fondos-ue
     _depurar_asignacion_place_por_nombre()
     corte = time.time() - RESULT_CACHE_TTL

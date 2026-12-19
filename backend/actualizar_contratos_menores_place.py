@@ -12,7 +12,8 @@ Decisiones (propuestas el 2026-09-29 y aplicadas al conectar el feed el 2026-09-
   DIR3 del órgano (L01<INE><dígito>) o de su NIF (P<INE>00<letra>), aprendido de los contratos que sí se asignaron
   por nombre. Las entidades locales menores (DIR3 L04..., NIF propio) NO se asignan al municipio: son otra entidad.
 - Importe: el SIN IVA del feed (TaxExclusiveAmount del adjudicado, 99,4 % de cobertura). Se guarda también el
-  importe con IVA en `import_con_iva`, solo para emparejar duplicados con fuentes propias (ver app.py).
+  importe con IVA en `import_con_iva`, para emparejar duplicados con fuentes propias (ver app.py), y desde el
+  19-12-2026 el presupuesto de licitación (`presupuesto_sin_iva`, `presupuesto_con_iva`). Se guardan, no se enseñan.
 - Duplicados con fuentes propias: los resuelve app.py al cargar (_cargar_contratos_menores_place: manda la fuente
   propia), no este script.
 - Ventana: adjudicación desde MENORES_DESDE_FECHA (2021-09-01). Cada ZIP mensual trae los contratos ACTUALIZADOS ese
@@ -157,6 +158,7 @@ def parsear(e):
     wp = _g(r"<cac:WinningParty>(.*?)</cac:WinningParty>", e)
     alt = _g(r"<cac:AwardedTenderedProject>(.*?)</cac:AwardedTenderedProject>", e)
     pp = _g(r"<cac:ProcurementProject>(.*?)</cac:ProcurementProject>", e)
+    presupuesto = _g(r"<cac:BudgetAmount>(.*?)</cac:BudgetAmount>", pp)
     return {
         "id": _g(r"<id>[^<]*/(\d+)</id>", e) or _g(r"<id>([^<]+)</id>", e),
         "updated": _g(r"<updated>([^<]+)</updated>", e),
@@ -171,6 +173,9 @@ def parsear(e):
         "fecha": _g(r"<cbc:AwardDate>([^<]+)</cbc:AwardDate>", e)[:10],
         "sin_iva": _num(_g(r'<cbc:TaxExclusiveAmount currencyID="EUR">([^<]+)<', alt)),
         "con_iva": _num(_g(r'<cbc:PayableAmount currencyID="EUR">([^<]+)<', alt)),
+        # 19-12-2026 (encargo de César): presupuesto de licitación, sin y con IVA. Solo se guarda; no se enseña.
+        "pres_sin_iva": _num(_g(r'<cbc:TaxExclusiveAmount currencyID="EUR">([^<]+)<', presupuesto)),
+        "pres_con_iva": _num(_g(r'<cbc:TotalAmount currencyID="EUR">([^<]+)<', presupuesto)),
         "adj": _g(r"<cac:PartyName>\s*<cbc:Name>([^<]+)</cbc:Name>", wp),
         "nif_adj": _g(r"<cac:PartyIdentification>\s*<cbc:ID[^>]*>([^<]+)</cbc:ID>", wp),
         "tipo": TIPOS.get(_g(r"<cbc:TypeCode[^>]*>([^<]+)</cbc:TypeCode>", pp), ""),
@@ -495,7 +500,9 @@ def fase_generar(meses, zips, A):
         por_anio[r["fecha"][:7]].append({
             "id": f"{FUENTE}::{k}", "municipio": m, "provincia": prov, "fuente": FUENTE,
             "organisme": r["organo"], "adjudicatari": r["adj"], "nif": r["nif_adj"],
-            "import_num": r["sin_iva"], "import_con_iva": r["con_iva"], "data_adjudicacio": r["fecha"],
+            "import_num": r["sin_iva"], "import_con_iva": r["con_iva"],
+            "presupuesto_sin_iva": r["pres_sin_iva"], "presupuesto_con_iva": r["pres_con_iva"],
+            "data_adjudicacio": r["fecha"],
             "tipus_contracte": r["tipo"], "descripcio": r["titulo"], "codi_cpv": r["cpv"],
             "exercici": r["fecha"][:4]})
     log(f"fuera de alcance (agregador regional propio): {dict(fuera)}")
