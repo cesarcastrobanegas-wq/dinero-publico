@@ -105,7 +105,7 @@ jobs:
           # El repositorio es público: ningún DNI/NIE completo de persona física llega a git (2026-10-11).
           python backend/enmascarar_nif.py --texto --aplicar 'backend/contratos_menores_place_*.json.gz'
           python backend/enmascarar_nif.py --texto --comprobar 'backend/contratos_menores_place_*.json.gz'
-          git add backend/contratos_menores_place_*.json.gz
+          git add backend/contratos_menores_place_*.json.gz backend/place_menores_duplicados.json
           if git diff --cached --quiet; then
             echo "Nada que guardar."
             exit 0

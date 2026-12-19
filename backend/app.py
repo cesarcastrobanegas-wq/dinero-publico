@@ -13711,7 +13711,9 @@ def _archivar_duplicados_feed_place():
     if not _DISCO_CONFIABLE or not os.path.exists(PLACE_MENORES_DUPLICADOS_FILE):
         return 0
     with open(PLACE_MENORES_DUPLICADOS_FILE, encoding="utf-8") as f:
-        sobrantes = json.load(f).get("sobrantes", {})
+        lista = json.load(f)
+    # 19-12-2026: "sobrantes" la actualiza el generador en cada pasada; "revisados", a mano (contrato y su factura)
+    sobrantes = {**lista.get("sobrantes", {}), **lista.get("revisados", {})}
     if not sobrantes:
         return 0
     with _db_lock:
