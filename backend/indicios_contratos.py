@@ -104,9 +104,36 @@ AVISO_COMPRA_PERIODICA = ("compra periódica (prensa o suscripción, luz, combus
                           "periodos; repetirla no indica por sí solo un objeto partido")
 AVISO_POSIBLE_OBRA = ("posible obra mal clasificada o importe con IVA: como obra cabría en un contrato menor (menos de "
                       "40.000 € sin IVA); comprobar el tipo y el IVA en la fuente")
-_RE_ESPECTACULO = re.compile(r"ACTUACI|CONCIERT|CONCERT|ESPECT|ORQUEST|ARTIST|CACHE|FIESTA|FESTES|FESTIVAL|VERBENA|"
-                             r"CHARANGA|DISCOMOVIL|GRUPO MUSICAL|MUSICA EN DIRECTO|PREGON|FUEGOS ARTIFICIALES")
-_RE_EMERGENCIA = re.compile(r"\bDANA\b|EMERGENCI|INCENDI|TEMPORAL DE (?:LLUVIA|VIENTO|NIEVE|MAR)|TEMPORALES|INUNDACI|RIADA|BORRASCA|CATASTROF|TORMENTA|"
+_RE_ESPECTACULO = re.compile(r"CONCIERT|CONCERT|ESPECT|ORQUEST|ARTIST|CACHE|FIESTA|FESTES|FESTIVAL|VERBENA|"
+                             r"CHARANGA|DISCOMOVIL|GRUPO MUSICAL|MUSICA EN DIRECTO|PREGON|FUEGOS ARTIFICIALES|"
+                             r"ACTUACI\w* (?:\w+ ){0,2}(?:MUSICAL|TEATRAL|ESTELAR)")
+# «Actuación» sola (20-12-2026): puede ser un artista («Actuación de un grupo») o una obra («Actuaciones de
+# pavimentación», «Actuación 2 abastecimiento»). Cuenta como espectáculo salvo que el objeto hable de obras, proyectos,
+# planes o emergencias. Una palabra artística de las de arriba manda siempre.
+_RE_ACTUACION = re.compile(r"\bACTUACI")
+_RE_ACTUACION_NO_ARTISTICA = re.compile(
+    r"\b(?:OBRAS?|OBRES|PROYECTOS?|PROXECTOS?|PROJECTES?|ANTEPROYECTOS?|REDACCI|MEMORIA|DIRECCI\w+ (?:DE |D )?(?:LA )?OBRA|"
+    r"SEGURIDAD Y SALUD|MEJORAS?|MELLORA|MILLORA|REPARA|REHABILITA|REFORMA|RENOVACI|REPOSICI|REESTRUTURA|REESTRUCTURA|"
+    r"CONSTRUC|INSTALACI\w+ (?:DE |D )?(?:NUEV|ESTRUCTURA|ELECTRIC)|ADECUACI|ACONDICIONA|CONSERVACI|CONSOLIDACI|"
+    r"ESTABILIZACI|TALUD|PAVIMENT|ASFALT|FIRME|VIAS PUBLICAS|VIALES?|CAMINOS|CAMINO RURAL|CARRETERA|ACCESIBILIDAD|SANEAMIENTO|"
+    r"SANEAMENTO|SANEJAMENT|ABASTEC|ALCANTARILLA|COLECTOR|DEPURADORA|BOMBEO|ALUMBRADO|ENLLUMENAT|LUMINARIA|LLUMINARIA|"
+    r"PERDAS NA REDE|REDES DE|EDIFICIOS?|VIVIENDAS?|SOLERA|MURO|DERRIBO|DEMOLICI|VALLADO|PABELLON|BARRANCO|BARRANC|"
+    r"CAUCE|FORESTAL|SILVICOL|SILVICULTURA|PODA|ARBOLADO|ARBRAT|ARBORADA|RESIDUOS|ENERGETIC|TERMICA|"
+    r"INFRAESTRUCTURA|INFRAESTRUTURA|SOSTENIB|SUBVENCION PARA|AYUDAS|PLAN DE|PLANES DE|PMUS|PSTD|PSTV|PST|EDUSI|PFEA|"
+    r"PIMA|PROGRAMA DE (?:FORMACION|EMPLEO)|EMERGENCI|EMERXENCI|URGENCI|URXENCI|DANA|INUNDACI|TEMPORAL|INCENDI|"
+    r"DESPRENDIMIENTO|DERRUMBE|BARROS|PROTOCOLO|ASISTENCIA TEC|MANTENI|DOCENCI)"
+    r"|\bACTUACI\w* (?:(?:N|NO|NUM|B|MA|FMA)? ?\d{1,2}\b(?! DE [A-Z]{4}))|\bACTUACION? [IVX]+\b")
+
+
+def es_espectaculo(descripcion, tipo=""):
+    """Artistas, fiestas y conciertos. Un contrato de obras no es un espectáculo solo por decir «actuación»."""
+    d = normalizar(descripcion)
+    if _RE_ESPECTACULO.search(d):
+        return True
+    return (tipo != "obras" and bool(_RE_ACTUACION.search(d)) and not _RE_ACTUACION_NO_ARTISTICA.search(d))
+
+
+_RE_EMERGENCIA = re.compile(r"\bDANA\b|EMERGENCI|EMERXENCI|INCENDI|TEMPORAL DE (?:LLUVIA|VIENTO|NIEVE|MAR)|TEMPORALES|INUNDACI|RIADA|BORRASCA|CATASTROF|TORMENTA|"
                             r"GOTA FRIA|DESPRENDIMIENTO|DERRUMBE|ERUPCI|VOLCAN")
 UMBRAL = {"obras": 40000.0, "servicios": 15000.0, "suministros": 15000.0}
 VENTANA_DIAS = 30
@@ -331,7 +358,7 @@ def candidato_regla2(r, muni, t, fecha, imp):
     elif ratio > FACTOR_ERROR_CLASIFICACION:
         avisos.append(AVISO_ERROR_CLASIFICACION)
         puntos["probable_error_de_clasificacion"] = -30
-    categoria = "espectaculos" if _RE_ESPECTACULO.search(normalizar(r["descripcio"])) else (
+    categoria = "espectaculos" if es_espectaculo(r["descripcio"], t) else (
         "emergencia" if _RE_EMERGENCIA.search(normalizar(r["descripcio"])) else "")
     if not categoria and es_compra_periodica([r["descripcio"]], r["adjudicatari"]):
         categoria = "periodica"
@@ -449,7 +476,7 @@ def analizar(cache, hoy):
             if len({c["fuente"] for c in grupo}) > 1:
                 avisos.append("contratos de fuentes distintas: comprobar que no son el mismo contrato duplicado")
             categoria = ""
-            if all(_RE_ESPECTACULO.search(normalizar(c["descripcion"])) for c in grupo):
+            if all(es_espectaculo(c["descripcion"], t) for c in grupo):
                 categoria = "espectaculos"
                 avisos.append("espectáculos o fiestas: contratar a artistas distintos puede justificarse por "
                               "exclusividad; revisar si es una misma programación partida")
