@@ -17449,6 +17449,9 @@ def _revision_persona_fisica(c):
 REVISION_ORDENES = {"exceso": ("Más veces por encima del umbral", f"{_REVISION_ERROR} ASC, {_REVISION_EXCESO} DESC, puntuacion DESC"),
                     "importe": ("Mayor importe", f"{_REVISION_ERROR} ASC, suma DESC"),
                     "puntuacion": ("Mayor puntuación del bot", "puntuacion DESC, suma DESC")}
+# Tramos de puntuación (19-12-2026, encargo de César: ver toda la cola y cuántos quedan con 80 o más)
+REVISION_TRAMOS = {"80": ("80 o más", "puntuacion >= 80"), "70": ("De 70 a 79", "puntuacion >= 70 AND puntuacion < 80"),
+                   "0": ("Menos de 70", "puntuacion < 70")}
 _REVISION_SEMANA_POR_REGLA = 5
 _revision_fallos = collections.deque()          # intentos de acceso fallidos (marca de tiempo), para frenar ataques
 _revision_fallos_lock = threading.Lock()
@@ -17765,6 +17768,26 @@ def _revision_login_html(error=""):
  placeholder="Clave" style="padding:6px;border:1px solid #cfd4dd;border-radius:5px"><button type="submit">Entrar</button></form>""")
 
 
+def _revision_paginador(base_q, pag, paginas, total):
+    """Primera, última, las de alrededor y «ir a la página»: con solo Anterior y Siguiente no se llegaba al final de una
+    cola de 169 páginas (19-12-2026)."""
+    enlace = lambda n, txt: f'<a href="/admin/revision?{esc(urlencode(dict(base_q, pag=n)))}">{txt}</a>'
+    cerca = sorted({1, paginas} | set(range(max(1, pag - 3), min(paginas, pag + 3) + 1)))
+    numeros, antes = [], 0
+    for n in cerca:
+        if n - antes > 1:
+            numeros.append("… ")
+        numeros.append(f"<b>{n}</b> " if n == pag else enlace(n, n))
+        antes = n
+    ir = ('<form class="f" method="get" action="/admin/revision" style="display:inline-flex;margin:0 0 0 8px">'
+          + "".join(f'<input type="hidden" name="{esc(k)}" value="{esc(str(v))}">' for k, v in base_q.items())
+          + f'<input type="number" name="pag" min="1" max="{paginas}" value="{pag}" aria-label="Página" style="width:70px">'
+            '<button type="submit" class="sec">Ir</button></form>') if paginas > 1 else ""
+    return ('<div class="pag">' + (enlace(pag - 1, "← Anterior") if pag > 1 else "")
+            + f'Página {pag} de {paginas} · {total} candidatos · ' + "".join(numeros)
+            + (enlace(pag + 1, "Siguiente →") if pag < paginas else "") + ir + "</div>")
+
+
 def _revision_cola_html(qs, cookie):
     g = lambda k, d="": (qs.get(k, [d])[0] or d)
     estado = g("estado", "pendiente") if g("estado", "pendiente") in REVISION_ESTADOS else "pendiente"
@@ -17779,9 +17802,10 @@ def _revision_cola_html(qs, cookie):
     comunidad = g("comunidad") if g("comunidad") in COMUNIDAD_AUTONOMA_LABEL else ""
     tipo = g("tipo") if g("tipo") in ("obras", "servicios", "suministros") else ""
     orden = g("orden", "exceso") if g("orden", "exceso") in REVISION_ORDENES else "exceso"
+    tramo = g("tramo") if g("tramo") in REVISION_TRAMOS else ""
     semana = g("vista") == "semana"
     if semana:
-        estado = "pendiente"
+        estado, tramo = "pendiente", ""
     try:
         pag = max(1, int(g("pag", "1")))
     except ValueError:
@@ -17795,6 +17819,8 @@ def _revision_cola_html(qs, cookie):
         where.append("comunidad = ?"); args.append(comunidad)
     if tipo:
         where.append("tipo = ?"); args.append(tipo)
+    if tramo:
+        where.append(REVISION_TRAMOS[tramo][1])
     w = " AND ".join(where)
     campos = "huella, datos, estado, motivo, nota, detectado, revisado, vigente"
     def _consultar(exceso, orden_sql):
@@ -17811,11 +17837,15 @@ def _revision_cola_html(qs, cookie):
                 varias.sort(key=lambda f: bool(_revision_persona_fisica(json.loads(f[1]))))   # estable
                 filas += varias[:_REVISION_SEMANA_POR_REGLA]
             return filas
-        return _db.execute(f"SELECT {campos} FROM revision_candidatos WHERE {w} ORDER BY {orden_sql} "
+        return _db.execute(f"SELECT {campos} FROM revision_candidatos WHERE {w} ORDER BY {orden_sql}, huella "
                            f"LIMIT ? OFFSET ?", args + [REVISION_POR_PAGINA, (pag - 1) * REVISION_POR_PAGINA]).fetchall()
 
     with _db_lock:
         total = _db.execute(f"SELECT count(*) FROM revision_candidatos WHERE {w}", args).fetchone()[0]
+        paginas = max(1, (total + REVISION_POR_PAGINA - 1) // REVISION_POR_PAGINA)
+        pag = min(pag, paginas)      # al descartar los últimos de la cola, la página pedida puede haber desaparecido
+        por_tramo = {k: _db.execute("SELECT count(*) FROM revision_candidatos WHERE estado='pendiente' AND " + cond
+                                    ).fetchone()[0] for k, (_e, cond) in REVISION_TRAMOS.items()}
         try:
             filas = _consultar(_REVISION_EXCESO, REVISION_ORDENES[orden][1])
         except sqlite3.OperationalError:
@@ -17842,19 +17872,24 @@ def _revision_cola_html(qs, cookie):
                      "Todas las comunidades")
                + sel("tipo", tipo, [("obras", "Obras"), ("servicios", "Servicios"), ("suministros", "Suministros")],
                      "Todos los tipos")
+               + ("" if semana else sel("tramo", tramo, [(k, e) for k, (e, _c) in REVISION_TRAMOS.items()],
+                                        "Todas las puntuaciones"))
                + ('<input type="hidden" name="vista" value="semana">' if semana else
                   '<select name="orden">' + "".join(
                       f'<option value="{k}"{" selected" if k == orden else ""}>Orden: {esc(v[0])}</option>'
                       for k, v in REVISION_ORDENES.items()) + "</select>")
                + '<button type="submit">Filtrar</button></form>')
-    aqui_q = {k: v for k, v in (("regla", regla), ("categoria", categoria), ("comunidad", comunidad), ("tipo", tipo)) if v}
+    aqui_q = {k: v for k, v in (("regla", regla), ("categoria", categoria), ("comunidad", comunidad), ("tipo", tipo),
+                                  ("tramo", tramo)) if v}
     atajos = ('<div class="atajos">'
               + (f'<b>⭐ Para esta semana</b> · <a href="/admin/revision?{urlencode(dict(aqui_q, estado=estado, orden=orden))}">'
                  f'Toda la cola</a>' if semana else
-                 f'<a href="/admin/revision?{urlencode(dict({k: v for k, v in aqui_q.items() if k != "categoria"}, vista="semana"))}">'
+                 f'<a href="/admin/revision?{urlencode(dict({k: v for k, v in aqui_q.items() if k not in ("categoria", "tramo")}, vista="semana"))}">'
                  f'⭐ Para esta semana: los más claros</a> · <b>Toda la cola</b>')
               + f' · Pendientes: {recuento.get("pendiente", 0)} · ya decididos: '
-                f'{sum(v for k, v in recuento.items() if k != "pendiente")} (descartados {recuento.get("descartado", 0)})</div>')
+                f'{sum(v for k, v in recuento.items() if k != "pendiente")} (descartados {recuento.get("descartado", 0)})<br>Pendientes por puntuación: '
+              + " · ".join(f'<a href="/admin/revision?tramo={k}&amp;orden=puntuacion">{esc(e)}: <b>{por_tramo[k]}</b></a>'
+                           for k, (e, _c) in REVISION_TRAMOS.items()) + '</div>')
     volver = "/admin/revision?" + urlencode(dict(aqui_q, **({"vista": "semana"} if semana else
                                                             {"estado": estado, "orden": orden, "pag": pag})))
     bloques = []
@@ -17908,17 +17943,14 @@ def _revision_cola_html(qs, cookie):
             + f'</summary><div class="det">{pf_caja}<table><tr><th>Fecha</th><th>Importe</th><th>Descripción</th><th>Fuente</th></tr>'
             f'{contratos}</table>{avisos}<div class="est">Puntos: {esc(json.dumps(c.get("puntos", {}), ensure_ascii=False))}</div>'
             f'{estado_txt}{acciones}</div></details>')
-    paginas = max(1, (total + REVISION_POR_PAGINA - 1) // REVISION_POR_PAGINA)
     base_q = {k: v for k, v in (("estado", estado), ("regla", regla), ("categoria", categoria), ("comunidad", comunidad),
-                                ("tipo", tipo), ("orden", orden)) if v}
+                                ("tipo", tipo), ("tramo", tramo), ("orden", orden)) if v}
     if semana:
         paginas = 1
     pag_html = ('<div class="pag">Los ' + str(len(filas)) + ' más claros ahora mismo (hasta '
                 + str(_REVISION_SEMANA_POR_REGLA) + ' por regla): pendientes, vigentes, categoría general y sin avisos de '
                 'probable error (de la fuente, de clasificación o dato mal leído) ni de posible duplicado; por puntuación y, a igualdad, por veces sobre el umbral. Al '
-                'decidir uno entra el siguiente.</div>') if semana else '<div class="pag">' + (f'<a href="/admin/revision?{urlencode(dict(base_q, pag=pag - 1))}">← Anterior</a>'
-                                      if pag > 1 else "") + f'Página {pag} de {paginas} · {total} candidatos ' + (
-        f'<a href="/admin/revision?{urlencode(dict(base_q, pag=pag + 1))}">Siguiente →</a>' if pag < paginas else "") + "</div>"
+                'decidir uno entra el siguiente.</div>') if semana else _revision_paginador(base_q, pag, paginas, total)
     with _db_lock:
         comentarios_pendientes = _db.execute("SELECT count(*) FROM comentarios WHERE estado='pendiente'").fetchone()[0]
         comentarios_spam = _db.execute("SELECT count(*) FROM comentarios WHERE estado='spam'").fetchone()[0]
