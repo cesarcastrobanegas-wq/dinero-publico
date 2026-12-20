@@ -21957,7 +21957,11 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     function dpEvento(tipo) {{
       try {{ if (navigator.sendBeacon) navigator.sendBeacon('/api/evento', tipo); }} catch (e) {{}}
     }}
-    dpEvento('vista');
+    // 19-12-2026: un navegador que se declara automático (webdriver o «Headless») no es una persona: va aparte.
+    var dpMarcas = (navigator.userAgentData && navigator.userAgentData.brands) || [];
+    var dpAuto = navigator.webdriver === true || /headless/i.test(navigator.userAgent || '')
+      || Array.prototype.some.call(dpMarcas, function(m) {{ return /headless/i.test(m.brand || ''); }});
+    dpEvento(dpAuto ? 'vista_auto' : 'vista');
     var dpEnApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
     if (dpEnApp) {{
       dpEvento('app');
@@ -37103,7 +37107,16 @@ _visitas_lock = threading.Lock()
 _visitas_pend = {}                  # (dia, clase, nombre) -> [peticiones, paginas, bytes, segundos]
 _visitas_huellas_pend = {}          # (semana, huella) -> [días vistos, vino desde la app instalada]
 _visitas_estado = {"ultimo_volcado": 0.0, "tabla": False, "sal": None, "sal_semana": "", "dia_cerrado": ""}
-_VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina", "vista": "vista_js"}
+_VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina", "vista": "vista_js", "vista_auto": "vista_auto"}
+# Navegadores automáticos (19-12-2026, encargo de César: el 19-12, 6.944 de las 7.038 «vistas» eran de uno). Se
+# presentan como un navegador normal y ejecutan la página, pero su service worker pide /sw.js con el user-agent de
+# verdad («HeadlessChrome»...). Cada /sw.js pedido por un programa que se declara como tal descuenta UNA «vista» de la
+# misma conexión, la más cercana en el tiempo (hasta _VISTA_AUTO_MARGEN_S antes o después), y la pasa a «vista_auto».
+# De una en una: en una conexión compartida (datos móviles, una oficina) las vistas de los demás siguen contando.
+# Solo en memoria y sin la IP: la clave es un resumen con una sal que se cambia cada hora, como en _evento_cupo.
+_VISTA_AUTO_MARGEN_S = 60
+_VISTA_AUTO_MAX_CLAVES = 50000
+_vista_auto = {"hora": -1, "sal": b"", "vistas": {}, "avisos": {}}     # resumen -> vistas recientes / avisos sin pareja
 # Límite de /api/evento (08-11-2026): como mucho _EVENTO_CUPO_HORA eventos por hora y por conexión, para que nadie pueda
 # inflar las instalaciones ni las páginas vistas desde la app mandando POST a mano. Solo en memoria y SIN guardar la IP:
 # la clave es un resumen de la IP con una sal aleatoria que solo vive en memoria y se cambia cada hora, junto con todos
@@ -37203,6 +37216,42 @@ def _evento_con_cupo(environ, ahora_s=None):
         return True
 
 
+def _vista_auto_emparejar(environ, vista=None, ahora_s=None):
+    """Empareja una «vista» con un /sw.js de un programa declarado, desde la misma conexión. Con vista=(dia, semana,
+    huella) apunta la vista y dice si ya había un aviso esperándola (True: no contarla); sin ella, es el /sw.js: devuelve
+    la vista que hay que descontar o None, y en ese caso deja el aviso esperando. Hay que tener _visitas_lock."""
+    _red, ip = _visitas_red(environ)
+    ahora_s = time.time() if ahora_s is None else ahora_s
+    hora = int(ahora_s // 3600)
+    if _vista_auto["hora"] != hora:
+        _vista_auto.update(hora=hora, sal=os.urandom(16), vistas={}, avisos={})
+    clave = hashlib.blake2b((ip or "").encode(), key=_vista_auto["sal"], digest_size=8).digest()
+    mia, otra = (_vista_auto["vistas"], _vista_auto["avisos"]) if vista else (_vista_auto["avisos"], _vista_auto["vistas"])
+    esperan = [x for x in otra.pop(clave, []) if ahora_s - x[0] <= _VISTA_AUTO_MARGEN_S]
+    hallada = esperan.pop() if esperan else None
+    if esperan:
+        otra[clave] = esperan
+    if hallada:
+        return True if vista else hallada[1]
+    if clave in mia or len(mia) < _VISTA_AUTO_MAX_CLAVES:
+        mia[clave] = [x for x in mia.get(clave, []) if ahora_s - x[0] <= _VISTA_AUTO_MARGEN_S][-20:] + [(ahora_s, vista)]
+    return False if vista else None
+
+
+def _visitas_sw_automatico(environ):
+    """/sw.js pedido por un programa que se declara como tal: la vista de esa conexión no era de una persona."""
+    with _visitas_lock:
+        vista = _vista_auto_emparejar(environ)
+        if not vista:
+            return
+        dia, semana, huella = vista
+        # Puede estar ya en la base: al volcar se SUMA, así que el -1 la descuenta igual.
+        _visitas_pend.setdefault((dia, "evento", "vista_js"), [0, 0, 0, 0.0])[0] -= 1
+        _visitas_pend.setdefault((dia, "evento", "vista_auto"), [0, 0, 0, 0.0])[0] += 1
+        if huella:
+            _visitas_huellas_pend.setdefault((semana, huella), [set(), 0, 0])[2] = -1
+
+
 def _visitas_evento(environ, tipo):
     """POST /api/evento: lo que solo sabe el navegador (se ha instalado la app; esta página se ve desde la app
     instalada). Solo cuenta si viene de un navegador y no pasa del límite por conexión. Devuelve True si se ha contado."""
@@ -37217,15 +37266,19 @@ def _visitas_evento(environ, tipo):
             with _visitas_lock:
                 _visitas_pend.setdefault((dia, "evento", "frenado"), [0, 0, 0, 0.0])[0] += 1
             return False
-        huella = _visitas_huella(environ, semana) if tipo in ("app", "vista") else None
+        huella = _visitas_huella(environ, semana) if tipo in ("app", "vista", "vista_auto") else None
         with _visitas_lock:
+            if tipo == "vista" and _vista_auto_emparejar(environ, (dia, semana, huella)):
+                tipo, nombre = "vista_auto", "vista_auto"
             _visitas_pend.setdefault((dia, "evento", nombre), [0, 0, 0, 0.0])[0] += 1
             if huella:
                 h = _visitas_huellas_pend.setdefault((semana, huella), [set(), 0, 0])
                 h[0].add(dia)
                 if tipo == "app":
                     h[1] = 1
-                else:
+                elif tipo == "vista_auto":
+                    h[2] = -1         # 19-12-2026: navegador automático
+                elif h[2] >= 0:
                     h[2] = 1          # 18-12-2026: este visitante ejecuta JavaScript (persona, casi seguro)
         return True
     except Exception as e:
@@ -37250,6 +37303,8 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
         ahora = _ahora_madrid()
         dia, semana = ahora.strftime("%Y-%m-%d"), _visitas_semana(ahora)
         persona, nombre = _visitas_cliente(environ.get("HTTP_USER_AGENT", ""))
+        if path == "/sw.js" and not persona and environ.get("HTTP_USER_AGENT", "").strip():
+            _visitas_sw_automatico(environ)
         interno = path.startswith("/admin/") or path == "/api/diagnostico-arranque"
         pagina = int(codigo == "200" and environ.get("REQUEST_METHOD", "GET") == "GET"
                      and cab.get("content-type", "").startswith("text/html") and not interno)
@@ -37349,7 +37404,7 @@ def _visitas_volcar():
             if fila:
                 dias = dias | set(filter(None, (fila[0] or "").split(",")))
                 app = app or fila[1] or 0
-                js = js or fila[2] or 0
+                js = -1 if -1 in (js, fila[2]) else (js or fila[2] or 0)      # -1: navegador automático
             _db.execute("INSERT OR REPLACE INTO visitas_huellas (semana, huella, dias, app, js) VALUES (?,?,?,?,?)",
                         (semana, huella, ",".join(sorted(dias)), app, js))
         if _visitas_estado["dia_cerrado"] != hoy:
@@ -37361,13 +37416,13 @@ def _visitas_volcar():
                 dd = [d for d in (dias or "").split(",") if d]
                 for d in dd:
                     por_dia[d] += 1
-                    por_dia_js[d] += int(bool(js))
+                    por_dia_js[d] += int((js or 0) > 0)
                 w = por_semana.setdefault(semana, [0, 0, 0, 0, 0])
                 w[0] += 1
                 w[1] += int(len(dd) >= 2)
                 w[2] += int(bool(app))
-                w[3] += int(bool(js))
-                w[4] += int(bool(js) and len(dd) >= 2)
+                w[3] += int((js or 0) > 0)
+                w[4] += int((js or 0) > 0 and len(dd) >= 2)
             for d, n in por_dia.items():
                 if d < hoy:
                     _db.execute(sube, (d, "visitantes", "personas", n))
@@ -37453,12 +37508,12 @@ def _visitas_pagina(qs, autorizado=False):
         eventos_30 = _db.execute("SELECT dia, nombre, peticiones FROM visitas_dia WHERE clase='evento' AND dia >= ? "
                                  "AND nombre IN ('instalacion', 'app_pagina', 'frenado')", (desde_30,)).fetchall()
     visitantes_hoy = sum(1 for d, _a, _j in vivas if hoy in (d or "").split(","))
-    visitantes_js_hoy = sum(1 for d, _a, j in vivas if j and hoy in (d or "").split(","))
+    visitantes_js_hoy = sum(1 for d, _a, j in vivas if (j or 0) > 0 and hoy in (d or "").split(","))
     _rec = lambda d: len([x for x in (d or "").split(",") if x]) >= 2
     semanas[_visitas_semana() + " (en curso)"] = {
         "unicos": len(vivas), "recurrentes": sum(1 for d, _a, _j in vivas if _rec(d)),
-        "unicos_app": sum(1 for _d, a, _j in vivas if a), "unicos_js": sum(1 for _d, _a, j in vivas if j),
-        "recurrentes_js": sum(1 for d, _a, j in vivas if j and _rec(d))}
+        "unicos_app": sum(1 for _d, a, _j in vivas if a), "unicos_js": sum(1 for _d, _a, j in vivas if (j or 0) > 0),
+        "recurrentes_js": sum(1 for d, _a, j in vivas if (j or 0) > 0 and _rec(d))}
     por_dia = {}
     suma = {}       # clase -> nombre -> [peticiones, paginas, bytes, segundos]
     for dia, clase, nombre, pet, pag, byt, seg in filas:
@@ -37493,11 +37548,12 @@ def _visitas_pagina(qs, autorizado=False):
 
     dias_html = tabla(
         "Por día", ["Día", "Visitantes (aprox.)", "Visitantes con JavaScript (personas, aprox.)",
-                    "Páginas vistas con JavaScript", "Páginas vistas por personas", "Páginas vistas en la app instalada",
+                    "Páginas vistas con JavaScript", "Navegadores automáticos (descontados)", "Páginas vistas por personas", "Páginas vistas en la app instalada",
                     "Instalaciones de la app", "Descargas de datos", "Peticiones de personas",
                     "Peticiones de bots", "Bytes a personas", "Bytes a bots", "Bots sobre el total de bytes"],
         [[d, num(v["visitantes"]), num(v["visitantes_js"]) if v["evento"].get("vista_js") else "–",
           num(v["evento"].get("vista_js", 0)) if v["evento"].get("vista_js") else "–",
+          num(v["evento"].get("vista_auto", 0)) if v["evento"].get("vista_auto") else "–",
           num(v["persona"][1]), num(v["evento"].get("app_pagina", 0)),
           num(v["evento"].get("instalacion", 0)),
           num(v["evento"].get("descarga_persona", 0))
@@ -37508,6 +37564,8 @@ def _visitas_pagina(qs, autorizado=False):
         "Visitantes: aproximación sin cookies (ver la nota del final). Cuenta cualquier programa que se presente como "
         "navegador, también los que piden páginas sueltas desde miles de IP. «Con JavaScript»: los que además ejecutan "
         "la página (avisan con /api/evento, sin cookies): es la mejor cifra de personas (desde el 18-12-2026; «–» antes). "
+        "«Navegadores automáticos»: ejecutan la página, pero se declaran como programa (su /sw.js llega con otro nombre); "
+        "no cuentan como personas. El 18 y el 19-12-2026 todavía no se descontaban y casi todas sus «vistas» son de uno. "
         "El día de hoy va en curso.")
     desde_7 = (_ahora_madrid() - timedelta(days=6)).strftime("%Y-%m-%d")
     app_tot = {(n, p): 0 for n in ("instalacion", "app_pagina", "frenado") for p in (7, 30)}
