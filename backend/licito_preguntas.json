@@ -1,0 +1,815 @@
+[
+ {
+  "id": "P-01",
+  "pregunta": "¿Qué es Dinero Público?",
+  "claves": [
+   "que es",
+   "que sois",
+   "de que va",
+   "para que sirve",
+   "esta web",
+   "dinero publico",
+   "quienes sois"
+  ],
+  "texto": [
+   "Dinero Público es una web gratuita que reúne en un solo sitio datos oficiales sobre el dinero de los ayuntamientos: qué contratan, con quién y por cuánto, sus cuentas y su deuda, lo que cobran alcaldes y concejales, y las licitaciones y subvenciones abiertas. Los datos ya son públicos, pero están repartidos en decenas de portales: aquí se cruzan y se ordenan."
+  ],
+  "sigue": [
+   "P-02",
+   "P-10"
+  ]
+ },
+ {
+  "id": "P-02",
+  "pregunta": "¿Quién está detrás?",
+  "claves": [
+   "quien lo hace",
+   "quien esta detras",
+   "autor",
+   "creador",
+   "responsable",
+   "equipo",
+   "cesar"
+  ],
+  "texto": [
+   "La hace una sola persona, César Castro Banegas. No hay detrás ninguna organización, partido, empresa ni administración. Su historia y cómo colaborar están en «Quién soy» (/quien-soy)."
+  ],
+  "sigue": [
+   "P-05"
+  ]
+ },
+ {
+  "id": "P-03",
+  "pregunta": "¿Es una web oficial? ¿Es del Gobierno?",
+  "claves": [
+   "oficial",
+   "gobierno",
+   "ministerio",
+   "administracion",
+   "publica",
+   "organismo",
+   "acreditado"
+  ],
+  "texto": [
+   "No. Es un proyecto independiente que usa datos oficiales. No es un organismo público ni habla en nombre de ninguna administración. Cada dato lleva su fuente oficial para que puedas comprobarlo."
+  ],
+  "sigue": [
+   "P-10"
+  ]
+ },
+ {
+  "id": "P-04",
+  "pregunta": "¿Sois de algún partido? ¿Tenéis ideología?",
+  "claves": [
+   "partido",
+   "politica",
+   "ideologia",
+   "izquierda",
+   "derecha",
+   "pp",
+   "psoe",
+   "vox",
+   "podemos",
+   "sumar",
+   "independiente"
+  ],
+  "texto": [
+   "No. Dinero Público no lo financia ningún partido y trata igual a todos los ayuntamientos, gobierne quien gobierne. Enseña los datos tal como los publica la fuente oficial, sin sacar conclusiones por ti."
+  ],
+  "sigue": [
+   "P-16"
+  ]
+ },
+ {
+  "id": "P-05",
+  "pregunta": "¿Cómo puedo colaborar o apoyar el proyecto?",
+  "claves": [
+   "colaborar",
+   "ayudar",
+   "apoyar",
+   "donar",
+   "donacion",
+   "bizum",
+   "transferencia",
+   "aportar",
+   "voluntario"
+  ],
+  "texto": [
+   "Gracias. Puedes avisar de errores, enviar datos que no tengamos (por ejemplo, dónde publica tu ayuntamiento sus contratos menores), compartir la web o apoyarla económicamente. Los datos para Bizum o transferencia están en «Quién soy», en el apartado «Cómo puedes colaborar» (/quien-soy#colabora).",
+   "¿Hablas gallego, catalán o euskera? También puedes ayudar a revisar las traducciones: escribe a contacto@dinero-publico.com."
+  ],
+  "sigue": [
+   "P-12"
+  ]
+ },
+ {
+  "id": "P-06",
+  "pregunta": "¿En qué idiomas está?",
+  "claves": [
+   "idioma",
+   "gallego",
+   "catalan",
+   "euskera",
+   "vasco",
+   "traduccion",
+   "galego",
+   "catala",
+   "euskara"
+  ],
+  "texto": [
+   "En castellano, gallego, catalán y euskera. Se cambia arriba, en el menú. Si ves una traducción mejorable, escríbenos a contacto@dinero-publico.com."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-07",
+  "pregunta": "¿Hay app? ¿Cómo la instalo?",
+  "claves": [
+   "app",
+   "aplicacion",
+   "instalar",
+   "movil",
+   "descargar",
+   "android",
+   "iphone",
+   "play store",
+   "apple"
+  ],
+  "texto": [
+   "Sí, y es gratis, sin pasar por ninguna tienda. Busca el botón «Instalar app» arriba. Si no aparece: en Android o Windows (Chrome, Edge), menú ⋮ → «Instalar aplicación»; en iPhone o iPad (Safari), botón Compartir → «Añadir a pantalla de inicio»."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-08",
+  "pregunta": "¿Estáis en redes sociales?",
+  "claves": [
+   "redes",
+   "facebook",
+   "twitter",
+   "x",
+   "instagram",
+   "tiktok",
+   "youtube",
+   "seguir"
+  ],
+  "texto": [
+   "Sí: Facebook, X (@Diner0Public0), Instagram (dineropublic0), TikTok (@dineropublico.com) y YouTube (@dineropublicoes). Los enlaces están en el pie de cada página."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-10",
+  "pregunta": "¿De dónde salen los datos?",
+  "claves": [
+   "de donde",
+   "fuente",
+   "fuentes",
+   "origen",
+   "sacais",
+   "fiable",
+   "oficial",
+   "place",
+   "plataforma",
+   "borme",
+   "bdns"
+  ],
+  "texto": [
+   "Solo de fuentes oficiales y públicas:",
+   "· Contratos y licitaciones: la Plataforma de Contratación del Sector Público (Ministerio de Hacienda), que cubre toda España, más fuentes autonómicas (Catalunya, Euskadi, Navarra, Región de Murcia…) y los portales de algunos ayuntamientos.",
+   "· Administradores de las empresas: el Boletín Oficial del Registro Mercantil (BORME).",
+   "· Cuentas y deuda: el Ministerio de Hacienda y el Tribunal de Cuentas. Sueldos: Ministerio y ayuntamientos.",
+   "· Subvenciones: la Base de Datos Nacional de Subvenciones (BDNS).",
+   "· Fondos europeos: los portales de datos abiertos de la Comisión Europea.",
+   "No se inventa ni se estima ninguna cifra: si algo no está publicado, se dice."
+  ],
+  "sigue": [
+   "P-11",
+   "P-13"
+  ]
+ },
+ {
+  "id": "P-11",
+  "pregunta": "¿Cada cuánto se actualiza?",
+  "claves": [
+   "actualiza",
+   "actualizacion",
+   "cada cuanto",
+   "al dia",
+   "reciente",
+   "nuevo",
+   "ultimo",
+   "retraso"
+  ],
+  "texto": [
+   "Las licitaciones abiertas, varias veces al día. Las subvenciones, dos veces al día. Los contratos, cada noche. Ojo: algunas administraciones publican sus contratos con semanas de retraso, y eso no depende de nosotros."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-12",
+  "pregunta": "He visto un dato que está mal.",
+  "claves": [
+   "error",
+   "mal",
+   "incorrecto",
+   "equivocado",
+   "falso",
+   "no es verdad",
+   "corregir",
+   "fallo",
+   "dato raro"
+  ],
+  "texto": [
+   "Gracias por avisar. Tienes dos formas:",
+   "1) En la ficha del municipio, déjalo en los comentarios.",
+   "2) Escribe a contacto@dinero-publico.com con el enlace de la página y lo que está mal (si puedes, con el documento oficial que lo demuestra).",
+   "Se comprueba con la fuente oficial. Si el error está en la propia fuente, no se corrige a mano, porque no sabemos cuál es la cifra buena: se enseña con un aviso y te diremos dónde pedir que lo corrijan."
+  ],
+  "sigue": [
+   "P-14"
+  ]
+ },
+ {
+  "id": "P-13",
+  "pregunta": "¿Por qué mi ayuntamiento tiene tan pocos contratos (o ninguno)?",
+  "claves": [
+   "pocos contratos",
+   "no salen",
+   "no aparece",
+   "falta",
+   "faltan",
+   "vacio",
+   "ninguno",
+   "mi pueblo",
+   "mi ayuntamiento"
+  ],
+  "texto": [
+   "Casi siempre es porque no los publica en un sitio donde podamos leerlos, no porque no contrate:",
+   "· Los contratos menores no tienen que publicarse en un registro central, y cada ayuntamiento decide cómo lo hace. En torno a la mitad de los municipios no tiene ninguno en ninguna fuente.",
+   "· Algunos concellos gallegos publican en la plataforma de la Xunta, que aún no recogemos.",
+   "· Los patronatos y empresas municipales sin «ayuntamiento» en el nombre a veces se quedan sin asignar.",
+   "· Solo mostramos contratos desde septiembre de 2021.",
+   "Si sabes dónde publica tu ayuntamiento sus contratos, escríbenos a contacto@dinero-publico.com. El estado de cada provincia está en el mapa de cobertura (/mapa-cobertura)."
+  ],
+  "sigue": [
+   "P-14",
+   "P-15"
+  ]
+ },
+ {
+  "id": "P-14",
+  "pregunta": "¿Qué es un contrato menor?",
+  "claves": [
+   "contrato menor",
+   "menores",
+   "que es un menor",
+   "adjudicacion directa",
+   "sin concurso",
+   "15000",
+   "40000"
+  ],
+  "texto": [
+   "Es un contrato pequeño que la administración puede adjudicar directamente, sin concurso: en general, de menos de 15.000 € sin IVA en servicios y suministros, y de menos de 40.000 € en obras. Son legales, pero son lo que menos se publica de forma ordenada, por eso los buscamos en todas las fuentes que podemos. (Son los límites de la Ley 9/2017, de Contratos del Sector Público.)"
+  ],
+  "sigue": [
+   "P-13"
+  ]
+ },
+ {
+  "id": "P-15",
+  "pregunta": "¿Qué importe sale en cada contrato?",
+  "claves": [
+   "importe",
+   "iva",
+   "sin iva",
+   "con iva",
+   "cuanto",
+   "presupuesto",
+   "adjudicado",
+   "lotes",
+   "cifra"
+  ],
+  "texto": [
+   "Lo adjudicado, sin IVA. Si un contrato tiene lotes, sale una fila por empresa con la suma de sus lotes. Cuando lo adjudicado que publica la fuente no sirve (precios unitarios de céntimos, acuerdos marco que repiten el total en cada empresa), se muestra el presupuesto de licitación y se indica debajo de la cifra."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-16",
+  "pregunta": "¿Qué son los «Casos»? ¿Acusáis a alguien?",
+  "claves": [
+   "casos",
+   "caso",
+   "acusais",
+   "acusacion",
+   "denuncia publica",
+   "investigacion",
+   "reportaje"
+  ],
+  "texto": [
+   "Son explicaciones de cosas que llaman la atención en los datos (por ejemplo, varios contratos menores iguales el mismo día), contadas con los documentos oficiales y diciendo lo que se sabe y lo que no. No se acusa a nadie: se enseña el dato y cómo se ha comprobado. También hay casos de errores, propios y de las fuentes, que se cuentan cuando se corrigen."
+  ],
+  "sigue": [
+   "P-17",
+   "P-18"
+  ]
+ },
+ {
+  "id": "P-17",
+  "pregunta": "Soy de un ayuntamiento y quiero dar nuestra versión o corregir algo.",
+  "claves": [
+   "soy del ayuntamiento",
+   "alcalde",
+   "concejal",
+   "funcionario",
+   "secretario",
+   "interventor",
+   "nuestra version",
+   "replica",
+   "rectificar"
+  ],
+  "texto": [
+   "Escribe a contacto@dinero-publico.com desde una dirección oficial del ayuntamiento, con el enlace de la página y lo que queréis aclarar o corregir, con el documento que lo respalde si lo tenéis. Se estudia y se contesta. Antes de publicar un caso sobre un ayuntamiento, se le pide siempre su versión."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-18",
+  "pregunta": "Tengo información de algo irregular. ¿Os la puedo mandar? / Quiero denunciar.",
+  "claves": [
+   "denunciar",
+   "denuncia",
+   "chivatazo",
+   "informacion",
+   "irregular",
+   "sospecho",
+   "enchufe",
+   "amaño",
+   "soplo",
+   "anonimo"
+  ],
+  "texto": [
+   "Dinero Público no tramita denuncias ni puede investigar casos particulares, pero sí te podemos orientar sobre a quién acudir, según lo que sea:",
+   "· Si crees que hay un delito (por ejemplo, un contrato amañado): la Fiscalía; en casos graves, la Fiscalía contra la Corrupción y la Criminalidad Organizada. También puedes denunciar en un juzgado, la Policía o la Guardia Civil.",
+   "· Irregularidades en la gestión del dinero público: la oficina antifraude de tu comunidad, si existe (por ejemplo, la Oficina Antifrau de Catalunya, la Agència Valenciana Antifrau, la Oficina Andaluza contra el Fraude y la Corrupción, la de Illes Balears o la de Navarra), y el órgano de control externo: el Tribunal de Cuentas o la cámara o sindicatura de cuentas de tu comunidad.",
+   "· Fondos europeos: el Servicio Nacional de Coordinación Antifraude (SNCA) y la Oficina Europea de Lucha contra el Fraude (OLAF), que tienen buzones de denuncia.",
+   "· Si un ayuntamiento no te da una información que has pedido: el Consejo de Transparencia y Buen Gobierno o el consejo o comisionado de transparencia de tu comunidad.",
+   "· Si te ha tratado mal una administración: el Defensor del Pueblo o el de tu comunidad.",
+   "Si tienes un dato público que aquí no sale (por ejemplo, dónde publica tu ayuntamiento sus contratos), sí: escríbelo a contacto@dinero-publico.com. Y si no sabes a quién dirigirte, escríbenos contándolo en dos líneas y te orientamos."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-19",
+  "pregunta": "¿Qué mide el Índice de Transparencia? ¿Por qué mi ayuntamiento tiene mala nota?",
+  "claves": [
+   "indice",
+   "nota",
+   "puntuacion",
+   "transparencia",
+   "ranking",
+   "mala nota",
+   "baja",
+   "suspenso",
+   "posicion"
+  ],
+  "texto": [
+   "Mide cuánta información pública de cada ayuntamiento hemos podido reunir y de qué calidad, de 0 a 100. No mide si gestiona bien o mal, ni es una certificación de la Ley de Transparencia.",
+   "Pesa sobre todo que publique sus contratos menores (20 %), que se sepa a quién adjudica y que publique con regularidad; también sus cuentas, los sueldos de sus cargos, su deuda y el formato en que publica.",
+   "Un dato que no tenemos no cuenta como cero. Con menos de 20 contratos sale «muestra pequeña» y no entra en los rankings.",
+   "Para subir: publicar los contratos menores en un fichero de datos (no en PDF escaneado), los sueldos con nombre y rendir las cuentas a tiempo. Todo el detalle está en la metodología (/metodologia)."
+  ],
+  "sigue": [
+   "P-13"
+  ]
+ },
+ {
+  "id": "P-19b",
+  "pregunta": "¿De dónde salen los sueldos? ¿Por qué no sale lo que cobra un concejal?",
+  "claves": [
+   "sueldo",
+   "sueldos",
+   "cobra",
+   "salario",
+   "retribucion",
+   "alcalde",
+   "concejal",
+   "dedicacion",
+   "cuanto gana"
+  ],
+  "texto": [
+   "El sueldo de cada alcalde lo publica el Ministerio. El de los concejales, el Ministerio solo lo da como un total por ayuntamiento, sin nombres: por eso solo se ven sueldos con nombre donde el propio ayuntamiento los publica. Cada fila lleva el enlace a su fuente. Si ha cambiado el alcalde, puede salir el último sueldo oficial del cargo, con una nota que dice que lo cobró el anterior."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-20",
+  "pregunta": "¿Cómo pido el informe gratis para mi empresa?",
+  "claves": [
+   "informe gratis",
+   "informe",
+   "pedir informe",
+   "mi empresa",
+   "solicitar",
+   "estudio",
+   "analisis",
+   "mercado"
+  ],
+  "texto": [
+   "En /informe-gratis:",
+   "1) Escribe tu nombre, tu empresa y tu correo.",
+   "2) Elige la provincia y el sector (o pon el código CPV, si lo sabes).",
+   "3) Si buscas algo concreto, cuéntalo en el comentario.",
+   "4) Acepta la política de privacidad y pulsa «Pedir el informe gratis».",
+   "5) Te llega un correo para confirmar tu dirección: pulsa el enlace. Sin ese paso no se envía nada."
+  ],
+  "sigue": [
+   "P-21",
+   "P-22"
+  ]
+ },
+ {
+  "id": "P-21",
+  "pregunta": "¿Qué trae el informe?",
+  "claves": [
+   "que trae",
+   "que incluye",
+   "contenido",
+   "que sale en el informe",
+   "paginas",
+   "pdf"
+  ],
+  "texto": [
+   "Un PDF de tu sector en tu provincia con: las licitaciones abiertas, qué empresas han ganado los contratos de los dos últimos años y por cuánto, qué administraciones contratan más, y las subvenciones abiertas para pymes y autónomos."
+  ],
+  "sigue": [
+   "P-22"
+  ]
+ },
+ {
+  "id": "P-22",
+  "pregunta": "¿Cuánto tarda en llegar?",
+  "claves": [
+   "cuanto tarda",
+   "cuando llega",
+   "no llega",
+   "plazo",
+   "dias",
+   "espera",
+   "todavia"
+  ],
+  "texto": [
+   "El correo de confirmación, en unos minutos. El informe, en 2 o 3 días laborables desde que confirmas tu correo, porque se revisa antes de enviarlo. Si eliges «Toda España» o una provincia del País Vasco, se prepara a mano y puede tardar algo más."
+  ],
+  "sigue": [
+   "P-23"
+  ]
+ },
+ {
+  "id": "P-23",
+  "pregunta": "No me ha llegado el correo de confirmación (o el informe).",
+  "claves": [
+   "no me ha llegado",
+   "no recibo",
+   "no llega el correo",
+   "confirmacion",
+   "spam",
+   "correo no deseado",
+   "promociones"
+  ],
+  "texto": [
+   "Mira en «correo no deseado» o en «Promociones» (en Gmail). Si no está, vuelve a pedirlo o escribe a contacto@dinero-publico.com con el correo que pusiste. Si no confirmas tu dirección, la solicitud se borra sola a los 7 días."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-24",
+  "pregunta": "¿Cuánto cuesta? ¿Tenéis servicio de pago?",
+  "claves": [
+   "cuanto cuesta",
+   "precio",
+   "precios",
+   "tarifa",
+   "pagar",
+   "de pago",
+   "coste",
+   "gratis",
+   "suscripcion",
+   "premium",
+   "contratar"
+  ],
+  "texto": [
+   "La web, la alerta gratuita y el informe gratis no cuestan nada. El servicio de alertas e informes para empresas está en preparación: si marcas la casilla en el formulario del informe gratis, te avisaremos cuando esté listo."
+  ],
+  "sigue": [
+   "P-20",
+   "P-25"
+  ]
+ },
+ {
+  "id": "P-25",
+  "pregunta": "¿Cómo me aviso de licitaciones, subvenciones o contratos nuevos?",
+  "claves": [
+   "alerta",
+   "alertas",
+   "avisame",
+   "aviso",
+   "avisar",
+   "suscribir",
+   "correo semanal",
+   "newsletter",
+   "notificacion"
+  ],
+  "texto": [
+   "En /alertas. Hay dos tipos:",
+   "· Contratos nuevos de tu ayuntamiento: escribes tu municipio y te avisamos.",
+   "· Licitaciones y subvenciones abiertas: en «Convocatorias abiertas» eliges zona, sector, palabras clave o tipo de administración y pulsas «Avísame por correo».",
+   "Con la alerta gratuita (1 alerta) recibes un resumen a la semana, los lunes, y solo si hay novedades. Varias alertas y aviso diario: próximamente."
+  ],
+  "sigue": [
+   "P-26",
+   "P-35"
+  ]
+ },
+ {
+  "id": "P-26",
+  "pregunta": "¿Cómo encuentro las licitaciones de mi sector?",
+  "claves": [
+   "buscar licitaciones",
+   "licitaciones abiertas",
+   "concursos",
+   "convocatorias",
+   "mi sector",
+   "oportunidades"
+  ],
+  "texto": [
+   "En «Convocatorias abiertas» (/convocatorias). Puedes filtrar por zona, sector, palabras clave y tipo de administración. Ojo: el enlace de cada licitación lleva a su ficha oficial, y los plazos y requisitos que valen son los de allí."
+  ],
+  "sigue": [
+   "P-27",
+   "P-25"
+  ]
+ },
+ {
+  "id": "P-27",
+  "pregunta": "¿Por qué no salen todas las licitaciones de Cataluña, el País Vasco o Navarra?",
+  "claves": [
+   "cataluña",
+   "catalunya",
+   "pais vasco",
+   "euskadi",
+   "navarra",
+   "plataforma propia",
+   "no salen",
+   "faltan licitaciones"
+  ],
+  "texto": [
+   "Esas comunidades (y alguna más) tienen su propia plataforma y publican allí buena parte de sus licitaciones. En «Convocatorias abiertas» solo salen las que también llevan a la Plataforma estatal."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-28",
+  "pregunta": "¿Qué es el código CPV?",
+  "claves": [
+   "cpv",
+   "codigo cpv",
+   "que es cpv",
+   "vocabulario comun",
+   "clasificacion"
+  ],
+  "texto": [
+   "Es el código europeo que clasifica lo que se contrata (por ejemplo, obras, limpieza o informática). En el formulario del informe gratis basta con el sector; el CPV es opcional, por si quieres afinar más."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-29",
+  "pregunta": "¿Me ayudáis a preparar una oferta o me decís si me presento?",
+  "claves": [
+   "preparar oferta",
+   "presentarme",
+   "me presento",
+   "ayuda licitacion",
+   "asesoria",
+   "asesoramiento",
+   "pliego",
+   "requisitos",
+   "solvencia"
+  ],
+  "texto": [
+   "No. Dinero Público da información para que veas las oportunidades y el mercado, pero no asesora ni prepara ofertas. Lo que manda es siempre el pliego del anuncio oficial: léelo antes de decidir. Para preparar una oferta, lo mejor es una asesoría especializada o tu asociación empresarial o Cámara de Comercio."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-30",
+  "pregunta": "Soy una Cámara de Comercio o una asociación de empresas.",
+  "claves": [
+   "camara de comercio",
+   "asociacion",
+   "federacion",
+   "colegio profesional",
+   "gremio",
+   "para nuestros asociados",
+   "convenio"
+  ],
+  "texto": [
+   "Estamos haciendo una prueba gratuita para Cámaras y asociaciones: durante un mes, cinco de vuestras empresas reciben cada semana las licitaciones y los contratos menores de su sector en sus municipios, sin coste ni compromiso. Si os interesa, escribid a contacto@dinero-publico.com y os contamos los detalles."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-31",
+  "pregunta": "Soy periodista o investigador. ¿Puedo usar los datos?",
+  "claves": [
+   "periodista",
+   "prensa",
+   "medio",
+   "investigador",
+   "universidad",
+   "datos",
+   "descargar",
+   "reutilizar",
+   "citar",
+   "entrevista"
+  ],
+  "texto": [
+   "Sí. Los datos son públicos y cada uno lleva su fuente oficial. Lo único que pedimos es que menciones la fuente: Dinero Público (dinero-publico.com) y, si puedes, la fuente oficial de cada dato. Para entrevistas, datos a medida o colaboraciones, escribe a contacto@dinero-publico.com."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-35",
+  "pregunta": "¿Dónde veo las subvenciones abiertas?",
+  "claves": [
+   "subvencion",
+   "subvenciones",
+   "ayudas",
+   "ayuda",
+   "convocatoria de ayudas",
+   "bdns",
+   "pymes",
+   "autonomos"
+  ],
+  "texto": [
+   "En «Convocatorias abiertas», pestaña «Subvenciones». Salen de la Base de Datos Nacional de Subvenciones (BDNS) y se actualizan dos veces al día. Lee siempre las bases en la convocatoria oficial."
+  ],
+  "sigue": [
+   "P-25"
+  ]
+ },
+ {
+  "id": "P-36",
+  "pregunta": "¿Qué es la sección de Fondos UE?",
+  "claves": [
+   "fondos ue",
+   "fondos europeos",
+   "europa",
+   "feder",
+   "fse",
+   "next generation",
+   "plan de recuperacion",
+   "mrr",
+   "prtr",
+   "horizon"
+  ],
+  "texto": [
+   "Reúne el dinero europeo que llega a los municipios: fondos estructurales (FEDER y FSE 2014-2020) y el programa Horizon Europe, de los portales de datos abiertos de la Comisión Europea, y los contratos marcados como financiados con fondos europeos en la Plataforma de Contratación. Ojo: en muchos registros de fondos no consta el beneficiario, así que solo se puede atribuir una parte a cada municipio."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-40",
+  "pregunta": "¿Qué datos míos guardáis y para qué?",
+  "claves": [
+   "mis datos",
+   "que guardais",
+   "privacidad",
+   "datos personales",
+   "proteccion de datos",
+   "rgpd",
+   "para que usais"
+  ],
+  "texto": [
+   "· Alertas: solo tu correo, el idioma y los filtros de tus alertas. No pedimos nombre ni teléfono y no guardamos tu dirección IP.",
+   "· Informe gratis: lo que escribes en el formulario, las fechas y lo que marcas en cada casilla.",
+   "Se usan solo para lo que has pedido. No se ceden a nadie ni se usan para publicidad. Los del informe se borran a los 12 meses, o antes si te das de baja. Los correos se envían con Resend y la web está alojada en Render, que actúan como encargados del tratamiento. Todo el detalle, en el Aviso legal (/aviso-legal)."
+  ],
+  "sigue": [
+   "P-42",
+   "P-43"
+  ]
+ },
+ {
+  "id": "P-41",
+  "pregunta": "¿Licito guarda lo que le escribo?",
+  "claves": [
+   "guardas",
+   "guarda",
+   "grabas",
+   "lees",
+   "espias",
+   "conversacion",
+   "chat",
+   "privado",
+   "licito"
+  ],
+  "texto": [
+   "No. Licito funciona en tu navegador: no guarda ni envía a nadie lo que escribes. Por eso tampoco puede recordar conversaciones ni tramitar nada: para eso, escribe a contacto@dinero-publico.com."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-42",
+  "pregunta": "¿Cómo me doy de baja?",
+  "claves": [
+   "baja",
+   "darme de baja",
+   "cancelar",
+   "borrar mi correo",
+   "no quiero mas correos",
+   "desuscribir",
+   "eliminar cuenta"
+  ],
+  "texto": [
+   "Con el enlace para darte de baja que va en cada correo: un clic y se borran tu dirección y tus alertas en ese momento. También puedes pedirlo en contacto@dinero-publico.com."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-43",
+  "pregunta": "¿Cómo ejerzo mis derechos de protección de datos?",
+  "claves": [
+   "derechos",
+   "acceso",
+   "rectificacion",
+   "supresion",
+   "oposicion",
+   "limitacion",
+   "portabilidad",
+   "arco",
+   "aepd",
+   "reclamar"
+  ],
+  "texto": [
+   "Escribe a contacto@dinero-publico.com pidiendo el acceso, la rectificación, la supresión, la oposición, la limitación o la portabilidad de tus datos. Si crees que no se tratan bien, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es)."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-44",
+  "pregunta": "Aparezco como administrador de una empresa. ¿Por qué? ¿Me podéis quitar?",
+  "claves": [
+   "aparezco",
+   "salgo",
+   "mi nombre",
+   "administrador",
+   "apoderado",
+   "borme",
+   "quitar mi nombre",
+   "borrar mi nombre",
+   "consejero"
+  ],
+  "texto": [
+   "Los administradores de las empresas que ganan contratos públicos salen del Boletín Oficial del Registro Mercantil, que es público, y se muestran por el interés legítimo en informar sobre la contratación pública (art. 6.1.f del RGPD). Puedes oponerte o pedir que se limite escribiendo a contacto@dinero-publico.com: cuéntanos tu caso y las circunstancias que quieras que se tengan en cuenta. Cada solicitud se estudia y se contesta."
+  ],
+  "sigue": [
+   "P-43"
+  ]
+ },
+ {
+  "id": "P-45",
+  "pregunta": "Soy autónomo y salgo como adjudicatario de un contrato.",
+  "claves": [
+   "autonomo",
+   "persona fisica",
+   "mi dni",
+   "dni",
+   "salgo con mi nombre",
+   "trabajador por cuenta propia"
+  ],
+  "texto": [
+   "Los autónomos que ganan contratos públicos salen en la ficha del contrato con su nombre y el DNI enmascarado (solo unas cifras), como permite la Ley de Protección de Datos para la contratación pública. No se les identifica en los rankings ni en los informes. Si quieres ejercer tus derechos, escribe a contacto@dinero-publico.com."
+  ],
+  "sigue": []
+ },
+ {
+  "id": "P-46",
+  "pregunta": "¿Usáis cookies?",
+  "claves": [
+   "cookies",
+   "cookie",
+   "rastreo",
+   "analytics",
+   "publicidad",
+   "anuncios",
+   "adsense"
+  ],
+  "texto": [
+   "Solo las propias necesarias para que funcione la web, y las de Google Analytics (estadísticas) y Google AdSense (publicidad) únicamente si las aceptas en el aviso al entrar. Puedes cambiarlo cuando quieras en «Preferencias de cookies», en el pie de página. Rechazarlas no impide usar la web."
+  ],
+  "sigue": []
+ }
+]
