@@ -13,6 +13,7 @@ import datetime as dt
 import gzip
 import io
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -70,7 +71,9 @@ def main():
     html_ = html_.decode("utf-8")
     if code != "200":
         mal.append(f"/aviso-legal da {code}")
-    i_vista, i_app = html_.find("dpEvento('vista')"), html_.find("dpEvento('app')")
+    # 19-12-2026: el aviso es dpEvento(dpAuto ? 'vista_auto' : 'vista') (navegadores automáticos aparte)
+    m_vista = re.search(r"dpEvento\([^)]*'vista'\)", html_)
+    i_vista, i_app = (m_vista.start() if m_vista else -1), html_.find("dpEvento('app')")
     i_salida = html_.find("return;  // ya instalada")
     if not (0 <= i_vista < i_salida and 0 <= i_app < i_salida):
         mal.append(f"avisos «vista»/«app» no van antes de la salida de la app instalada ({i_vista}, {i_app}, {i_salida})")
