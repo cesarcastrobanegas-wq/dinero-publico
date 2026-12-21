@@ -29,6 +29,7 @@ CABECERAS_NAVEGADOR = {"HTTP_ACCEPT_LANGUAGE": "es-ES,es;q=0.9", "HTTP_SEC_FETCH
 def main():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="visitas_18_12_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
+    os.environ["FRENO_AUTOMATICOS"] = "0"   # sus peticiones son un Chrome sin cabeceras: el freno E se prueba aparte
     import app
     for hilo in threading.enumerate():
         if hilo.name == "carga-place-menores":

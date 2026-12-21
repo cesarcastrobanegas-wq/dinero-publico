@@ -46,6 +46,7 @@ def main():
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
     for v in ("FRENO_REDES_BLOQUEADAS", "FRENO_PAGINAS_HORA_RED", "FRENO_RANKINGS_PAG_HORA"):
         os.environ.pop(v, None)
+    os.environ["FRENO_AUTOMATICOS"] = "0"   # sus peticiones son un Chrome sin cabeceras: el freno E se prueba aparte
     import app
     for hilo in threading.enumerate():
         if hilo.name == "carga-place-menores":

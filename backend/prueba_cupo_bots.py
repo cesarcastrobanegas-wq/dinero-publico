@@ -40,6 +40,7 @@ def _directo(nombre):
 def main():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="cupo_bots_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
+    os.environ["FRENO_AUTOMATICOS"] = "0"   # sus peticiones son un Chrome sin cabeceras: el freno E se prueba aparte
     import app
     for hilo in threading.enumerate():
         if hilo.name == "carga-place-menores":
