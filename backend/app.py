@@ -37028,6 +37028,8 @@ def _freno_extractores(environ, ahora_s=None):
         _freno_anotar("A_bloqueada")
         return "403 Forbidden", b"Forbidden\n", []
     ahora_s = time.time() if ahora_s is None else ahora_s
+    if _freno_automaticos(environ, path, red, ip, ua, ahora_s):
+        return "403 Forbidden", b"Forbidden\n", [("Cache-Control", "no-store")]
     hora = int(ahora_s // 3600)
     if (_FRENO_RANKINGS_PAG_HORA and environ.get("REQUEST_METHOD", "GET") in ("GET", "HEAD")
             and _RE_RANKINGS_RUTA.match(path) and _RE_QS_PAGINACION.search(environ.get("QUERY_STRING", "") or "")):
@@ -37085,11 +37087,92 @@ def _freno_extractores(environ, ahora_s=None):
     return "429 Too Many Requests", cuerpo, [("Retry-After", str(espera))]
 
 
+# E) NAVEGADORES AUTOMÁTICOS (21-12-2026, encargo de César tras el aviso de Render: más del 70 % de los 25 GB del mes).
+# Un navegador automático se presenta como Chrome y ejecuta las páginas, pero (medido en el panel → Visitas del 19 al
+# 21-12) sus páginas llegan SIN Accept-Language, SIN Sec-Fetch-Mode y, diciendo ser Chrome, SIN Sec-CH-UA: el 21-12,
+# 5.805 páginas sin Sec-Fetch y 5.805 «navegadores automáticos» descontados, las mismas. Su service worker pide /sw.js y
+# los estáticos con su nombre de verdad («HeadlessChrome»): ~360 MB al día solo en estáticos. Repartido en muchas IP,
+# así que un límite por IP o por red no lo frena. Un navegador de verdad manda las tres cabeceras (Chrome desde 2021;
+# Firefox y Safari mandan siempre Accept-Language): se frena solo si faltan LAS TRES y dice ser Chrome.
+#  - E_sin_cabeceras: página (no estáticos) pedida por un «navegador» Chrome sin ninguna de las tres cabeceras.
+#  - E_sin_pantalla: cualquier petición de un navegador que se declara sin pantalla (HeadlessChrome, PhantomJS).
+# Respuesta: 403 de 10 bytes, sin montar nada. Nunca se frena lo que ya exime _freno_extractores (/admin, diagnóstico,
+# token) ni Google/Bing verificados por DNS inverso: Google también entra con nombre de navegador (ver
+# _buscador_verificado). Como mucho una consulta DNS fallida por red y hora (como B) y _FRENO_E_DNS_HORA en total por
+# hora; pasado ese número, lo que no se ha podido comprobar PASA (mejor dejar pasar a un robot que frenar a Google).
+# FRENO_AUTOMATICOS: 1 (por defecto) frena; «medir» solo cuenta lo que habría frenado; 0 lo apaga. Sin IP guardada:
+# la red solo vive en memoria como un resumen con una sal que cambia cada hora.
+_RE_UA_SIN_PANTALLA = re.compile(r"HeadlessChrome|PhantomJS", re.I)
+_FRENO_AUTOMATICOS = (os.environ.get("FRENO_AUTOMATICOS", "1") or "1").strip().lower()
+_FRENO_E_DNS_HORA = 3000
+_freno_e = {"hora": -1, "sal": b"", "redes": {}, "dns": 0}      # resumen de la red -> True (buscador) / False (no)
+
+
+def _sin_cabeceras_de_navegador(environ, ua):
+    """True si dice ser Chrome y no manda ninguna de las tres cabeceras que manda cualquier Chrome de verdad."""
+    return ("Chrome/" in ua and not environ.get("HTTP_ACCEPT_LANGUAGE") and not environ.get("HTTP_SEC_FETCH_MODE")
+            and not environ.get("HTTP_SEC_CH_UA"))
+
+
+def _freno_e_buscador(red, ip, ua, ahora_s):
+    """True: Google o Bing verificado (no se frena). False: no lo es. None: no se ha podido comprobar (no se frena)."""
+    hora = int(ahora_s // 3600)
+    with _freno_lock:
+        if _freno_e["hora"] != hora:
+            _freno_e.update(hora=hora, sal=os.urandom(16), redes={}, dns=0)
+        clave = hashlib.blake2b(red.encode(), key=_freno_e["sal"], digest_size=8).digest()
+        marca = _freno_e["redes"].get(clave)
+        if marca is False:
+            return False
+        if marca is None:
+            if _freno_e["dns"] >= _FRENO_E_DNS_HORA:
+                return None
+            _freno_e["dns"] += 1
+    ok = _buscador_verificado(ip, ua, exigir_ua=False)
+    with _freno_lock:
+        redes = _freno_e["redes"]
+        if _freno_e["hora"] == hora and (clave in redes or len(redes) < _FRENO_MAX_REDES):
+            if ok:
+                redes[clave] = True
+            elif redes.get(clave) is None:
+                redes[clave] = False
+    return ok
+
+
+def _freno_automaticos(environ, path, red, ip, ua, ahora_s):
+    """True si hay que contestar 403 a un navegador automático (ver E arriba)."""
+    if _FRENO_AUTOMATICOS in ("0", "no", "off") or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD"):
+        return False
+    if _RE_UA_SIN_PANTALLA.search(ua):
+        tipo = "E_sin_pantalla"
+        if path == "/sw.js":
+            _visitas_sw_automatico(environ)      # su «vista» se sigue descontando aunque no se le sirva nada
+    elif (not path.startswith(_FRENO_RUTAS_SIN_CONTAR) and _sin_cabeceras_de_navegador(environ, ua)
+          and _familia_ua(ua) == "navegador"):
+        tipo = "E_sin_cabeceras"
+    else:
+        return False
+    buscador = _freno_e_buscador(red, ip, ua, ahora_s)
+    if buscador:
+        _freno_anotar("E_buscador_verificado")
+        return False
+    if buscador is None:
+        _freno_anotar("E_sin_comprobar")
+        return False
+    if _FRENO_AUTOMATICOS == "medir":
+        _freno_anotar(tipo + "_medir")
+        return False
+    _freno_anotar(tipo)
+    return True
+
+
 def _freno_diagnostico():
     with _freno_lock:
         n_redes, frenadas = len(_freno_estado["redes"]), sum(1 for c in _freno_estado["redes"].values() if c[1])
     return {"redes_bloqueadas": [str(r) for r in _FRENO_REDES], "paginas_hora_por_red": _FRENO_PAGINAS_HORA,
             "redes_esta_hora": n_redes, "redes_frenadas_esta_hora": frenadas,
+            "automaticos": {"modo": _FRENO_AUTOMATICOS, "consultas_dns_esta_hora": _freno_e["dns"],
+                            "consultas_dns_hora_max": _FRENO_E_DNS_HORA},
             "desde_el_arranque": dict(_freno_desde_arranque)}
 
 
@@ -37099,7 +37182,13 @@ _FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba Cloud)"),
                     ("B_buscador_verificado", "Google/Bing verificados que pasaron el límite (no frenados)"),
                     ("A_buscador_verificado", "Google/Bing verificados en redes de A (no frenados)"),
                     ("C2_frenada", "C2: frenadas por el tope global de /rankings paginados"),
-                    ("C2_buscador_verificado", "Google/Bing verificados por encima del tope C2 (no frenados)"))
+                    ("C2_buscador_verificado", "Google/Bing verificados por encima del tope C2 (no frenados)"),
+                    ("E_sin_cabeceras", "E: navegadores automáticos (Chrome sin sus cabeceras)"),
+                    ("E_sin_pantalla", "E: navegadores sin pantalla declarados (HeadlessChrome)"),
+                    ("E_buscador_verificado", "Google/Bing verificados con aspecto de E (no frenados)"),
+                    ("E_sin_cabeceras_medir", "E en modo medir: páginas que se habrían frenado"),
+                    ("E_sin_pantalla_medir", "E en modo medir: peticiones sin pantalla que se habrían frenado"),
+                    ("E_sin_comprobar", "E sin poder comprobar si era Google/Bing (no frenados)"))
 
 
 def _freno_tabla_html(filas, tabla, num):
@@ -37114,7 +37203,10 @@ def _freno_tabla_html(filas, tabla, num):
         f"A: redes de servidores sin personas ({', '.join(str(r) for r in _FRENO_REDES) or 'ninguna'}). "
         f"B: más de {_FRENO_PAGINAS_HORA} páginas en una hora desde la misma red (/24). Nunca se frena /admin, el token "
         "de administración ni Google/Bing verificados por DNS inverso. Lo frenado no cuenta como visita. Si «B: frenadas» "
-        "sube y no es por un extractor (mira «Redes de personas»), el límite se queda corto: sube FRENO_PAGINAS_HORA_RED.")
+        "sube y no es por un extractor (mira «Redes de personas»), el límite se queda corto: sube FRENO_PAGINAS_HORA_RED. "
+        "E: navegadores automáticos (dicen ser Chrome sin mandar Accept-Language, Sec-Fetch-Mode ni Sec-CH-UA, o se "
+        f"declaran HeadlessChrome); modo {_FRENO_AUTOMATICOS!r} (FRENO_AUTOMATICOS: 1 frena, medir solo cuenta, 0 apagado). "
+        "Si los «Visitantes con JavaScript» bajan a la vez que sube «E», pon FRENO_AUTOMATICOS=medir.")
 
 
 # ─── CONTADOR DE VISITAS PROPIO (2026-10-12) ───────────────────────────────────────────────────────
