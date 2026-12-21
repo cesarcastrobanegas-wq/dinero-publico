@@ -31,7 +31,7 @@ ORGANISMOS = 10           # organismos que más contratan
 # Con menos datos que esto la página lleva noindex y no va al mapa del sitio (que Google no vea páginas vacías)
 MIN_ABIERTAS_INDEXAR = 3
 MIN_ADJUDICACIONES_INDEXAR = 20
-VERSION = 1               # súbase si cambia el cálculo: el resumen guardado se rehace
+VERSION = 2               # súbase si cambia el cálculo: el resumen guardado se rehace
 
 SECTORES = [(c, e) for c, e, _p in LESP.SECTORES if c != "otros"]
 SECTOR_ETIQUETA = dict(SECTORES)
@@ -118,7 +118,7 @@ def resumir_indice(ruta_indice, hoy=None):
                 a["n"] += 1
                 a["importe"] += importe or 0
                 a["empresas"].add(clave)
-                org = (organo or "").strip()
+                org = IM.organismo_corto(organo)       # pleno, junta y alcaldía de un ayuntamiento, juntos
                 if org:
                     a["organismos"][org] += 1
                     a["organismos_imp"][org] += importe or 0
@@ -175,3 +175,12 @@ def contar_abiertas(filas):
 
 def indexable(n_abiertas, n_adjudicaciones):
     return n_abiertas >= MIN_ABIERTAS_INDEXAR or n_adjudicaciones >= MIN_ADJUDICACIONES_INDEXAR
+
+
+if __name__ == "__main__":
+    # La web lo lanza en un proceso aparte (app._lsec_asegurar): python licitaciones_sector.py <índice> <json> <hoy>
+    import sys
+    hoy = datetime.strptime(sys.argv[3], "%Y-%m-%d") if len(sys.argv) > 3 else None
+    guardar(resumir_indice(sys.argv[1], hoy=hoy), sys.argv[2] + ".tmp")
+    import os
+    os.replace(sys.argv[2] + ".tmp", sys.argv[2])

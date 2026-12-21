@@ -35344,8 +35344,18 @@ def _lsec_asegurar(calcular=False):
     if resumen is None and calcular:
         t0 = time.time()
         try:
-            resumen = LSEC.resumir_indice(indice, hoy=_ahora_madrid().replace(tzinfo=None))
-            LSEC.guardar(resumen, ruta_json)
+            # En un proceso aparte y con prioridad baja: son ~13 min de CPU (medido el 21-12 con la copia de
+            # producción) que, dentro de la web, le quitarían tiempo a las peticiones (GIL).
+            extra = {"preexec_fn": lambda: os.nice(10)} if os.name == "posix" else {}
+            import subprocess
+            proc = subprocess.run([_sys.executable, os.path.abspath(LSEC.__file__), indice, ruta_json,
+                                   _ahora_madrid().strftime("%Y-%m-%d")], capture_output=True, text=True,
+                                  timeout=3 * 3600, **extra)
+            if proc.returncode != 0:
+                raise RuntimeError((proc.stderr or proc.stdout or "")[-300:])
+            resumen = LSEC.cargar(ruta_json)
+            if resumen is None:
+                raise RuntimeError("el proceso no dejó el resumen")
             _LSEC["segundos"], _LSEC["error"] = round(time.time() - t0, 1), ""
             print(f"[sectores] resumen listo: {len(resumen['datos'])} sector y provincia, {_LSEC['segundos']} s", flush=True)
         except Exception as e:                       # la web sigue: las páginas salen sin adjudicaciones
@@ -35393,6 +35403,12 @@ def _lsec_indexables():
             if LSEC.indexable(abiertas.get((c, pv), 0), (datos.get(f"{c}|{pv}") or {}).get("n", 0))]
 
 
+def _lsec_prov_txt(provincia):
+    """«Murcia», «País Vasco»: la etiqueta del formulario o, si no está (pais_vasco), la de la web sin «Provincia de»."""
+    return (_ig_provincia_etiqueta(provincia)
+            or PROVINCIA_LABEL.get(provincia, provincia).replace("Provincia de ", "").replace("Ciudad Autónoma de ", ""))
+
+
 def _lsec_pagina(path):
     partes = path.strip("/").split("/")
     if len(partes) != 3:
@@ -35403,7 +35419,7 @@ def _lsec_pagina(path):
         return None
     if path != LSEC.ruta(codigo, provincia):                    # la barra final
         return "", 301, {"Location": LSEC.ruta(codigo, provincia)}
-    prov_txt = _ig_provincia_etiqueta(provincia) or PROVINCIA_LABEL.get(provincia, provincia).replace("Provincia de ", "")
+    prov_txt = _lsec_prov_txt(provincia)
     sector_txt = _t(LSEC.SECTOR_TITULO[codigo])
     ahora = _ahora_madrid().strftime("%Y-%m-%d %H:%M")
     try:
@@ -35461,7 +35477,7 @@ def _lsec_pagina(path):
                          f'{_enlaces(otros_sect, lambda c, pv: _t(LSEC.SECTOR_ETIQUETA[c]))}.</p>')
     if otras_prov:
         vecinas_html += (f'<p>{_t("Este sector en otras provincias:")} '
-                         f'{_enlaces(otras_prov, lambda c, pv: _ig_provincia_etiqueta(pv) or pv)}.</p>')
+                         f'{_enlaces(otras_prov, lambda c, pv: _lsec_prov_txt(pv))}.</p>')
 
     titulo = _t("Licitaciones de {sector} en {provincia}").format(sector=sector_txt, provincia=prov_txt)
     body = f"""<span class="back-link"><a href="/convocatorias">← {_t("Todas las convocatorias abiertas")}</a></span>

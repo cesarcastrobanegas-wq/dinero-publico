@@ -50,6 +50,8 @@ def main():
     comprobar(not LSEC.licitacion_en_sector("limpieza", "45233000", "Limpieza y obras"), "manda el CPV")
     comprobar(LSEC.persona_juridica("B00000021") and not LSEC.persona_juridica("00000000T")
               and not LSEC.persona_juridica("n:pepe"), "solo personas jurídicas")
+    comprobar(app._lsec_prov_txt("pais_vasco") == "País Vasco" and app._lsec_prov_txt("murcia") == "Murcia",
+              "nombres de provincia (País Vasco, no pais_vasco)")
     comprobar(LSEC.ruta("medio_ambiente", "santa_cruz_tenerife") == "/licitaciones/medio-ambiente/santa-cruz-tenerife",
               "dirección con guiones")
     comprobar(len(LSEC.SECTORES) == 10, f"10 sectores ({len(LSEC.SECTORES)})")
