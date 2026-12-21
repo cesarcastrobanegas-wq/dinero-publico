@@ -22,6 +22,7 @@ import random
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 import tracemalloc
 
@@ -39,7 +40,7 @@ def rss_mb():
 
 def main():
     real = len(sys.argv) > 1
-    os.environ.update(DATA_DIR=sys.argv[1] if real else tempfile.mkdtemp(prefix="buscar_indice_"),
+    os.environ.update(DATA_DIR=sys.argv[1] if real else temporal_pruebas.mkdtemp(prefix="buscar_indice_"),
                       HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
     os.environ.pop("BUSCAR_INDICE_MEMORIA", None)
     salida = sys.stdout

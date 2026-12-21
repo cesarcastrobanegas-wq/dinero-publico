@@ -9,6 +9,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -19,7 +20,7 @@ IP_A, IP_B, IP_6 = "192.0.2.10", "198.51.100.20", "2001:db8::7"
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="evento_app_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="evento_app_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     import app
     for hilo in threading.enumerate():

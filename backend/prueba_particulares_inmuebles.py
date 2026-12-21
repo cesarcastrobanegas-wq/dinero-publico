@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import unittest
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -115,7 +116,7 @@ class Regla(unittest.TestCase):
         self.assertNotIn("Inventada", r["descripcio"])
 
     def test_enmascarar_nif_ficheros(self):
-        tmp = tempfile.mkdtemp()
+        tmp = temporal_pruebas.mkdtemp()
         try:
             ruta = os.path.join(tmp, "contratos_menores_prueba.json.gz")
             with gzip.open(ruta, "wt", encoding="utf-8") as f:

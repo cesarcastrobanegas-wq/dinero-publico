@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -72,7 +73,7 @@ def fichas_inventadas(app):
 
 def main():
     real = len(sys.argv) > 1
-    os.environ.update(DATA_DIR=sys.argv[1] if real else tempfile.mkdtemp(prefix="buscar_ayto_"),
+    os.environ.update(DATA_DIR=sys.argv[1] if real else temporal_pruebas.mkdtemp(prefix="buscar_ayto_"),
                       HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
     salida = sys.stdout
     sys.stdout = io.StringIO()               # la carga de la web escribe mucho

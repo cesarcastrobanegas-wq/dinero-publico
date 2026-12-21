@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 import time
 
@@ -24,7 +25,7 @@ def comprobar(cond, texto):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="movil_busqueda_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="movil_busqueda_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", I18N_PUBLICADOS="gl,ca,eu")
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import app

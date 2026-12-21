@@ -15,6 +15,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +33,7 @@ HEADLESS = NAV.replace("Chrome/130.0", "HeadlessChrome/130.0")
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="freno_e_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="freno_e_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
     for v in ("FRENO_REDES_BLOQUEADAS", "FRENO_PAGINAS_HORA_RED", "FRENO_RANKINGS_PAG_HORA", "FRENO_AUTOMATICOS"):
         os.environ.pop(v, None)

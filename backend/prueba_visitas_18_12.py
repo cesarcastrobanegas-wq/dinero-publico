@@ -15,6 +15,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -27,7 +28,7 @@ CABECERAS_NAVEGADOR = {"HTTP_ACCEPT_LANGUAGE": "es-ES,es;q=0.9", "HTTP_SEC_FETCH
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="visitas_18_12_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="visitas_18_12_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     os.environ["FRENO_AUTOMATICOS"] = "0"   # sus peticiones son un Chrome sin cabeceras: el freno E se prueba aparte
     import app
