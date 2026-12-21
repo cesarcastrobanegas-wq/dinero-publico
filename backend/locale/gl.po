@@ -3693,6 +3693,14 @@ msgstr "Menú"
 msgid "Secciones"
 msgstr "Seccións"
 
+#: app.py
+msgid "¿Trabajas en este sector?"
+msgstr "Traballas neste sector?"
+
+#: app.py
+msgid "Recibe gratis un informe de contratación pública de tu provincia."
+msgstr "Recibe de balde un informe de contratación pública da túa provincia."
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Aínda sen datos de fondos UE para esta provincia."
 
