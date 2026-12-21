@@ -26,6 +26,7 @@ def main():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="lectura_sin_cerrojo_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
     os.environ.pop("LECTURA_SIN_CERROJO", None)
+    os.environ["FRENO_AUTOMATICOS"] = "0"   # sus peticiones son un Chrome sin cabeceras: el freno E se prueba aparte
     import app
     mal, bien = [], [0]
 

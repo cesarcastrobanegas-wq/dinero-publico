@@ -23,6 +23,7 @@ sys.path.insert(0, BASE_DIR)
 def main():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="siguenos_og_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
+    os.environ["FRENO_AUTOMATICOS"] = "0"   # sus peticiones son un Chrome sin cabeceras: el freno E se prueba aparte
     import app
     from PIL import Image
     mal, bien = [], [0]
