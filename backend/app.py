@@ -18309,6 +18309,10 @@ def _revision_wsgi(method, path, qs, environ):
             hecho = ""
             if p("s").isdigit() and p("accion") in ("pago", "gratis"):
                 hecho = p("accion") if _alertas_almacen().cambiar_nivel(int(p("s")), p("accion")) else ""
+            elif p("accion") == "prueba_poner":
+                hecho = f"prueba_poner-{_alertas_almacen().prueba_poner(p('correos'))}"
+            elif p("accion") == "prueba_quitar":
+                hecho = "prueba_quitar" if _alertas_almacen().prueba_quitar(p("correo")) else ""
             elif p("s").isdigit() and p("accion") == "baja":
                 hecho = "baja" if _alertas_almacen().baja(int(p("s")), motivo="panel") else ""
             return 303, {"Location": f"/admin/revision/alertas?hecho={hecho}", "Content-Length": "0"}, b""
@@ -32764,6 +32768,8 @@ def _error_resp(msg, code=500):
 #   ALERTAS_TOPE_DIARIO      correos al día como mucho (por defecto 80: el plan gratuito de Resend da 100 al día y
 #                            hay que dejar sitio a los avisos propios)
 #   ALERTAS_TOPE_MES         correos en 30 días como mucho (por defecto 2.800 de los 3.000 del plan gratuito)
+#   ALERTAS_TOPE_PRUEBA_DIA  (21-12-2026) avisos diarios al día como mucho para las «empresas en prueba» del panel
+#                            (por defecto 60, dentro de los 80 de arriba; ver alertas.py)
 #   ALERTAS_SOLO_CORREOS     (22-10, prueba de César) direcciones separadas por comas. Mientras esté puesta, las alertas
 #                            funcionan solo para ellas: sin enlaces ni formularios en la web (/alertas solo se abre
 #                            con la dirección escrita a mano), las altas de cualquier otro correo no guardan ni envían
@@ -34007,7 +34013,7 @@ def _alertas_correo_confirmacion(alm, s, alerta_id):
     a = alm.alerta(alerta_id)
     desc = _alertas_descripcion(a["tipo"], a["filtros"])
     url = f"{_alertas_base(s['idioma'])}/alertas/confirmar?a={alerta_id}&k={alm.firma('confirmar', alerta_id)}"
-    frecuencia = (_t("un resumen semanal, los lunes") if ALR.NIVELES[s["nivel"]]["frecuencia"] == "semanal"
+    frecuencia = (_t("un resumen semanal, los lunes") if alm.frecuencia(s, a["tipo"]) == "semanal"
                   else _t("un aviso diario"))
     intro = _t("Has pedido recibir por correo esta alerta de Dinero Público:")
     cuando = _t("Te escribiremos solo cuando haya novedades: {frecuencia}.").format(frecuencia=frecuencia)
@@ -34133,8 +34139,12 @@ def _alertas_pasada(max_correos=25):
     tope_dia, tope_mes = _alertas_tope("ALERTAS_TOPE_DIARIO", 80), _alertas_tope("ALERTAS_TOPE_MES", 2800)
     hoy, mes = _resend_enviados_desde(inicio_dia), _resend_enviados_desde(ahora - 30 * 86400)   # con los del filtro
     cupo = min(max_correos, tope_dia - hoy, tope_mes - mes)
+    # 21-12-2026: los avisos diarios de las empresas en prueba tienen su propio tope, dentro del de arriba
+    tope_prueba = _alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)
+    cupo_prueba = tope_prueba - alm.envios_desde(inicio_dia, ALR.CLASE_PRUEBA)
     res = {"activas": True, "enviados": 0, "sin_novedades": 0, "fallidos": 0, "enviados_hoy": hoy,
-           "enviados_30_dias": mes, "tope_diario": tope_dia, "tope_30_dias": tope_mes}
+           "enviados_30_dias": mes, "tope_diario": tope_dia, "tope_30_dias": tope_mes, "enviados_prueba": 0,
+           "tope_prueba_diario": tope_prueba, "prueba_para_manana": 0}
     pendientes = [(s, alertas) for s, alertas in alm.pendientes(inicio_semana, inicio_dia)
                   if _alertas_correo_permitido(s["correo"])]
     _alertas_registrar_listas(alm, ahora)
@@ -34155,10 +34165,18 @@ def _alertas_pasada(max_correos=25):
             continue
         if cupo <= 0:
             break
+        if s.get("solo_prueba") and cupo_prueba <= 0:
+            res["prueba_para_manana"] += 1          # sin marcar: mañana sale con lo de hoy y lo de mañana
+            hechos += 1
+            continue
+        clase = ALR.CLASE_PRUEBA if s.get("solo_prueba") else "novedades"
         payload, total = _alertas_en_idioma(s["idioma"], _alertas_correo_novedades, alm, s, secciones)
-        if _alertas_enviar(alm, payload, "novedades", s["id"], len(secciones), total):
+        if _alertas_enviar(alm, payload, clase, s["id"], len(secciones), total):
             alm.marcar(ids, ahora, enviado=True)
             res["enviados"] += 1
+            if s.get("solo_prueba"):
+                cupo_prueba -= 1
+                res["enviados_prueba"] += 1
         else:
             alm.marcar(ids, ahora, enviado=False, revisada=False)       # mañana se vuelve a intentar
             res["fallidos"] += 1
@@ -34369,7 +34387,9 @@ def _alertas_panel_html(cookie, hecho=""):
     csrf = f'<input type="hidden" name="csrf" value="{_revision_csrf(cookie)}">'
     por_tipo = ", ".join(f"{k}: {v}" for k, v in sorted(r["por_tipo"].items())) or "ninguna"
     resumen = (f'<table class="t"><tr><th>Suscriptores confirmados</th><td>{r["suscriptores_activos"]} '
-               f'(de pago: {r["de_pago"]})</td></tr><tr><th>Sin confirmar</th><td>{r["suscriptores_pendientes"]}</td></tr>'
+               f'(de pago: {r["de_pago"]})</td></tr><tr><th>Empresas en prueba (aviso diario)</th><td>{r["en_prueba"]} '
+               f'· avisos diarios hoy {alm.envios_desde(inicio_dia, ALR.CLASE_PRUEBA)} de '
+               f'{_alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)}</td></tr><tr><th>Sin confirmar</th><td>{r["suscriptores_pendientes"]}</td></tr>'
                f'<tr><th>Alertas activas</th><td>{r["alertas_activas"]} ({esc(por_tipo)})</td></tr>'
                f'<tr><th>Bajas</th><td>{r["bajas"]} por su cuenta · {r["bajas_desde_el_panel"]} desde este panel · '
                f'{r["altas_caducadas"]} altas caducadas sin confirmar</td></tr>'
@@ -34392,13 +34412,32 @@ def _alertas_panel_html(cookie, hecho=""):
         f'<tr><td>{f_ts(e["ts"])}</td><td>{esc(e["clase"])}</td><td>{e["alertas"]}</td><td>{e["novedades"]}</td>'
         f'<td>{"sí" if e["codigo"] and e["codigo"] < 300 else "NO"} ({e["codigo"]})</td><td>{esc(e["detalle"] or "")}</td></tr>'
         for e in alm.lista_envios())
+    prueba = "".join(
+        f'<tr><td>{esc(e["correo"])}</td><td>{f_ts(e["creado"])}</td>'
+        f'<td>{"sí" if e["suscrito"] else "todavía no (tiene que apuntarse a una alerta de licitaciones o subvenciones)"}</td>'
+        f'<td><form method="post" action="/admin/revision/alertas/accion" class="acc">{csrf}'
+        f'<input type="hidden" name="correo" value="{esc(e["correo"])}">'
+        f'<button type="submit" name="accion" value="prueba_quitar" class="sec">Quitar de la lista</button></form></td></tr>'
+        for e in alm.lista_prueba())
     vacio = lambda n: f'<tr><td colspan="{n}" class="sub">Nada todavía.</td></tr>'
-    aviso = {"pago": "Nivel cambiado a pago.", "gratis": "Nivel cambiado a gratis.", "baja": "Suscriptor borrado."}.get(hecho, "")
+    aviso = {"pago": "Nivel cambiado a pago.", "gratis": "Nivel cambiado a gratis.", "baja": "Suscriptor borrado.",
+             "prueba_quitar": "Correo quitado de las empresas en prueba: vuelve al resumen semanal."}.get(hecho, "")
+    if hecho.startswith("prueba_poner-") and hecho.split("-", 1)[1].isdigit():
+        aviso = f"Empresas en prueba: {hecho.split('-', 1)[1]} correo(s) nuevo(s) en la lista."
     return _revision_pagina("Alertas por correo", f"""<style>.t{{border-collapse:collapse;width:100%;background:#fff;font-size:13px;margin:8px 0 22px}}
 .t th,.t td{{border:1px solid #dde1e7;padding:6px 8px;text-align:left;vertical-align:top}}.t th{{background:#eef1f6}}</style>
 <h1>Alertas por correo</h1><p class="sub"><a href="/admin/revision">← Cola de revisión</a> · horas en UTC</p>
 {estado}{f'<div class="aviso">{esc(aviso)}</div>' if aviso else ''}
 {resumen}
+<h2 style="font-size:16px">Empresas en prueba (aviso diario)</h2>
+<p class="sub">Los correos de esta lista reciben sus alertas de licitaciones y subvenciones con un aviso cada día, solo si
+hay novedades y con el mismo enlace de baja (las de contratos siguen semanales). El resto sigue con el resumen semanal
+de los lunes. Como mucho {_alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)} avisos diarios al día: los que no
+caben salen al día siguiente. Si alguien se da de baja, su correo sale también de esta lista.</p>
+<form method="post" action="/admin/revision/alertas/accion">{csrf}
+<textarea name="correos" rows="3" style="width:100%;max-width:560px" placeholder="correo@empresa.es, otro@camara.es"></textarea><br>
+<button type="submit" name="accion" value="prueba_poner">Añadir a la lista</button></form>
+<table class="t"><tr><th>Correo</th><th>En la lista desde</th><th>¿Tiene alerta de licitaciones o subvenciones?</th><th></th></tr>{prueba or vacio(4)}</table>
 <h2 style="font-size:16px">Suscriptores</h2>
 <table class="t"><tr><th>Correo</th><th>Estado</th><th>Nivel</th><th>Alertas activas</th><th>Idioma</th><th>Alta</th><th>Último envío</th><th></th></tr>{sus or vacio(8)}</table>
 <h2 style="font-size:16px">Alertas</h2>
