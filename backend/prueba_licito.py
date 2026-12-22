@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
@@ -49,8 +50,9 @@ def main():
     comprobar(any("guarda ni envía a nadie lo que escribes" in x for x in
                   next(p for p in d["preguntas"] if p["id"] == "P-41")["texto"]), "P-41 tal cual")
     comprobar("datos de un municipio" not in " ".join(next(p for p in d["preguntas"] if p["id"] == "P-21")["texto"])
-              and "garantías" not in " ".join(next(p for p in d["preguntas"] if p["id"] == "P-21")["texto"]),
-              "P-21 sin lo del #154 (se añade al fusionarlo)")
+              and "la empresa que más gana en ese organismo y su baja mediana" in
+              " ".join(next(p for p in d["preguntas"] if p["id"] == "P-21")["texto"]),
+              "P-21 con la frase del #154 (fusionado el 22-12)")
 
     # ── el chat no envía ni guarda nada ────────────────────────────────────────────────────────────────────────
     comprobar(js.count("fetch(") == 1 and 'fetch("/licito.json"' in js, "un solo fetch, el de las respuestas")
@@ -78,7 +80,7 @@ def main():
         print(f"  frases probadas: {len(casos)}")
 
     # ── la web ─────────────────────────────────────────────────────────────────────────────────────────────────
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="licito_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="licito_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1", I18N_PUBLICADOS="gl,ca,eu")
     os.environ.pop("LICITO_ACTIVO", None)
     import app

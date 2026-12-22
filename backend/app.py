@@ -21776,6 +21776,9 @@ padding:5px 11px;font-size:13px;cursor:pointer;text-decoration:none;text-align:l
 .licito-form button{background:#1b2f5c;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
 @media (max-width:560px){#licito-boton{right:12px;bottom:12px;width:50px;height:50px;line-height:50px;font-size:23px}
 #licito-ventana{right:8px;left:8px;bottom:70px;width:auto;max-width:none;height:auto;max-height:calc(100vh - 90px)}}
+/* El aviso «sigue ›» de las tablas va pegado a la derecha: con Licito se aparta de la columna de la burbuja
+   (50 px + 12 px de margen), para que nunca quede debajo al bajar por la página (22-12). */
+@media (max-width:700px){.scroll-hint{right:70px}}
 </style>"""
 
 
