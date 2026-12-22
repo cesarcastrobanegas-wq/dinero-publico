@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 import time
 
@@ -26,7 +27,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="vigilante_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="vigilante_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     import app
     for hilo in threading.enumerate():

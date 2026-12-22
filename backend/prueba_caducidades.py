@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from contextlib import redirect_stdout
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -51,7 +52,7 @@ def modulo():
         comprobar(it == [] and er and "secreto" in er[0] and falso not in er[0], f"valor de secreto frenado: {er}")
     _, er = PLZ.leer_caducidades("10-01-2027 | Token\n2027-01-10\n2027-01-10 | A\n2027-02-10 | A")
     comprobar(len(er) == 3 and all(e.startswith("línea ") for e in er), f"líneas mal y repetidas: {er}")
-    alm = PLZ.Almacen(os.path.join(tempfile.mkdtemp(prefix="cad_"), "plazos.db"))
+    alm = PLZ.Almacen(os.path.join(temporal_pruebas.mkdtemp(prefix="cad_"), "plazos.db"))
     manual = alm.nuevo("caducidad", "Apuntada a mano", "2026-11-29", "2027-06-01")
     c = alm.sincronizar("caducidad", [(k, n, f, nota) for k, n, f, nota in items], "2026-11-29")
     comprobar(c == {"nuevos": 3, "cambiados": 0, "borrados": 0, "iguales": 0}, f"primera subida: {c}")
@@ -73,7 +74,7 @@ def modulo():
     comprobar("vence HOY" in PLZ.texto_aviso(p, "2026-12-20")[1], "texto: vence hoy")
     alm.marcar_avisados(p, "2026-12-20")
     # subir el fichero con una fecha ya muy cerca: los avisos que tocan a la vez salen en UNA línea
-    otro = PLZ.Almacen(os.path.join(tempfile.mkdtemp(prefix="cad2_"), "plazos.db"))
+    otro = PLZ.Almacen(os.path.join(temporal_pruebas.mkdtemp(prefix="cad2_"), "plazos.db"))
     otro.sincronizar("caducidad", [("cad-x", "Token X", "2026-12-03", "")], "2026-12-01")
     p = otro.pendientes_de_aviso("2026-12-01")
     asunto, cuerpo = PLZ.texto_aviso(p, "2026-12-01")
@@ -93,7 +94,7 @@ def modulo():
 
 def script():
     import subir_caducidades as SC
-    d = tempfile.mkdtemp(prefix="cad_pc_")
+    d = temporal_pruebas.mkdtemp(prefix="cad_pc_")
     f = os.path.join(d, "caducidades.txt")
     salida = io.StringIO()
     with redirect_stdout(salida):
@@ -119,7 +120,7 @@ def script():
 
 
 def web():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="cad_web_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="cad_web_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN="clave-de-prueba-" + "0" * 40)
     os.environ.pop("EXCLUSION_CLAVE", None)
     import app

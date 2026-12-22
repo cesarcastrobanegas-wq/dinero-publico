@@ -13,6 +13,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
@@ -28,7 +29,7 @@ def comprobar(cond, texto):
 
 
 def main():
-    data_dir = tempfile.mkdtemp(prefix="soft404_")
+    data_dir = temporal_pruebas.mkdtemp(prefix="soft404_")
     os.environ.update(DATA_DIR=data_dir, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                       I18N_PUBLICADOS="gl,ca,eu")
     real = sys.stdout

@@ -16,6 +16,7 @@ import contextvars
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -28,7 +29,7 @@ EMPRESA = "PRUEBAS INTEGRA"            # 2 palabras sin forma social: la regla a
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="revision_03_12_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="revision_03_12_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
     os.environ.pop("EXCLUSION_CLAVE", None)
     import app

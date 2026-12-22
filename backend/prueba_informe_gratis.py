@@ -23,6 +23,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -39,7 +40,7 @@ def comprobar(cond, texto):
 
 
 def main():
-    data_dir = tempfile.mkdtemp(prefix="informe_gratis_")
+    data_dir = temporal_pruebas.mkdtemp(prefix="informe_gratis_")
     os.environ.update(DATA_DIR=data_dir, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                       RESEND_API_KEY="re_prueba_sin_red", AVISO_COMENTARIOS_EMAIL="avisos@example.com",
                       ADMIN_TOKEN="clave-de-prueba-informe-gratis", I18N_PUBLICADOS="gl,ca,eu")   # como en Render

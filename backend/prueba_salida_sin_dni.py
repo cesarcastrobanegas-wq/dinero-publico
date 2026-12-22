@@ -35,6 +35,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 import time
 
@@ -104,7 +105,7 @@ def comprobar_filtro(app):
 
 
 def main():
-    tmp = tempfile.mkdtemp(prefix="salida_sin_dni_")
+    tmp = temporal_pruebas.mkdtemp(prefix="salida_sin_dni_")
     os.environ.update(DATA_DIR=tmp, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                       I18N_PUBLICADOS="gl,ca,eu", FILTRO_SALIDA_DNI="1")
     import app

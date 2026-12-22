@@ -8,6 +8,7 @@ import ast
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from datetime import date, datetime, timezone
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -83,7 +84,7 @@ comprobar(diag is None and "502" in motivo, f"web caída: {motivo}")
 
 # 3. edad de Kohesio
 hoy = date(2026, 12, 29)
-marca = os.path.join(tempfile.mkdtemp(prefix="desde_pc_"), "kohesio_ultima_subida.txt")
+marca = os.path.join(temporal_pruebas.mkdtemp(prefix="desde_pc_"), "kohesio_ultima_subida.txt")
 d, o = D.edad_kohesio({"fondos_ue_cargas": {"kohesio": {"cargada_utc": "2026-11-29 18:00:00", "filas": 28061}}}, hoy,
                       marca)
 comprobar(d == 30 and "la web" in o, f"edad por la web: {d} {o}")

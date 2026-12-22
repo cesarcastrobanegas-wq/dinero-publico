@@ -11,6 +11,7 @@ import re
 import socket
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 import time
 
@@ -38,7 +39,7 @@ def _directo(nombre):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="cupo_bots_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="cupo_bots_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     os.environ["FRENO_AUTOMATICOS"] = "0"   # sus peticiones son un Chrome sin cabeceras: el freno E se prueba aparte
     import app
