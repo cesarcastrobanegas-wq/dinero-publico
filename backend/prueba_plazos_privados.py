@@ -110,7 +110,7 @@ def web():
     comprobar("Casos sin petición de versión (0)" in pagina and "Abiertos (1)" in pagina and "VENCIDO" in pagina,
               "el caso pasa a abiertos")
     code, h, _ = post({"csrf": csrf, "accion": "nuevo", "tipo": "peticion", "titulo": "Otro municipio de prueba",
-                       "inicio": "2026-11-20", "dias": "30"})
+                       "inicio": app._ahora_madrid().strftime("%Y-%m-%d"), "dias": "30"})   # vence dentro de 30 días: sin aviso
     comprobar(h.get("Location", "").endswith("hecho=apuntado"), "apuntar a mano")
     # aviso: sin configuración no sale y no se marca
     r = app._plazos_revisar()
