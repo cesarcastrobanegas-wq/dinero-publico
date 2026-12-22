@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 import unittest
 from unittest import mock
@@ -366,7 +367,7 @@ app = None
 def _app():
     global app
     if app is None:
-        os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="reglas_importes_"), HTTP_PROXY="http://127.0.0.1:9",
+        os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="reglas_importes_"), HTTP_PROXY="http://127.0.0.1:9",
                           HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
         import app as _a
         app = _a

@@ -16648,7 +16648,8 @@ LIC_CICLO_S = 3 * 3600
 LIC_MAX_PAGINAS_ATOM = 40
 # Versión del lector: al subirla, los ZIP de los últimos LIC_MESES_RELEER meses se vuelven a leer una vez para rellenar
 # lo nuevo (":req" = columna requisitos del filtro por empresa, 2026-10-27). Los más antiguos ya no tienen abiertas.
-LIC_VERSION_LECTOR = ":req:pliegos"      # 12-11-2026: + enlaces al PCAP y al PPT (lista de comprobación)
+LIC_VERSION_LECTOR = ":req:pliegos:adj"  # 12-11-2026: + enlaces al PCAP y al PPT (lista de comprobación); 21-12-2026:
+#                                          + garantías, criterios de adjudicación y fondos UE (informe para empresas)
 LIC_MESES_RELEER = 4
 LIC_ZIPS_POR_CICLO = 1          # 12-11-2026: ZIP leídos como mucho por ciclo (ver _licitaciones_desde_zips)
 # Feed 1044 de PLACSP (12-11-2026): «PlataformasAgregadasSinMenores», las licitaciones de los órganos con plataforma
@@ -23467,6 +23468,20 @@ def _rk_sumar(grupos, c, emp, imp):
             g["nif"] = c.get("nif", "")
 
 
+def _rk_fuente_administrador(g):
+    """Nota del BORME del administrador de una fila de los rankings de empresas, "" para un autónomo (es el propio
+    adjudicatario) o None si NO se debe enseñar el nombre. 21-12-2026 (revisión diaria de privacidad, desde el 19-12):
+    el administrador se elige al calcular el ranking, que se guarda horas, y podía salir uno guardado en un contrato que
+    el BORME no respalda (la ficha de la empresa ya no lo enseñaba). Regla: un administrador solo se enseña con el
+    anuncio del BORME; sin él, como en la ficha, «sin administrador»."""
+    if not g.get("directivo"):
+        return None
+    if g.get("cargo") == _CARGO_PERSONA_FISICA:
+        return ""
+    fuente = _borme_fuente_html(g["empresa"], g.get("nif", ""))
+    return fuente if "diario_borme" in fuente else None
+
+
 def _rk_juntar(grupos):
     """Lista final: junta los grupos por nombre con el único NIF que lleva ese nombre y elige el nombre a enseñar."""
     nifs_de_nombre = {}
@@ -24043,10 +24058,10 @@ def render_rankings_html(datos_nacional, datos_provincia, provincia_prov="murcia
         filas = ""
         for i, g in enumerate(lista, 1):
             pos = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}º")
-            if g["directivo"]:
+            fuente = _rk_fuente_administrador(g)
+            if fuente is not None:
                 dir_html = (f'<div class="directivo">{esc(g["directivo"])}</div>'
-                            f'<div class="cargo">{esc(g["cargo"])}</div>'
-                            f'{_borme_fuente_html(g["empresa"], g.get("nif", ""))}')
+                            f'<div class="cargo">{esc(g["cargo"])}</div>{fuente}')
             else:
                 dir_html = _sin_administrador_html(g["empresa"], g.get("nif", ""))
             emp_href = _empresa_url(g["empresa"], g.get("nif", "")) or f"/?q={quote_plus(g['empresa'])}{q_prov}"
@@ -27581,8 +27596,9 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
               <div class="empty" style="padding:14px 0">{_t("Aún no hay datos suficientes.")}</div>
             </div>"""
         g = lista[0]
-        if g["directivo"]:
-            dir_html = f'{esc(g["directivo"])} — {esc(g["cargo"])}{_borme_fuente_html(g["empresa"], g.get("nif", ""))}'
+        fuente = _rk_fuente_administrador(g)
+        if fuente is not None:
+            dir_html = f'{esc(g["directivo"])} — {esc(g["cargo"])}{fuente}'
         else:
             dir_html = _sin_administrador_html(g["empresa"], g.get("nif", ""))
         emp_q = quote_plus(g["empresa"])
@@ -33303,7 +33319,8 @@ def _informe_gratis_generar(sid):
         return None
     try:
         r = IGAUTO.generar(sol, DB_FILE, _filtro_licitaciones_abiertas(), _ahora_madrid().replace(tzinfo=None),
-                           _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA))
+                           _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA),
+                           subvenciones=SUBVENCIONES_PUBLICAS)
     except Exception as e:
         r = {"estado": IGAUTO.A_MANO, "nota": f"error al generar ({type(e).__name__}: {str(e)[:120]})", "pdf": ""}
     if not r.get("pdf"):

@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from urllib.parse import urlencode
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +38,7 @@ CANDIDATO = {"municipio": "Villaprueba", "provincia": "toledo", "organismo": "Ay
 
 
 def modulo():
-    d = tempfile.mkdtemp(prefix="plazos_")
+    d = temporal_pruebas.mkdtemp(prefix="plazos_")
     alm = PLZ.Almacen(os.path.join(d, "plazos.db"))
     comprobar(PLZ.sumar_dias("2026-11-16", 11) == "2026-11-27", "16-11 + 11 días = 27-11")
     comprobar(PLZ.fecha_larga("2026-11-27") == "27 de noviembre de 2026", "fecha larga")
@@ -73,7 +74,7 @@ def modulo():
 
 
 def web():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="plazos_web_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="plazos_web_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN="clave-de-prueba-" + "0" * 40)
     for v in ("RESEND_API_KEY", "AVISO_REVISION_EMAIL", "AVISO_COMENTARIOS_EMAIL", "EXCLUSION_CLAVE"):
         os.environ.pop(v, None)
@@ -109,7 +110,7 @@ def web():
     comprobar("Casos sin petición de versión (0)" in pagina and "Abiertos (1)" in pagina and "VENCIDO" in pagina,
               "el caso pasa a abiertos")
     code, h, _ = post({"csrf": csrf, "accion": "nuevo", "tipo": "peticion", "titulo": "Otro municipio de prueba",
-                       "inicio": "2026-11-20", "dias": "30"})
+                       "inicio": app._ahora_madrid().strftime("%Y-%m-%d"), "dias": "30"})   # vence dentro de 30 días: sin aviso
     comprobar(h.get("Location", "").endswith("hecho=apuntado"), "apuntar a mano")
     # aviso: sin configuración no sale y no se marca
     r = app._plazos_revisar()

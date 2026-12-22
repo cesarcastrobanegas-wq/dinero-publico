@@ -13,6 +13,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +35,7 @@ BLOQUE = 'class="adsbygoogle"'
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="adsense_anuncios_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="adsense_anuncios_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", I18N_PUBLICADOS="gl,ca,eu",
                       DINERO_HILOS_EN_POST_FORK="1")                         # sin hilos de fondo
     os.environ.pop("ANUNCIOS_EN_FICHAS", None)
