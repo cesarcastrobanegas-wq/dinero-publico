@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from urllib.parse import unquote_plus
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,7 @@ def texto_plano(pagina):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="imagen_casos_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="imagen_casos_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     real = sys.stdout
     sys.stdout = io.StringIO()                       # app.py habla mucho al importar

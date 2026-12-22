@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -79,7 +80,7 @@ def permitido_primera(reglas, ruta):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="robots_ia_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="robots_ia_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     import app
     for hilo in threading.enumerate():

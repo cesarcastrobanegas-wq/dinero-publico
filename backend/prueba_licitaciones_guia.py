@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import unittest
 from datetime import datetime
 
@@ -215,7 +216,7 @@ class B_ListaDeComprobacion(unittest.TestCase):
             import filtro_licitaciones_informe as INF
         except ImportError:
             self.skipTest("sin reportlab: el PDF no se puede comprobar aquí")
-        ruta = os.path.join(tempfile.mkdtemp(), "muestra.pdf")
+        ruta = os.path.join(temporal_pruebas.mkdtemp(), "muestra.pdf")
         INF.informe_pdf(ruta, [("Sector", "Limpieza")], res, AHORA)
         from pypdf import PdfReader
         t = "".join(p.extract_text() or "" for p in PdfReader(ruta).pages)
@@ -283,7 +284,7 @@ class C_ConLaApp(unittest.TestCase):
         """Punto 5: al subir LIC_VERSION_LECTOR no se releen 4 meses de golpe; y nada mientras corre el nocturno."""
         import zipfile
         app = self.app
-        carpeta = tempfile.mkdtemp()
+        carpeta = temporal_pruebas.mkdtemp()
         hoy = app._ahora_madrid()
         meses = []
         for i in range(3):

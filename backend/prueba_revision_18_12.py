@@ -20,6 +20,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import unittest
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -52,7 +53,7 @@ class Reglas(unittest.TestCase):
             I.PUBLICIDAD_MEDIOS_ES_PERIODICA = False
 
     def _cache(self, filas):
-        ruta = os.path.join(tempfile.mkdtemp(prefix="indicios_"), "cache.db")
+        ruta = os.path.join(temporal_pruebas.mkdtemp(prefix="indicios_"), "cache.db")
         db = sqlite3.connect(ruta)
         db.execute("CREATE TABLE contratos_menors_locales (id TEXT, municipio TEXT, provincia TEXT, organisme TEXT, "
                    "adjudicatari TEXT, nif TEXT, import_num REAL, data_adjudicacio TEXT, tipus_contracte TEXT, "
