@@ -18,6 +18,11 @@ Reglas:
   - "Novedad" = algo que la pasada de envío ve por primera vez (tabla vistos). La primera vez que se mira una lista
     (las licitaciones abiertas, los contratos de un municipio) todo lo que hay queda como ya visto: una alerta
     nueva nunca manda de golpe lo que ya estaba.
+  - Empresas en prueba (21-12-2026, encargo de César): los correos que César apunta en el panel reciben las alertas
+    de licitaciones y subvenciones con aviso diario (solo si hay novedades), sin cambiar de nivel ni de número de
+    alertas; las de contratos siguen semanales. Como mucho TOPE_PRUEBA_DIA correos de estos al día, para no comerse
+    el cupo de Resend; los que no caben salen al día siguiente con lo acumulado. La baja borra también el correo de
+    esa lista.
   - Los enlaces de los correos (confirmar, baja, gestionar) van firmados con una clave que se genera sola y vive en
     alertas.db: no hay ningún secreto que configurar.
 """
@@ -33,6 +38,9 @@ import time
 NIVELES = {"gratis": {"alertas": 1, "frecuencia": "semanal"},
            "pago": {"alertas": 10, "frecuencia": "diaria"}}
 TIPOS = ("contratos", "licitaciones", "subvenciones")
+TIPOS_DIARIO_PRUEBA = ("licitaciones", "subvenciones")
+TOPE_PRUEBA_DIA = 60
+CLASE_PRUEBA = "novedades_prueba"     # clase de envío de los avisos diarios de las empresas en prueba
 PENDIENTE_CADUCA_S = 7 * 86400
 REENVIO_ESPERA_S = 600               # no se repite un correo de confirmación a la misma dirección antes de 10 min
 ALTAS_MAX_HORA = 30                  # tope de correos de confirmación por hora (formulario público)
@@ -57,6 +65,7 @@ CREATE INDEX IF NOT EXISTS idx_envios_ts ON envios (ts);
 CREATE TABLE IF NOT EXISTS vistos (lista TEXT NOT NULL, item TEXT NOT NULL, primera_vez REAL NOT NULL,
     PRIMARY KEY (lista, item)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sembrado (lista TEXT PRIMARY KEY, ts REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS en_prueba (correo TEXT PRIMARY KEY, creado REAL NOT NULL);
 """
 
 
@@ -197,8 +206,10 @@ class Almacen:
         return bool(n)
 
     def baja(self, sid, motivo="baja"):
-        """Borra a la persona y sus alertas. De los envíos queda la fila sin saber de quién era."""
+        """Borra a la persona y sus alertas (y su correo de la lista de empresas en prueba). De los envíos queda la
+        fila sin saber de quién era."""
         with self.lock:
+            self.db.execute("DELETE FROM en_prueba WHERE correo = (SELECT correo FROM suscriptores WHERE id=?)", (sid,))
             n = self.db.execute("DELETE FROM suscriptores WHERE id=?", (sid,)).rowcount
             self.db.execute("DELETE FROM alertas WHERE suscriptor_id=?", (sid,))
             self.db.execute("UPDATE envios SET suscriptor_id=NULL WHERE suscriptor_id=?", (sid,))
@@ -228,6 +239,44 @@ class Almacen:
             self.db.execute("DELETE FROM envios WHERE ts < ?", (ahora - VISTOS_CADUCAN_S,))
             self.db.commit()
 
+    # ── empresas en prueba (aviso diario) ──────────────────────────────────────────────────────────────────────
+    def prueba_poner(self, texto, ahora=None):
+        """Apunta los correos válidos de un texto (separados por comas, espacios o líneas). Devuelve cuántos nuevos."""
+        ahora = ahora or time.time()
+        correos = {c for c in (correo_valido(x) for x in re.split(r"[\s,;]+", texto or "")) if c}
+        with self.lock:
+            n = sum(self.db.execute("INSERT OR IGNORE INTO en_prueba VALUES (?, ?)", (c, ahora)).rowcount
+                    for c in sorted(correos))
+            self.db.commit()
+        return n
+
+    def prueba_quitar(self, correo):
+        with self.lock:
+            n = self.db.execute("DELETE FROM en_prueba WHERE correo=?", (correo_valido(correo) or "",)).rowcount
+            self.db.commit()
+        return bool(n)
+
+    def lista_prueba(self):
+        """[{correo, creado, suscrito}]: suscrito = tiene alguna alerta activa de licitaciones o subvenciones."""
+        with self.lock:
+            filas = self.db.execute(
+                "SELECT p.correo, p.creado, EXISTS (SELECT 1 FROM suscriptores s JOIN alertas a ON a.suscriptor_id = "
+                "s.id WHERE s.correo = p.correo AND s.estado='activo' AND a.estado='activa' AND a.tipo IN (?, ?)) "
+                "FROM en_prueba p ORDER BY p.creado DESC, p.correo", TIPOS_DIARIO_PRUEBA).fetchall()
+        return [dict(zip(("correo", "creado", "suscrito"), (c, t, bool(x)))) for c, t, x in filas]
+
+    def en_prueba(self, correo):
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM en_prueba WHERE correo=?", (correo or "",)).fetchone() is not None
+
+    def frecuencia(self, suscriptor, tipo):
+        """'semanal' o 'diaria' para una alerta de ese tipo de esa persona."""
+        if NIVELES[suscriptor["nivel"]]["frecuencia"] == "diaria":
+            return "diaria"
+        if tipo in TIPOS_DIARIO_PRUEBA and self.en_prueba(suscriptor["correo"]):
+            return "diaria"
+        return "semanal"
+
     # ── novedades ───────────────────────────────────────────────────────────────────────────────────────────────
     def registrar_vistos(self, lista, items, ahora):
         """Apunta lo que hay ahora en una lista. La primera vez queda todo como "ya estaba" (primera_vez = 0)."""
@@ -247,20 +296,33 @@ class Almacen:
     # ── pasada de envío ─────────────────────────────────────────────────────────────────────────────────────────
     def pendientes(self, inicio_semana, inicio_dia):
         """Personas con alguna alerta que toca mirar: [(suscriptor, [alertas])], las que más llevan esperando
-        primero. Semanal (gratis): no revisada desde el lunes. Diaria (pago): no revisada hoy. Una alerta que ya se
-        ha intentado hoy (envío fallido) no vuelve a salir hasta mañana."""
+        primero. Semanal (gratis): no revisada desde el lunes. Diaria (pago, o licitaciones y subvenciones de una
+        empresa en prueba): no revisada hoy. Una alerta que ya se ha intentado hoy (envío fallido) no vuelve a salir
+        hasta mañana. Las personas a las que toca escribir SOLO por ser empresa en prueba van primero y llevan
+        "solo_prueba": True (cuentan para TOPE_PRUEBA_DIA)."""
         with self.lock:
             filas = self.db.execute(
-                "SELECT a.id, s.id, s.nivel FROM alertas a JOIN suscriptores s ON s.id = a.suscriptor_id "
+                "SELECT a.id, s.id, s.nivel, s.correo FROM alertas a JOIN suscriptores s ON s.id = a.suscriptor_id "
                 "WHERE a.estado='activa' AND s.estado='activo' AND coalesce(a.intentado, 0) < ? "
                 "ORDER BY coalesce(a.revisado, 0), a.id", (inicio_dia,)).fetchall()
-            por_persona = {}
-            for aid, sid, nivel in filas:
+            prueba = {f[0] for f in self.db.execute("SELECT correo FROM en_prueba")}
+            por_persona, por_regla_normal = {}, set()
+            for aid, sid, nivel, correo in filas:
                 a = self._alertas("id", aid)[0]
-                corte = inicio_semana if NIVELES[nivel]["frecuencia"] == "semanal" else inicio_dia
+                normal = inicio_semana if NIVELES[nivel]["frecuencia"] == "semanal" else inicio_dia
+                diaria_prueba = correo in prueba and a["tipo"] in TIPOS_DIARIO_PRUEBA
+                corte = inicio_dia if diaria_prueba else normal
                 if (a["revisado"] or 0) < corte:
                     por_persona.setdefault(sid, []).append(a)
-            return [(self._suscriptor("id", sid), alertas) for sid, alertas in por_persona.items()]
+                    if (a["revisado"] or 0) < normal:
+                        por_regla_normal.add(sid)
+            res = []
+            for sid, alertas in por_persona.items():
+                s = self._suscriptor("id", sid)
+                s["solo_prueba"] = sid not in por_regla_normal
+                res.append((s, alertas))
+            res.sort(key=lambda x: not x[0]["solo_prueba"])        # estable: dentro de cada grupo, el orden de antes
+            return res
 
     def marcar(self, alerta_ids, ahora, enviado, revisada=True):
         with self.lock:
@@ -279,9 +341,12 @@ class Almacen:
                                                        (detalle or "")[:300]))
             self.db.commit()
 
-    def envios_desde(self, desde):
-        """Correos que Resend aceptó desde `desde` (los que cuentan para el cupo)."""
+    def envios_desde(self, desde, clase=None):
+        """Correos que Resend aceptó desde `desde` (los que cuentan para el cupo); con `clase`, solo los de esa."""
         with self.lock:
+            if clase:
+                return self.db.execute("SELECT count(*) FROM envios WHERE ts >= ? AND clase=? AND codigo BETWEEN 200 "
+                                       "AND 299", (desde, clase)).fetchone()[0]
             return self.db.execute("SELECT count(*) FROM envios WHERE ts >= ? AND codigo BETWEEN 200 AND 299",
                                    (desde,)).fetchone()[0]
 
@@ -293,6 +358,7 @@ class Almacen:
                 "suscriptores_activos": q("SELECT count(*) FROM suscriptores WHERE estado='activo'"),
                 "suscriptores_pendientes": q("SELECT count(*) FROM suscriptores WHERE estado='pendiente'"),
                 "de_pago": q("SELECT count(*) FROM suscriptores WHERE estado='activo' AND nivel='pago'"),
+                "en_prueba": q("SELECT count(*) FROM en_prueba"),
                 "alertas_activas": q("SELECT count(*) FROM alertas WHERE estado='activa'"),
                 "alertas_pendientes": q("SELECT count(*) FROM alertas WHERE estado='pendiente'"),
                 "por_tipo": dict(self.db.execute("SELECT tipo, count(*) FROM alertas WHERE estado='activa' GROUP BY tipo")),
