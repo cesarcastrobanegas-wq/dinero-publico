@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(BASE_DIR, "app.py")
@@ -47,7 +48,7 @@ CASOS = [
 def main():
     with open(APP, encoding="utf-8", newline="") as f:
         original = f.read()
-    tmp = tempfile.mkdtemp(prefix="freno_despliegue_")
+    tmp = temporal_pruebas.mkdtemp(prefix="freno_despliegue_")
     mal = []
     for nombre, cambio, esperado in CASOS:
         ruta = APP

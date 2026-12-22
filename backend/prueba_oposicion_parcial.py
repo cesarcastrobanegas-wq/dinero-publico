@@ -23,6 +23,7 @@ import json
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -38,7 +39,7 @@ CLAVE = "clave-de-prueba-oposicion-" + "0" * 20
 
 
 def main():
-    tmp = tempfile.mkdtemp(prefix="oposicion_parcial_")
+    tmp = temporal_pruebas.mkdtemp(prefix="oposicion_parcial_")
     lista = os.path.join(tmp, "limitaciones.json")
     os.environ.update(DATA_DIR=os.path.join(tmp, "datos"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1", EXCLUSION_CLAVE=CLAVE,
