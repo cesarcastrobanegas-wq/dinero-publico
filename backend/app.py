@@ -73,6 +73,10 @@ try:
 except ImportError:
     import licito as LICITO
 try:
+    from . import licitaciones_sector as LSEC
+except ImportError:
+    import licitaciones_sector as LSEC
+try:
     from . import licitaciones_guia as _LIC_GUIA
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
@@ -130,6 +134,11 @@ def _i18n_ruta_editorial(ruta):
         publicados = _guia_licitaciones_publicados()
         lang = _I18N_IDIOMA.get()
         return lang not in publicados if lang != "es" else not set(I18N_IDIOMAS) <= set(publicados)
+    # 21-12-2026: las páginas por sector y provincia, solo en castellano por ahora (canonical al castellano y noindex
+    # en /gl/, /ca/ y /eu/, como las editoriales), hasta que se traduzcan sus textos
+    partes = ruta.strip("/").split("/")
+    if len(partes) == 3 and "/" + partes[0] == LSEC.RUTA and LSEC.sector_de_slug(partes[1]):
+        return True
     return any(ruta == r or ruta.startswith(r + "/") for r in _I18N_RUTAS_EDITORIALES)
 
 
@@ -26031,6 +26040,8 @@ def render_convocatorias_html(qs):
   {aviso_muni}
   {formulario}
   {_alertas_boton_convocatorias_html(f)}
+  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")), "conv_informe_gratis")
+   if tab == "licitaciones" else ""}
   <div class="fue-card">
     <div class="gs-hint" style="margin:10px 14px">{_t("{n} convocatorias").format(n=f"{total:,}".replace(",", "."))}</div>
     <div class="tbl-scroll">
@@ -33130,14 +33141,64 @@ def _informe_gratis_pie_html():
     return f'<a href="{IGRA.RUTA}">{_t("Informe gratis para empresas")}</a>' if INFORME_GRATIS_ACTIVO else ""
 
 
-def _informe_gratis_ficha_html():
-    """Aviso discreto al final de la ficha de empresa."""
+# ── Recuadro del informe gratis (21-12-2026, encargo de César: «hoy no lo pide nadie porque no se ve») ─────────────
+# En /convocatorias (licitaciones) y en cada ficha de empresa. El botón lleva a /informe-gratis con la provincia y el
+# sector ya elegidos, como CÓDIGOS (?provincia=murcia&sector=limpieza): ningún dato de nadie en la dirección. Va en el
+# flujo de la página (nada fijo ni flotante), así que en el móvil no tapa nada.
+_IG_RECUADRO_CSS = """<style>.ig-recuadro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0;
+padding:12px 14px;border:1px solid #c9d3e3;border-left:4px solid #1b2f5c;border-radius:8px;background:#f6f8fc}
+.ig-recuadro p{margin:0;flex:1 1 260px;font-size:14px;line-height:1.4}.ig-recuadro b{display:block}
+.ig-recuadro a.ig-btn{flex:0 0 auto;background:#1b2f5c;color:#fff;text-decoration:none;padding:8px 14px;
+border-radius:6px;font-weight:600;font-size:14px;white-space:nowrap}.ig-recuadro a.ig-btn:hover{background:#25407d}
+@media (max-width:560px){.ig-recuadro a.ig-btn{width:100%;text-align:center;white-space:normal}}</style>"""
+
+
+def _ig_provincia_etiqueta(clave):
+    """Clave de provincia de la web ('murcia', 'santa_cruz_tenerife') -> la del formulario ('Murcia'), o ''."""
+    for et in IGRA.PROVINCIAS:
+        if IGAUTO.provincia_clave(et)[0] == clave:
+            return et
+    return ""
+
+
+def _ig_sector_de_cpv(cpv):
+    """Sector del formulario para un código CPV o una división de 2 cifras ('45' -> 'obras'), o '' si no está claro:
+    manda el prefijo más largo que casa; una división sola vale si es prefijo de un único sector (o si coincide)."""
+    cpv = re.sub(r"\D", "", cpv or "")
+    if not cpv:
+        return ""
+    casan = [(len(pre), c) for c, _e, pres in IGRA.SECTORES for pre in pres if cpv.startswith(pre)]
+    if casan:
+        return max(casan)[1]
+    dentro = {c for c, _e, pres in IGRA.SECTORES for pre in pres if pre.startswith(cpv)}
+    return dentro.pop() if len(dentro) == 1 else ""
+
+
+_IG_SECTOR_DE_INFORME = {v: k for k, v in IGAUTO.SECTOR_INFORME.items()}
+
+
+def _informe_gratis_url(provincia="", sector=""):
+    q = {}
+    if _ig_provincia_etiqueta(provincia):
+        q["provincia"] = provincia
+    if sector in IGRA.SECTOR_ETIQUETA and sector != "otros":
+        q["sector"] = sector
+    return IGRA.RUTA + ("?" + urlencode(q) if q else "")
+
+
+def _informe_gratis_recuadro_html(provincia="", sector="", evento="recuadro_informe_gratis"):
+    """«¿Trabajas en este sector? Recibe gratis un informe…» con el botón al formulario (provincia y sector puestos)."""
     if not INFORME_GRATIS_ACTIVO:
         return ""
-    return (f'<p class="empresa-informe-gratis" style="font-size:13px;opacity:.85;margin-top:18px">'
-            f'{_t("¿Tu empresa trabaja o quiere trabajar con la Administración?")} '
-            f'<a href="{IGRA.RUTA}" data-dp-evento="ficha_informe_gratis">'
-            f'{_t("Pide gratis un informe de contratación pública de tu sector y provincia")}</a>.</p>')
+    return (f'{_IG_RECUADRO_CSS}<div class="ig-recuadro"><p><b>{_t("¿Trabajas en este sector?")}</b>'
+            f'{_t("Recibe gratis un informe de contratación pública de tu provincia.")}</p>'
+            f'<a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector))}" data-dp-evento="{esc(evento)}">'
+            f'{_t("Pedir el informe gratis")} →</a></div>')
+
+
+def _informe_gratis_ficha_html():
+    """Recuadro de la ficha de empresa sin provincia ni sector (desde el 21-12-2026 la ficha lo pinta con los suyos)."""
+    return _informe_gratis_recuadro_html(evento="ficha_informe_gratis")
 
 
 # ── textos de las casillas (lo que se guarda como prueba del consentimiento) ─────────────────────────────────────
@@ -33456,7 +33517,14 @@ def _informe_gratis_get(path, qs):
     g = lambda k: (qs.get(k, [""])[0] or "").strip()
     if path == IGRA.RUTA:
         # Decisión 09-12: indexable en Google (sin noindex); las demás páginas de /informe-gratis/* siguen con noindex.
-        return _resp(_informe_gratis_form_html(), headers={"Cache-Control": "no-store"})   # lo de la dirección se ignora
+        # 21-12-2026: solo la provincia y el sector, y solo si son códigos válidos (vienen del recuadro); el resto de
+        # la dirección se ignora
+        datos = {}
+        if _ig_provincia_etiqueta(g("provincia")):
+            datos["provincia"] = _ig_provincia_etiqueta(g("provincia"))
+        if g("sector") in IGRA.SECTOR_ETIQUETA and g("sector") != "otros":
+            datos["sector"] = g("sector")
+        return _resp(_informe_gratis_form_html(datos), headers={"Cache-Control": "no-store"})
     if path == IGRA.RUTA + "/revisa":
         return _filtro_html(_informe_gratis_revisa_html())
     if path in (IGRA.RUTA + "/confirmar", IGRA.RUTA + "/baja"):
@@ -35293,6 +35361,7 @@ def _empresas_bg(hilo_feed=None):
     if ruta:
         with _empresas_lock:
             _EMPRESAS.update(ruta=ruta, ts=ts, filas=filas, empresas=n)
+        _lsec_asegurar(calcular=True)
     if hilo_feed is not None:
         hilo_feed.join()          # que el feed de menores haya cargado lo suyo antes de leer la tabla
     while True:
@@ -35300,6 +35369,7 @@ def _empresas_bg(hilo_feed=None):
             _EMPRESAS["construyendo"] = True
             try:
                 _empresas_construir()
+                _lsec_asegurar(calcular=True)
             except Exception as e:
                 _EMPRESAS["error"] = f"{type(e).__name__}: {e}"[:300]
                 print(f"[empresas] índice: ERROR ({_EMPRESAS['error']})", flush=True)
@@ -35379,6 +35449,182 @@ def _empresa_muni_html(municipio, provincia, entidad):
     if not municipio:
         return ""
     return f'<a href="/?muni={quote_plus(municipio)}{esc(_q_prov(provincia))}">{esc(municipio)}</a>'
+
+
+# ── Páginas por sector y provincia (/licitaciones/<sector>/<provincia>, 21-12-2026; ver licitaciones_sector.py) ──
+# Las adjudicaciones salen del índice de empresas: una pasada al construirlo (hilo de fondo, nunca en una petición),
+# guardada en DATA_DIR junto a él para que un reinicio no la repita. Las licitaciones abiertas, de la tabla, con caché.
+_LSEC = {"indice": None, "resumen": None, "abiertas": None, "abiertas_ts": 0.0, "segundos": 0.0, "error": ""}
+_LSEC_PREFIJO = os.path.join(DATA_DIR, "licitaciones_sector_")
+_LSEC_ABIERTAS_CACHE_S = 1800
+
+
+def _lsec_asegurar(calcular=False):
+    """El resumen del índice de empresas actual: de memoria, del disco o (calcular=True, solo el hilo de fondo) nuevo."""
+    indice = _EMPRESAS["ruta"]
+    if not indice:
+        return None
+    if _LSEC["indice"] == indice:
+        return _LSEC["resumen"]
+    ruta_json = _LSEC_PREFIJO + os.path.basename(indice) + ".json"
+    resumen = LSEC.cargar(ruta_json)
+    if resumen is None and calcular:
+        t0 = time.time()
+        try:
+            # En un proceso aparte y con prioridad baja: son ~13 min de CPU (medido el 21-12 con la copia de
+            # producción) que, dentro de la web, le quitarían tiempo a las peticiones (GIL).
+            extra = {"preexec_fn": lambda: os.nice(10)} if os.name == "posix" else {}
+            import subprocess
+            proc = subprocess.run([_sys.executable, os.path.abspath(LSEC.__file__), indice, ruta_json,
+                                   _ahora_madrid().strftime("%Y-%m-%d")], capture_output=True, text=True,
+                                  timeout=3 * 3600, **extra)
+            if proc.returncode != 0:
+                raise RuntimeError((proc.stderr or proc.stdout or "")[-300:])
+            resumen = LSEC.cargar(ruta_json)
+            if resumen is None:
+                raise RuntimeError("el proceso no dejó el resumen")
+            _LSEC["segundos"], _LSEC["error"] = round(time.time() - t0, 1), ""
+            print(f"[sectores] resumen listo: {len(resumen['datos'])} sector y provincia, {_LSEC['segundos']} s", flush=True)
+        except Exception as e:                       # la web sigue: las páginas salen sin adjudicaciones
+            _LSEC["error"] = f"{type(e).__name__}: {e}"[:300]
+            print(f"[sectores] resumen: ERROR ({_LSEC['error']})", flush=True)
+            return None
+    if resumen is None:
+        return None
+    _LSEC.update(indice=indice, resumen=resumen)
+    carpeta, base = os.path.split(_LSEC_PREFIJO)
+    try:                                             # los de índices anteriores
+        for f in os.listdir(carpeta):
+            if f.startswith(base) and f != os.path.basename(ruta_json):
+                os.remove(os.path.join(carpeta, f))
+    except OSError:
+        pass
+    return resumen
+
+
+def _lsec_abiertas():
+    """Counter {(sector, provincia): licitaciones abiertas}, con caché de media hora."""
+    if _LSEC["abiertas"] is not None and time.time() - _LSEC["abiertas_ts"] < _LSEC_ABIERTAS_CACHE_S:
+        return _LSEC["abiertas"]
+    ahora = _ahora_madrid().strftime("%Y-%m-%d %H:%M")
+    try:
+        with _db_lock:
+            filas = _db.execute("SELECT provincia, cpv, titulo FROM licitaciones WHERE estado = 'PUB' AND fin_plazo >= ?",
+                                (ahora,)).fetchall()
+    except sqlite3.OperationalError:
+        filas = []
+    _LSEC.update(abiertas=LSEC.contar_abiertas(filas), abiertas_ts=time.time())
+    return _LSEC["abiertas"]
+
+
+def _lsec_datos(codigo, provincia):
+    resumen = _lsec_asegurar() or {}
+    return (resumen.get("datos") or {}).get(f"{codigo}|{provincia}") or {}
+
+
+def _lsec_indexables():
+    """(sector, provincia) con datos suficientes, en orden: los que van al mapa del sitio y se enlazan entre sí."""
+    abiertas = _lsec_abiertas()
+    datos = (_lsec_asegurar() or {}).get("datos") or {}
+    return [(c, pv) for pv in sorted(MUNICIPIOS_POR_PROVINCIA) for c, _e in LSEC.SECTORES
+            if LSEC.indexable(abiertas.get((c, pv), 0), (datos.get(f"{c}|{pv}") or {}).get("n", 0))]
+
+
+def _lsec_prov_txt(provincia):
+    """«Murcia», «País Vasco»: la etiqueta del formulario o, si no está (pais_vasco), la de la web sin «Provincia de»."""
+    return (_ig_provincia_etiqueta(provincia)
+            or PROVINCIA_LABEL.get(provincia, provincia).replace("Provincia de ", "").replace("Ciudad Autónoma de ", ""))
+
+
+def _lsec_pagina(path):
+    partes = path.strip("/").split("/")
+    if len(partes) != 3:
+        return None
+    codigo = LSEC.sector_de_slug(partes[1])
+    provincia = LSEC.provincia_de_slug(partes[2], MUNICIPIOS_POR_PROVINCIA)
+    if not codigo or not provincia:
+        return None
+    if path != LSEC.ruta(codigo, provincia):                    # la barra final
+        return "", 301, {"Location": LSEC.ruta(codigo, provincia)}
+    prov_txt = _lsec_prov_txt(provincia)
+    sector_txt = _t(LSEC.SECTOR_TITULO[codigo])
+    ahora = _ahora_madrid().strftime("%Y-%m-%d %H:%M")
+    try:
+        with _db_lock:
+            filas = _db.execute(
+                "SELECT titulo, url, organo, provincia, municipio, tipo, cpv2, presupuesto, fin_plazo, lotes, procedimiento, "
+                "cpv FROM licitaciones WHERE estado = 'PUB' AND fin_plazo >= ? AND provincia = ? ORDER BY fin_plazo, id",
+                (ahora, provincia)).fetchall()
+    except sqlite3.OperationalError:
+        filas = []
+    abiertas = [r[:11] for r in filas if LSEC.licitacion_en_sector(codigo, r[11], r[0])]
+    d = _lsec_datos(codigo, provincia)
+    n_adj = d.get("n", 0)
+    indexar = LSEC.indexable(len(abiertas), n_adj)
+
+    cab_lic = f'<tr><th>{_t("Licitación")}</th><th>{_t("Presupuesto")}</th><th>{_t("Fin de plazo")}</th></tr>'
+    if abiertas:
+        mostradas = abiertas[:_CONV_POR_PAGINA]
+        mas = (f'<p class="lid">{_t("Y {n} más en «Convocatorias abiertas».").format(n=fmt_num(len(abiertas) - len(mostradas)))}</p>'
+               if len(abiertas) > len(mostradas) else "")
+        lic_html = (f'<div class="fue-card"><div class="tbl-scroll"><table>{cab_lic}'
+                    f'{"".join(_conv_fila_licitacion(r) for r in mostradas)}</table></div></div>{mas}')
+    else:
+        lic_html = f'<p class="lid">{_t("Ahora mismo no hay licitaciones abiertas de este sector en esta provincia.")}</p>'
+
+    if d.get("ultimas"):
+        filas_adj = "".join(
+            f'<tr><td><div class="lid">{esc(_empresa_fecha(u["fecha"]))} · '
+            f'{_t("Contrato menor") if u["tipo"] == "M" else _t("Contrato formal")}</div>'
+            f'<a href="/empresa/{esc(u["nif"])}">{esc(u["nombre"])}</a>'
+            f'<div class="cargo">{esc(u["titulo"][:160])}</div><div class="lid">{esc(u["organo"])}</div></td>'
+            f'<td class="cm-importe">{fmt_eur(str(u["importe"])) if u["importe"] else _t("sin importe publicado")}</td></tr>'
+            for u in d["ultimas"])
+        adj_html = (f'<p>{_t("En los dos últimos años, {n} contratos de este sector en la provincia, adjudicados a {e} empresas, por un total de {i}.").format(n=fmt_num(n_adj), e=fmt_num(d.get("empresas", 0)), i=fmt_eur(str(d.get("importe", 0))))}</p>'
+                    f'<div class="tbl-scroll"><table class="t-tarjeta"><tr><th>{_t("Fecha · Empresa · Objeto")}</th>'
+                    f'<th>{_t("Importe")}</th></tr>{filas_adj}</table></div>')
+        org_html = ('<div class="tbl-scroll"><table class="t-tarjeta">'
+                    f'<tr><th>{_t("Organismo")}</th><th>{_t("Contratos")}</th><th>{_t("Importe")}</th></tr>'
+                    + "".join(f'<tr><td>{esc(o)}</td><td class="rk-valor">{fmt_num(n)}</td>'
+                              f'<td class="rk-valor">{fmt_eur(str(imp))}</td></tr>' for o, n, imp in d.get("organismos", []))
+                    + "</table></div>")
+    else:
+        adj_html = f'<p class="lid">{_t("No tenemos adjudicaciones de este sector en esta provincia en los dos últimos años.")}</p>'
+        org_html = ""
+
+    # enlaces a las páginas vecinas que tienen datos: el mismo sector en otras provincias y otros sectores aquí
+    vecinas = _lsec_indexables()
+    otros_sect = [(c, pv) for c, pv in vecinas if pv == provincia and c != codigo]
+    otras_prov = [(c, pv) for c, pv in vecinas if c == codigo and pv != provincia]
+    def _enlaces(lista, texto):
+        return ", ".join(f'<a href="{esc(LSEC.ruta(c, pv))}">{esc(texto(c, pv))}</a>' for c, pv in lista)
+    vecinas_html = ""
+    if otros_sect:
+        vecinas_html += (f'<p>{_t("Otros sectores en {p}:").format(p=esc(prov_txt))} '
+                         f'{_enlaces(otros_sect, lambda c, pv: _t(LSEC.SECTOR_ETIQUETA[c]))}.</p>')
+    if otras_prov:
+        vecinas_html += (f'<p>{_t("Este sector en otras provincias:")} '
+                         f'{_enlaces(otras_prov, lambda c, pv: _lsec_prov_txt(pv))}.</p>')
+
+    titulo = _t("Licitaciones de {sector} en {provincia}").format(sector=sector_txt, provincia=prov_txt)
+    body = f"""<span class="back-link"><a href="/convocatorias">← {_t("Todas las convocatorias abiertas")}</a></span>
+<div class="static-page">
+  <h1>{esc(titulo)}</h1>
+  <p class="lid">{_t("Licitaciones públicas abiertas y últimas adjudicaciones de {sector} en la provincia de {provincia}, con datos oficiales de la Plataforma de Contratación del Sector Público y de las plataformas autonómicas y municipales. Los plazos y requisitos que valen son los de la publicación oficial: entra siempre en el enlace antes de presentar nada.").format(sector=esc(sector_txt), provincia=esc(prov_txt))}</p>
+  {_informe_gratis_recuadro_html(provincia, codigo, "sector_informe_gratis")}
+  <h2>{_t("Licitaciones abiertas")} ({fmt_num(len(abiertas))})</h2>
+  {lic_html}
+  <p><a href="/convocatorias?zona=p:{esc(provincia)}">{_t("Ver todas las licitaciones abiertas de la provincia")} →</a></p>
+  <h2>{_t("Últimas adjudicaciones")}</h2>
+  {adj_html}
+  {f'<h2>{_t("Organismos que más contratan en este sector")}</h2>{org_html}' if org_html else ""}
+  <div class="cm-base-nota">{_t("Solo empresas y otras personas jurídicas (los contratos de personas físicas no salen en esta página). El sector de las adjudicaciones se reconoce por las palabras del objeto del contrato, con las mismas reglas que el informe gratis, y puede fallar en algún caso. Las sumas no incluyen los contratos sin importe publicado ni los que tienen una nota sobre el importe.")}</div>
+  {vecinas_html}
+</div>"""
+    desc = _t("Licitaciones abiertas de {sector} en {provincia}, últimas adjudicaciones y organismos que más contratan. Datos oficiales.").format(
+        sector=sector_txt, provincia=prov_txt)
+    html_ = _page_shell(titulo, body, description=desc, og_path=LSEC.ruta(codigo, provincia), indexar=indexar)
+    return html_, 200, (None if indexar else {"X-Robots-Tag": "noindex"})
 
 
 def render_empresa_html(ident, qs):
@@ -35585,6 +35831,17 @@ def _render_empresa(con, ident, qs):
                f'<div class="tbl-scroll"><table class="t-tarjeta">{cab}{_filas_contratos(menores, True)}</table></div>'
                f'{_empresa_paginacion(url_propia, "pag_m", pag_m, tp_m, "menores", otros)}') if n_m else ""
     asunto = quote_plus(f"Informe completo: {nombre}")
+    # 21-12-2026: provincia y sector del recuadro del informe gratis: la provincia con más contratos de la empresa y el
+    # sector que más sale en los objetos de los contratos de esta página (si es uno de los del formulario)
+    prov_n = collections.Counter()
+    for _o, _m, pv, _ent, n_o, *_s in organos:
+        if pv:
+            prov_n[pv] += n_o or 0
+    ig_provincia = prov_n.most_common(1)[0][0] if prov_n else ""
+    sect_n = collections.Counter(_IG_SECTOR_DE_INFORME.get(IGAUTO.IM.sector_por_texto(fila[5]) or "", "")
+                                 for fila in list(formales) + list(menores))
+    sect_n.pop("", None)
+    ig_sector = sect_n.most_common(1)[0][0] if sect_n else ""
     body = f"""<div class="static-page empresa-ficha">
   <h1>{esc(nombre)}</h1>
   {nif_html}
@@ -35595,6 +35852,7 @@ def _render_empresa(con, ident, qs):
     <div class="stat"><span>{fmt_num(len(organos))}</span>{_t("Órganos contratantes")}</div>
   </div>
   {var_html}{aviso_nombre}
+  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, "ficha_informe_gratis")}
   <div class="cm-base-nota">{_t("Datos oficiales de los portales de contratación (PLACE, PSCP, BORM, KontratazioA y los de cada ayuntamiento). Los importes van con la base que publica cada fuente (con o sin IVA, se indica en cada fila) y no se convierten. Las sumas no incluyen los contratos sin importe publicado ni los importes que la fuente publica con un error evidente.")}
   {_t("Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}».").format(columna=_empresa_base_txt(base_pct))}</div>
   <h2>{_t("Órgano de administración")}</h2>
@@ -35615,7 +35873,6 @@ def _render_empresa(con, ident, qs):
     <h2>{_t("¿Necesitas el informe completo de esta empresa?")}</h2>
     <p>{_t("Escríbenos y te contamos qué incluye:")} <a href="mailto:contacto@dinero-publico.com?subject={asunto}">contacto@dinero-publico.com</a></p>
   </div>
-  {_informe_gratis_ficha_html()}
 </div>"""
     indexable = (bool(sociedad) and n_total >= EMPRESAS_MIN_CONTRATOS_INDEXAR and pag_f == 1 and pag_m == 1
                  and not _nif_de_relleno(ident))          # 15-12-2026
@@ -35819,6 +36076,15 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/fondos-ue":
         return _resp(render_fondos_ue_html(qs), gzip_ok=gzip_ok)
 
+    if path.startswith(LSEC.RUTA + "/") and path.count("/") in (3, 4):
+        respuesta = _lsec_pagina(path)
+        if respuesta:
+            html_ls, code_ls, cab_ls = respuesta
+            if code_ls == 301:
+                return 301, {"Location": cab_ls["Location"], "Content-Length": "0",
+                             "Cache-Control": "public, max-age=86400"}, b""
+            return _resp(html_ls, code=code_ls, headers=cab_ls or None, gzip_ok=gzip_ok)
+
     if path.startswith("/empresa/"):
         html_emp, code_emp, cab_emp = render_empresa_html(path[len("/empresa/"):], qs)
         if code_emp == 301:
@@ -35990,6 +36256,9 @@ def _route_get(path, qs, gzip_ok=False):
                 + (f"<lastmod>{_CASOS_FECHAS[c['slug']][1]}</lastmod>" if c["slug"] in _CASOS_FECHAS else "")
                 + "<changefreq>monthly</changefreq></url>"
                 for c in _CASOS]
+        # 21-12-2026: páginas por sector y provincia, solo las que tienen datos (las demás llevan noindex)
+        urls += [f"  <url><loc>{esc(SITE_URL)}{LSEC.ruta(c, pv)}</loc><changefreq>daily</changefreq></url>"
+                 for c, pv in _lsec_indexables()]
         for prov in MUNICIPIOS_POR_PROVINCIA:
             if prov == "murcia":
                 continue  # sin parámetro, ya cubierto por las URLs de arriba
