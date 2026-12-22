@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -163,7 +164,7 @@ def main():
     if os.environ.get("_AVISO_DIARIO_HIJO"):
         return cuerpo(os.environ["_AVISO_DIARIO_HIJO"])
     import subprocess
-    d = tempfile.mkdtemp(prefix="aviso_diario_")
+    d = temporal_pruebas.mkdtemp(prefix="aviso_diario_")
     try:
         codigo = subprocess.call([sys.executable, os.path.abspath(__file__)], env=dict(os.environ, _AVISO_DIARIO_HIJO=d))
     finally:
