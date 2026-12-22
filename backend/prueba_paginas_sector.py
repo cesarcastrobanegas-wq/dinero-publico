@@ -12,6 +12,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 from datetime import timedelta
 
@@ -28,7 +29,7 @@ def comprobar(cond, texto):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="paginas_sector_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="paginas_sector_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1", INFORME_GRATIS_ACTIVO="1")
     import app
     LSEC = app.LSEC
