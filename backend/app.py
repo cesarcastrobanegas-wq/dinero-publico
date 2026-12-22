@@ -69,6 +69,10 @@ try:
 except ImportError:
     import informe_gratis_auto as IGAUTO
 try:
+    from . import licito as LICITO
+except ImportError:
+    import licito as LICITO
+try:
     from . import licitaciones_sector as LSEC
 except ImportError:
     import licitaciones_sector as LSEC
@@ -110,7 +114,7 @@ _I18N_RUTA = contextvars.ContextVar("i18n_ruta", default=("/", ""))   # (ruta si
 # que esas versiones NO son una traducción: canonical a la página en castellano, noindex y sin hreflang, para que
 # Google no las trate como duplicados. Tampoco van al sitemap por idioma.
 # "Quién soy" y "Aviso legal" salieron de esta lista el 2026-10-07: ya se traducen (ver render_quienes_somos_html).
-_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial", "/guias")
+_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial", "/guias", "/preguntas-frecuentes")
 
 
 # Guía «Cómo presentarse a una licitación» (12-11-2026): las traducciones (backend/guia_licitaciones/gl|ca|eu.html)
@@ -21746,6 +21750,109 @@ def _jsonld_organizacion():
     return f'<script type="application/ld+json">{texto}</script>'
 
 
+# ── Licito y Preguntas frecuentes (21-12-2026, ver backend/licito.py y static/licito.js) ───────────────────────────
+# Una burbuja abajo a la derecha en todas las páginas con pie (las públicas). SIN IA y sin API: el navegador elige la
+# respuesta fija por palabras clave. No guarda ni envía nada de lo que se escribe: solo descarga /licito.json al abrirse.
+LICITO_ACTIVO = os.environ.get("LICITO_ACTIVO", "1") != "0"
+LICITO_RUTA_FAQ = "/preguntas-frecuentes"
+_LICITO_JSON = json.dumps(LICITO.datos(), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "licito.js"), "rb") as _f:
+        _LICITO_JS = _f.read()
+except OSError:
+    _LICITO_JS = b""
+_LICITO_VERSION = hashlib.sha256(_LICITO_JS + _LICITO_JSON).hexdigest()[:10]
+_LICITO_CSS = """<style>
+#licito-boton{position:fixed;right:16px;bottom:16px;z-index:250;width:56px;height:56px;border-radius:50%;border:0;
+background:#1b2f5c;color:#fff;font-size:26px;line-height:56px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#licito-boton:focus-visible{outline:3px solid #f0b400;outline-offset:2px}
+#licito-ventana{position:fixed;right:16px;bottom:84px;z-index:260;width:360px;max-width:calc(100vw - 32px);
+height:520px;max-height:calc(100vh - 110px);display:flex;flex-direction:column;background:#fff;color:#1d2433;
+border:1px solid #c9d3e3;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:14px;line-height:1.45}
+#licito-ventana[hidden]{display:none}
+.licito-cab{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:10px 40px 10px 14px;background:#1b2f5c;
+color:#fff;border-radius:12px 12px 0 0;position:relative}.licito-cab span{font-size:11.5px;opacity:.85;width:100%}
+.licito-cerrar{position:absolute;right:8px;top:6px;background:none;border:0;color:#fff;font-size:24px;cursor:pointer}
+.licito-lista{flex:1;overflow-y:auto;padding:12px}
+.licito-msg{margin:0 0 10px;padding:8px 11px;border-radius:10px;background:#f1f4f9;max-width:92%}
+.licito-msg p{margin:0 0 6px}.licito-msg p:last-child{margin:0}.licito-msg b{display:block;margin-bottom:4px}
+.licito-msg.persona-msg{background:#1b2f5c;color:#fff;margin-left:auto}
+.licito-msg.botones{background:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.licito-btn{display:inline-block;border:1px solid #1b2f5c;background:#fff;color:#1b2f5c;border-radius:16px;
+padding:5px 11px;font-size:13px;cursor:pointer;text-decoration:none;text-align:left}
+.licito-btn:hover{background:#eef2f9}
+.licito-form{display:flex;gap:6px;padding:10px;border-top:1px solid #e3e8f0}
+.licito-form input{flex:1;min-width:0;padding:8px 10px;border:1px solid #c9d3e3;border-radius:8px;font-size:15px}
+.licito-form button{background:#1b2f5c;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
+@media (max-width:560px){#licito-boton{right:12px;bottom:12px;width:50px;height:50px;line-height:50px;font-size:23px}
+#licito-ventana{right:8px;left:8px;bottom:70px;width:auto;max-width:none;height:auto;max-height:calc(100vh - 90px)}}
+/* El aviso «sigue ›» de las tablas va pegado a la derecha: con Licito se aparta de la columna de la burbuja
+   (50 px + 12 px de margen), para que nunca quede debajo al bajar por la página (22-12). */
+@media (max-width:700px){.scroll-hint{right:70px}}
+</style>"""
+
+
+def _licito_html():
+    if not LICITO_ACTIVO or not _LICITO_JS:
+        return ""
+    return (f'{_LICITO_CSS}<button type="button" id="licito-boton" aria-expanded="false" '
+            f'aria-label="Licito, el ayudante: pregúntame" title="Licito, el ayudante de Dinero Público">💬</button>'
+            f'<script src="/static/licito.js?v={_LICITO_VERSION}" defer></script>')
+
+
+_LICITO_SECCIONES = [("Sobre Dinero Público", ("P-01", "P-08")), ("Los datos", ("P-10", "P-18")),
+                     ("El Índice de Transparencia y los sueldos", ("P-19", "P-19b")),
+                     ("Para empresas", ("P-20", "P-31")), ("Subvenciones y fondos europeos", ("P-35", "P-36")),
+                     ("Privacidad y datos personales", ("P-40", "P-46"))]
+
+
+def _licito_enlazar(linea):
+    """Los mismos enlaces que pone static/licito.js (correo, rutas entre paréntesis, /informe-gratis, aepd.es)."""
+    h = esc(linea)
+    h = h.replace("contacto@dinero-publico.com", '<a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>')
+    h = re.sub(r"\((/[a-z0-9\-#/]*)\)", lambda m: f'(<a href="{m.group(1)}">{m.group(1)}</a>)', h)
+    h = re.sub(r"(^|\s)(/informe-gratis|/alertas)(?=[\s:.,])", r'\1<a href="\2">\2</a>', h)
+    h = re.sub(r"\baepd\.es\b", '<a href="https://www.aepd.es" target="_blank" rel="noopener">aepd.es</a>', h)
+    return h
+
+
+def render_preguntas_frecuentes_html():
+    pr = {p["id"]: p for p in LICITO.preguntas()}
+    orden = list(pr)
+    bloques, faq = [], []
+    for titulo, (desde, hasta) in _LICITO_SECCIONES:
+        ids = orden[orden.index(desde):orden.index(hasta) + 1]
+        items = []
+        for pid in ids:
+            p = pr[pid]
+            cuerpo = "".join(f"<p>{_licito_enlazar(l)}</p>" for l in p["texto"])
+            items.append(f'<details class="faq-item" id="{esc(pid.lower())}"><summary>{esc(p["pregunta"])}</summary>'
+                         f'<div class="faq-resp">{cuerpo}</div></details>')
+            faq.append({"@type": "Question", "name": p["pregunta"],
+                        "acceptedAnswer": {"@type": "Answer", "text": " ".join(p["texto"])}})
+        bloques.append(f'<h2>{esc(titulo)}</h2>{"".join(items)}')
+    jsonld = ('<script type="application/ld+json">'
+              + json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": faq},
+                           ensure_ascii=False).replace("</", "<\\/") + "</script>")
+    css = """<style>.faq-item{border:1px solid #d6dde8;border-radius:8px;margin:0 0 8px;background:#fff}
+.faq-item summary{cursor:pointer;padding:11px 14px;font-weight:600}.faq-item[open] summary{border-bottom:1px solid #e3e8f0}
+.faq-resp{padding:10px 14px}.faq-resp p{margin:0 0 8px}#faq-buscar{width:100%;padding:10px 12px;font-size:15px;
+border:1px solid #c9d3e3;border-radius:8px;margin:6px 0 14px}</style>"""
+    buscador = """<input type="search" id="faq-buscar" placeholder="Buscar en las preguntas" aria-label="Buscar en las preguntas">
+<script>(function(){var c=document.getElementById('faq-buscar');if(!c)return;function n(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+c.addEventListener('input',function(){var q=n(c.value.trim());document.querySelectorAll('.faq-item').forEach(function(d){
+var ok=!q||n(d.textContent).indexOf(q)>=0;d.style.display=ok?'':'none';if(q&&ok)d.open=true;});});})();</script>"""
+    body = f"""{css}<div class="static-page">
+  <h1>Preguntas frecuentes</h1>
+  <p>Las dudas más comunes sobre Dinero Público, los datos, el informe gratis y las alertas. También puedes preguntárselas a Licito, el ayudante de la web (la burbuja de abajo a la derecha). ¿No está tu duda? Escribe a <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>.</p>
+  {buscador}
+  {"".join(bloques)}
+</div>"""
+    return _page_shell("Preguntas frecuentes", body, extra_head=jsonld, og_path=LICITO_RUTA_FAQ,
+                       description="Preguntas frecuentes sobre Dinero Público: de dónde salen los datos, el informe "
+                                   "gratis para empresas, las alertas por correo y la privacidad.")
+
+
 def _footer_html(provincia="todas"):
     es_murcia = provincia == "murcia"
     _link_place = '<a href="https://contrataciondelsectorpublico.gob.es/" target="_blank" rel="noopener">PLACE</a>'
@@ -21799,6 +21906,7 @@ def _footer_html(provincia="todas"):
     <a href="/entidades">{_t("Entidades locales")}</a>
     <a href="/mapa-cobertura">{_t("Mapa de cobertura")}</a>
     <a href="/metodologia">{_t("Metodología")}</a>
+    {f'<a href="{LICITO_RUTA_FAQ}">{_t("Preguntas frecuentes")}</a>' if LICITO_ACTIVO else ""}
     <span class="ft-sep">|</span>
     {_siguenos_pie_html()}
     <span class="ft-sep">|</span>
@@ -21808,7 +21916,8 @@ def _footer_html(provincia="todas"):
     <a href="https://www.hayderecho.com" target="_blank" rel="noopener">Fundación Hay Derecho</a>
     <a href="https://www.datadista.com" target="_blank" rel="noopener">Datadista</a>
   </div>
-</footer>"""
+</footer>
+{_licito_html()}"""
 
 
 def _page_shell(title, body_html, description="", extra_head="", provincia="todas", show_ad_banner=False,
@@ -32543,6 +32652,7 @@ def render_aviso_legal_html():
 
   {alertas_legal}
   {_informe_gratis_legal_html()}
+  {f'<h2 id="licito">{_t("Licito, el ayudante de la web")}</h2><p>{_t("Licito funciona en tu navegador: no guarda ni envía a nadie lo que escribes. Por eso tampoco puede recordar conversaciones ni tramitar nada: para eso, escribe a contacto@dinero-publico.com.")}</p>' if LICITO_ACTIVO else ""}
   <h2 id="cookies">{_t("Cookies y publicidad")}</h2>
   <p>{_t("Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:")}</p>
   <ul>
@@ -36001,6 +36111,14 @@ def _route_get(path, qs, gzip_ok=False):
 
     if path == "/quienes-somos":
         return 301, {"Location": "/quien-soy", "Content-Length": "0"}, b""
+    if LICITO_ACTIVO and path == "/licito.json":
+        return _resp(_LICITO_JSON, content_type="application/json; charset=utf-8",
+                     headers={"Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex"}, gzip_ok=gzip_ok)
+    if LICITO_ACTIVO and path == "/static/licito.js" and _LICITO_JS:
+        return _resp(_LICITO_JS, content_type="application/javascript; charset=utf-8",
+                     headers={"Cache-Control": "public, max-age=604800"}, gzip_ok=gzip_ok)
+    if LICITO_ACTIVO and path.rstrip("/") == LICITO_RUTA_FAQ:
+        return _resp(render_preguntas_frecuentes_html(), gzip_ok=gzip_ok)
     if path == "/quien-soy":
         return _resp(render_quienes_somos_html(), gzip_ok=gzip_ok)
 
@@ -36123,6 +36241,8 @@ def _route_get(path, qs, gzip_ok=False):
                 *([f"  <url><loc>{esc(SITE_URL)}{IGRA.RUTA}</loc><changefreq>monthly</changefreq></url>"]
                   if INFORME_GRATIS_ACTIVO else []),
                 f"  <url><loc>{esc(SITE_URL)}/quien-soy</loc><changefreq>monthly</changefreq></url>",
+                *([f"  <url><loc>{esc(SITE_URL)}{LICITO_RUTA_FAQ}</loc><changefreq>monthly</changefreq></url>"]
+                  if LICITO_ACTIVO else []),
                 f"  <url><loc>{esc(SITE_URL)}/mapa-cobertura</loc><changefreq>weekly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}{_LIC_GUIA.GUIA_RUTA}</loc><changefreq>monthly</changefreq></url>",
                 *[f"  <url><loc>{esc(SITE_URL)}/guias/{slug}</loc><changefreq>monthly</changefreq></url>"
@@ -37047,7 +37167,7 @@ def _cubo(cubos, clave, capacidad, por_segundo):
 
 
 def _ruta_con_cupo_hora(path):
-    return not (path.startswith(("/admin", "/api/", "/static/", "/sitemap")) or path in ("/robots.txt", "/favicon.ico", "/sw.js", "/manifest.json"))
+    return not (path.startswith(("/admin", "/api/", "/static/", "/sitemap")) or path in ("/robots.txt", "/favicon.ico", "/sw.js", "/manifest.json", "/licito.json"))
 
 
 def _bot_frenado_por_hora(familia, path, ip, ua):
