@@ -14,6 +14,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -251,7 +252,7 @@ def main():
     lector()
     textos()
     baja_y_fondos()
-    tmp = tempfile.mkdtemp(prefix="informe_licitar_")
+    tmp = temporal_pruebas.mkdtemp(prefix="informe_licitar_")
     informe(tmp)
     print()
     print("TODO BIEN" if not FALLOS else f"{len(FALLOS)} FALLOS: " + "; ".join(FALLOS))
