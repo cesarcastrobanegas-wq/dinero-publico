@@ -12,6 +12,7 @@ import re
 import socket
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 from urllib.parse import parse_qs, urlsplit
 
@@ -42,7 +43,7 @@ def _directo(nombre):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="freno_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="freno_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
     for v in ("FRENO_REDES_BLOQUEADAS", "FRENO_PAGINAS_HORA_RED", "FRENO_RANKINGS_PAG_HORA"):
         os.environ.pop(v, None)

@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 from datetime import timedelta
 
@@ -27,7 +28,7 @@ IP = "192.0.2.44"        # rango de documentación
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="portada_empresas_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="portada_empresas_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     os.environ.pop("FILTRO_FORMULARIO", None)
     import app

@@ -13,6 +13,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -107,7 +108,7 @@ def main():
     ok("Región de Murcia" in I.fuentes_autonomicas("murcia"), "fuente de Murcia")
     ok(I.fuentes_autonomicas("alicante") == "", "sin fuente autonómica que no tenemos")
 
-    tmp = tempfile.mkdtemp(prefix="informe_catalan_")
+    tmp = temporal_pruebas.mkdtemp(prefix="informe_catalan_")
     ruta = os.path.join(tmp, "copia.db")
     base(ruta)
     ahora = datetime(2026, 12, 20, 22, 0)
