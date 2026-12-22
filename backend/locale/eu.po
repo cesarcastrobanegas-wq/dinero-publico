@@ -3677,6 +3677,14 @@ msgstr "Menua"
 msgid "Secciones"
 msgstr "Atalak"
 
+#: app.py
+msgid "¿Trabajas en este sector?"
+msgstr "Sektore honetan lan egiten duzu?"
+
+#: app.py
+msgid "Recibe gratis un informe de contratación pública de tu provincia."
+msgstr "Jaso doan zure probintziako kontratazio publikoaren txosten bat."
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Oraindik ez dago EBko funtsen daturik probintzia honetarako."
 

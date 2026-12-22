@@ -25922,6 +25922,8 @@ def render_convocatorias_html(qs):
   {aviso_muni}
   {formulario}
   {_alertas_boton_convocatorias_html(f)}
+  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")), "conv_informe_gratis")
+   if tab == "licitaciones" else ""}
   <div class="fue-card">
     <div class="gs-hint" style="margin:10px 14px">{_t("{n} convocatorias").format(n=f"{total:,}".replace(",", "."))}</div>
     <div class="tbl-scroll">
@@ -33020,14 +33022,64 @@ def _informe_gratis_pie_html():
     return f'<a href="{IGRA.RUTA}">{_t("Informe gratis para empresas")}</a>' if INFORME_GRATIS_ACTIVO else ""
 
 
-def _informe_gratis_ficha_html():
-    """Aviso discreto al final de la ficha de empresa."""
+# ── Recuadro del informe gratis (21-12-2026, encargo de César: «hoy no lo pide nadie porque no se ve») ─────────────
+# En /convocatorias (licitaciones) y en cada ficha de empresa. El botón lleva a /informe-gratis con la provincia y el
+# sector ya elegidos, como CÓDIGOS (?provincia=murcia&sector=limpieza): ningún dato de nadie en la dirección. Va en el
+# flujo de la página (nada fijo ni flotante), así que en el móvil no tapa nada.
+_IG_RECUADRO_CSS = """<style>.ig-recuadro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0;
+padding:12px 14px;border:1px solid #c9d3e3;border-left:4px solid #1b2f5c;border-radius:8px;background:#f6f8fc}
+.ig-recuadro p{margin:0;flex:1 1 260px;font-size:14px;line-height:1.4}.ig-recuadro b{display:block}
+.ig-recuadro a.ig-btn{flex:0 0 auto;background:#1b2f5c;color:#fff;text-decoration:none;padding:8px 14px;
+border-radius:6px;font-weight:600;font-size:14px;white-space:nowrap}.ig-recuadro a.ig-btn:hover{background:#25407d}
+@media (max-width:560px){.ig-recuadro a.ig-btn{width:100%;text-align:center;white-space:normal}}</style>"""
+
+
+def _ig_provincia_etiqueta(clave):
+    """Clave de provincia de la web ('murcia', 'santa_cruz_tenerife') -> la del formulario ('Murcia'), o ''."""
+    for et in IGRA.PROVINCIAS:
+        if IGAUTO.provincia_clave(et)[0] == clave:
+            return et
+    return ""
+
+
+def _ig_sector_de_cpv(cpv):
+    """Sector del formulario para un código CPV o una división de 2 cifras ('45' -> 'obras'), o '' si no está claro:
+    manda el prefijo más largo que casa; una división sola vale si es prefijo de un único sector (o si coincide)."""
+    cpv = re.sub(r"\D", "", cpv or "")
+    if not cpv:
+        return ""
+    casan = [(len(pre), c) for c, _e, pres in IGRA.SECTORES for pre in pres if cpv.startswith(pre)]
+    if casan:
+        return max(casan)[1]
+    dentro = {c for c, _e, pres in IGRA.SECTORES for pre in pres if pre.startswith(cpv)}
+    return dentro.pop() if len(dentro) == 1 else ""
+
+
+_IG_SECTOR_DE_INFORME = {v: k for k, v in IGAUTO.SECTOR_INFORME.items()}
+
+
+def _informe_gratis_url(provincia="", sector=""):
+    q = {}
+    if _ig_provincia_etiqueta(provincia):
+        q["provincia"] = provincia
+    if sector in IGRA.SECTOR_ETIQUETA and sector != "otros":
+        q["sector"] = sector
+    return IGRA.RUTA + ("?" + urlencode(q) if q else "")
+
+
+def _informe_gratis_recuadro_html(provincia="", sector="", evento="recuadro_informe_gratis"):
+    """«¿Trabajas en este sector? Recibe gratis un informe…» con el botón al formulario (provincia y sector puestos)."""
     if not INFORME_GRATIS_ACTIVO:
         return ""
-    return (f'<p class="empresa-informe-gratis" style="font-size:13px;opacity:.85;margin-top:18px">'
-            f'{_t("¿Tu empresa trabaja o quiere trabajar con la Administración?")} '
-            f'<a href="{IGRA.RUTA}" data-dp-evento="ficha_informe_gratis">'
-            f'{_t("Pide gratis un informe de contratación pública de tu sector y provincia")}</a>.</p>')
+    return (f'{_IG_RECUADRO_CSS}<div class="ig-recuadro"><p><b>{_t("¿Trabajas en este sector?")}</b>'
+            f'{_t("Recibe gratis un informe de contratación pública de tu provincia.")}</p>'
+            f'<a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector))}" data-dp-evento="{esc(evento)}">'
+            f'{_t("Pedir el informe gratis")} →</a></div>')
+
+
+def _informe_gratis_ficha_html():
+    """Recuadro de la ficha de empresa sin provincia ni sector (desde el 21-12-2026 la ficha lo pinta con los suyos)."""
+    return _informe_gratis_recuadro_html(evento="ficha_informe_gratis")
 
 
 # ── textos de las casillas (lo que se guarda como prueba del consentimiento) ─────────────────────────────────────
@@ -33346,7 +33398,14 @@ def _informe_gratis_get(path, qs):
     g = lambda k: (qs.get(k, [""])[0] or "").strip()
     if path == IGRA.RUTA:
         # Decisión 09-12: indexable en Google (sin noindex); las demás páginas de /informe-gratis/* siguen con noindex.
-        return _resp(_informe_gratis_form_html(), headers={"Cache-Control": "no-store"})   # lo de la dirección se ignora
+        # 21-12-2026: solo la provincia y el sector, y solo si son códigos válidos (vienen del recuadro); el resto de
+        # la dirección se ignora
+        datos = {}
+        if _ig_provincia_etiqueta(g("provincia")):
+            datos["provincia"] = _ig_provincia_etiqueta(g("provincia"))
+        if g("sector") in IGRA.SECTOR_ETIQUETA and g("sector") != "otros":
+            datos["sector"] = g("sector")
+        return _resp(_informe_gratis_form_html(datos), headers={"Cache-Control": "no-store"})
     if path == IGRA.RUTA + "/revisa":
         return _filtro_html(_informe_gratis_revisa_html())
     if path in (IGRA.RUTA + "/confirmar", IGRA.RUTA + "/baja"):
@@ -35475,6 +35534,17 @@ def _render_empresa(con, ident, qs):
                f'<div class="tbl-scroll"><table class="t-tarjeta">{cab}{_filas_contratos(menores, True)}</table></div>'
                f'{_empresa_paginacion(url_propia, "pag_m", pag_m, tp_m, "menores", otros)}') if n_m else ""
     asunto = quote_plus(f"Informe completo: {nombre}")
+    # 21-12-2026: provincia y sector del recuadro del informe gratis: la provincia con más contratos de la empresa y el
+    # sector que más sale en los objetos de los contratos de esta página (si es uno de los del formulario)
+    prov_n = collections.Counter()
+    for _o, _m, pv, _ent, n_o, *_s in organos:
+        if pv:
+            prov_n[pv] += n_o or 0
+    ig_provincia = prov_n.most_common(1)[0][0] if prov_n else ""
+    sect_n = collections.Counter(_IG_SECTOR_DE_INFORME.get(IGAUTO.IM.sector_por_texto(fila[5]) or "", "")
+                                 for fila in list(formales) + list(menores))
+    sect_n.pop("", None)
+    ig_sector = sect_n.most_common(1)[0][0] if sect_n else ""
     body = f"""<div class="static-page empresa-ficha">
   <h1>{esc(nombre)}</h1>
   {nif_html}
@@ -35485,6 +35555,7 @@ def _render_empresa(con, ident, qs):
     <div class="stat"><span>{fmt_num(len(organos))}</span>{_t("Órganos contratantes")}</div>
   </div>
   {var_html}{aviso_nombre}
+  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, "ficha_informe_gratis")}
   <div class="cm-base-nota">{_t("Datos oficiales de los portales de contratación (PLACE, PSCP, BORM, KontratazioA y los de cada ayuntamiento). Los importes van con la base que publica cada fuente (con o sin IVA, se indica en cada fila) y no se convierten. Las sumas no incluyen los contratos sin importe publicado ni los importes que la fuente publica con un error evidente.")}
   {_t("Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}».").format(columna=_empresa_base_txt(base_pct))}</div>
   <h2>{_t("Órgano de administración")}</h2>
@@ -35505,7 +35576,6 @@ def _render_empresa(con, ident, qs):
     <h2>{_t("¿Necesitas el informe completo de esta empresa?")}</h2>
     <p>{_t("Escríbenos y te contamos qué incluye:")} <a href="mailto:contacto@dinero-publico.com?subject={asunto}">contacto@dinero-publico.com</a></p>
   </div>
-  {_informe_gratis_ficha_html()}
 </div>"""
     indexable = (bool(sociedad) and n_total >= EMPRESAS_MIN_CONTRATOS_INDEXAR and pag_f == 1 and pag_m == 1
                  and not _nif_de_relleno(ident))          # 15-12-2026
