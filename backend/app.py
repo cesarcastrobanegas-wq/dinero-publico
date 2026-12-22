@@ -16639,7 +16639,8 @@ LIC_CICLO_S = 3 * 3600
 LIC_MAX_PAGINAS_ATOM = 40
 # Versión del lector: al subirla, los ZIP de los últimos LIC_MESES_RELEER meses se vuelven a leer una vez para rellenar
 # lo nuevo (":req" = columna requisitos del filtro por empresa, 2026-10-27). Los más antiguos ya no tienen abiertas.
-LIC_VERSION_LECTOR = ":req:pliegos"      # 12-11-2026: + enlaces al PCAP y al PPT (lista de comprobación)
+LIC_VERSION_LECTOR = ":req:pliegos:adj"  # 12-11-2026: + enlaces al PCAP y al PPT (lista de comprobación); 21-12-2026:
+#                                          + garantías, criterios de adjudicación y fondos UE (informe para empresas)
 LIC_MESES_RELEER = 4
 LIC_ZIPS_POR_CICLO = 1          # 12-11-2026: ZIP leídos como mucho por ciclo (ver _licitaciones_desde_zips)
 # Feed 1044 de PLACSP (12-11-2026): «PlataformasAgregadasSinMenores», las licitaciones de los órganos con plataforma
@@ -33257,7 +33258,8 @@ def _informe_gratis_generar(sid):
         return None
     try:
         r = IGAUTO.generar(sol, DB_FILE, _filtro_licitaciones_abiertas(), _ahora_madrid().replace(tzinfo=None),
-                           _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA))
+                           _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA),
+                           subvenciones=SUBVENCIONES_PUBLICAS)
     except Exception as e:
         r = {"estado": IGAUTO.A_MANO, "nota": f"error al generar ({type(e).__name__}: {str(e)[:120]})", "pdf": ""}
     if not r.get("pdf"):

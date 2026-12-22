@@ -40,6 +40,7 @@ from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import filtro_licitaciones as FLIC  # noqa: E402
 import licitaciones_place as LIC  # noqa: E402
 import reglas_importes as RIMP  # noqa: E402
 
@@ -231,6 +232,51 @@ NOTA_PRES = (f"{MARCA_PRES} Incluye contratos cuyo importe es el presupuesto de 
 def es_presupuesto(r):
     """Contrato adjudicado cuyo importe es el presupuesto de licitación, no el adjudicado."""
     return r.get("importe_tipo") == "presupuesto" and not r.get("fallida") and r.get("importe", 0) > 0
+# ── Baja de adjudicación y fondos europeos (21-12-2026, informe para empresas) ──
+# Baja = cuánto por debajo del presupuesto de licitación se adjudicó: 1 - adjudicado / presupuesto, los dos sin IVA.
+# Solo contratos formales de PLACE de una sola adjudicataria y sin lotes: con lotes o varias adjudicatarias, el
+# presupuesto es el de toda la licitación y lo adjudicado el de una parte, y saldría una «baja» falsa. Fuera de 0-70 %
+# casi siempre es un error de la fuente (un importe con IVA y otro sin, o anual contra total): no se usa.
+BAJA_MAX = 0.70
+MIN_BAJAS = 3            # menos contratos con baja en un organismo: no se da su mediana
+PRTR_DESDE = "2020-02-01"     # = app.py: el Plan de Recuperación solo admite medidas desde el 1-2-2020
+NOMBRE_FONDO = {"PRTR": "Plan de Recuperación (MRR)", "FEDER": "FEDER", "FSE+": "FSE+", "FEADER": "FEADER",
+                "FEMP": "FEMP", "REU": "REACT-UE", "OFE": "Otros fondos europeos", "EU": "Fondos UE sin detallar"}
+
+
+def baja_de(x):
+    """Baja (0-0,70) de un contrato formal tal como está en la ficha, o None si no se puede calcular con garantías."""
+    if x.get("fuente") != "PLACE" or x.get("lotes") or "#adj-" in (x.get("url") or ""):
+        return None
+    pres, adj = _f(x.get("presupuesto_sin_iva_num")), _f(x.get("adjudicado_sin_iva_num"))
+    if not (pres and adj):
+        if (x.get("importe_tipo") or "") != "adjudicado":
+            return None
+        pres, adj = _f(x.get("presupuesto_num")), _f(x.get("importe_num"))
+    if pres <= 0 or adj <= 0:
+        return None
+    b = 1 - adj / pres
+    return round(b, 4) if 0 <= b <= BAJA_MAX else None
+
+
+def fondos_de(x):
+    """Fondos europeos de un contrato, como los cuenta /fondos-ue: el Plan de Recuperación antes de PRTR_DESDE queda
+    como «Fondos UE» y el genérico solo sale si no hay otro."""
+    cods = [c for c in (x.get("fondos_ue") or []) if c in NOMBRE_FONDO]
+    if "PRTR" in cods and (x.get("fecha") or "9999")[:10] < PRTR_DESDE:
+        cods = [c for c in cods if c != "PRTR"] or ["EU"]
+    concretos = [c for c in cods if c != "EU"]
+    return concretos or (["EU"] if "EU" in cods else [])
+
+
+def mediana(v):
+    v = sorted(v)
+    if not v:
+        return None
+    m = len(v) // 2
+    return v[m] if len(v) % 2 else (v[m - 1] + v[m]) / 2
+
+
 RESULTADO_SIN_CONTRATO = {"3", "4", "5", "6", "7"}
 MOTIVO_SIN_CONTRATO = {"3": "desierta", "6": "desierta", "7": "desierta", "4": "desistida", "5": "renuncia"}
 # nombres largos que se repiten mucho en la Región de Murcia
@@ -413,7 +459,8 @@ def cargar_contratos(db, provincia, desde, hasta, reglas=True, codigos=None):
                              # contrato «sin adjudicatario» por su presupuesto (San Javier: 224 M€ de una concesión
                              # de agua desistida). Se apartan aquí y el informe las cuenta aparte.
                              fallida=rc in RESULTADO_SIN_CONTRATO,
-                             aparte=aparte.get(id(x), ""), varias=id(x) in varias))
+                             aparte=aparte.get(id(x), ""), varias=id(x) in varias,
+                             baja=baja_de(x), fondos=fondos_de(x), place=x.get("fuente") == "PLACE"))
             if regs[-1]["varias"]:          # R4: ni la primera adjudicataria ni su NIF se llevan el importe
                 regs[-1].update(nombre=RIMP.VARIAS_EMPRESAS, nif="", persona_fisica=False)
     # el mismo contrato dos veces (una fila por licitación y otra por adjudicación, o el mismo lote repetido): uno
@@ -435,7 +482,7 @@ def cargar_contratos(db, provincia, desde, hasta, reglas=True, codigos=None):
                          organismo=organismo_corto(org) or (muni or "").title(), cpv=cpv,
                          sector=sector_por_cpv(cpv) or sector_por_texto(desc) or "Otros", tipo="menor",
                          texto=(desc or "").strip(), exp="", municipio=(muni or "").split("|")[0], resultado="",
-                         importe_tipo="adjudicado", lotes=(), fallida=False))
+                         importe_tipo="adjudicado", lotes=(), fallida=False, baja=None, fondos=[], place=False))
     c.close()
     # Un mismo expediente adjudicado a varias empresas con el MISMO importe (acuerdos marco, lotes sin desglose): la
     # fuente repite el total en cada una; se reparte a partes iguales para no contarlo varias veces.
@@ -668,6 +715,51 @@ def cargar_subvenciones(provincia, division, base=WEB_SUBVENCIONES, max_paginas=
     return sorted(res, key=lambda x: (x["fin"] or "9999", -x["importe"]))
 
 
+BENEF_PYMES = "PYME Y PERSONAS FÍSICAS QUE DESARROLLAN"     # = _CONV_BENEFICIARIOS["pymes"] de app.py
+URL_BDNS = "https://www.infosubvenciones.es/bdnstrans/GE/es/convocatorias/"
+
+
+def cargar_subvenciones_db(db, provincia, division, hoy=None, maximo=60):
+    """Como cargar_subvenciones, pero de la tabla `subvenciones` de cache.db (21-12-2026: el informe gratis se hace en
+    el servidor y no debe pedirse páginas a sí mismo). El mismo filtro que /convocatorias?tab=subvenciones con la
+    provincia, «pymes y autónomos» y el sector: plazo abierto hoy y ya empezado. Cada una lleva `mrr` (Plan de
+    Recuperación, como la marca la BDNS). [] si la tabla no existe."""
+    hoy = hoy or date.today().isoformat()
+    where = ["fin >= ?", "(inicio = '' OR inicio <= ?)", "provincia = ?", "beneficiarios LIKE ?"]
+    args = [hoy, hoy, provincia, f"%{BENEF_PYMES}%"]
+    if division:
+        where.append("sectores LIKE ?")
+        args.append(f"% {division} %")
+    try:
+        c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    except sqlite3.OperationalError:
+        return []
+    try:
+        filas = c.execute("SELECT bdns, titulo, organo, nivel1, nivel2, finalidad, presupuesto, fin, mrr FROM "
+                          f"subvenciones WHERE {' AND '.join(where)} ORDER BY fin, registrada DESC LIMIT ?",
+                          args + [maximo]).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        c.close()
+    res = []
+    for bdns, titulo, organo, nivel1, nivel2, finalidad, pres, fin, mrr in filas:
+        detalle = [organo or ""]
+        if nivel1 in ("LOCAL", "AUTONOMICA") and nivel2:
+            detalle.append(nivel2.title())
+        if finalidad:
+            detalle.append(finalidad)
+        res.append({"titulo": titulo or "", "url": URL_BDNS + urllib.parse.quote_plus(str(bdns)),
+                    "detalle": " · ".join(d for d in detalle if d) + f" · BDNS {bdns}", "importe": _f(pres),
+                    "fin": (fin or "")[:10], "plazo": fin or "", "mrr": bool(mrr)})
+    return sorted(res, key=lambda x: (x["fin"] or "9999", -x["importe"]))
+
+
+def division_de(sectores):
+    """División CPV (2 cifras) del primer sector, la que usa el filtro de sector de las subvenciones."""
+    return next((s[1] for s in SECTORES if s[0] == sectores[0]), "") if sectores else ""
+
+
 def _f(x):
     try:
         return float(x or 0)
@@ -714,7 +806,104 @@ def requisitos_txt(lic):
         partes.append(f"{len(lic['lotes_detalle'])} lotes")
     if (lic.get("procedimiento") or "") == "9" or "simplificado" in (lic.get("procedimiento_txt") or "").lower():
         partes.append("Simplificado")
+    g = [x for x in lic.get("gar") or [] if x[0] == "2" and x[1]]
+    if g:
+        partes.append(f"Garantía def. {num_dec(g[0][1])} %")
     return "; ".join(partes) or "Ver pliego"
+
+
+# ── Lo que una empresa mira antes de presentarse (21-12-2026) ──
+
+def num_dec(x):
+    """5.0 -> "5"; 2.5 -> "2,5"."""
+    return (f"{x:.1f}".rstrip("0").rstrip(".") if x is not None else "").replace(".", ",")
+
+
+def plazo_txt(lic, ahora):
+    fin = lic.get("fin_plazo") or ""
+    if not re.match(r"\d{4}-\d\d-\d\d", fin):
+        return "Ver anuncio"
+    dias = (date.fromisoformat(fin[:10]) - ahora.date()).days
+    hora = "" if lic.get("plazo_sin_hora") or len(fin) < 16 else f" a las {fin[11:16]}"
+    return f"{fecha_corta(fin)}{hora} (quedan {plural(dias, 'día', 'días')})" if dias >= 0 else fecha_corta(fin)
+
+
+def solvencia_txt(lic):
+    """Clasificación, solvencia económica mínima, certificados, procedimiento, duración y lotes, en llano."""
+    req = lic.get("req") or {}
+    partes = []
+    if req.get("clas"):
+        partes.append("Clasificación: " + "; ".join(FLIC.clas_llano(c) for c in req["clas"][:3])
+                      + (" (o solvencia equivalente si el pliego lo admite)" if (lic.get("tipo") or "") == "3" else ""))
+    if req.get("umbral_eco"):
+        partes.append(f"Solvencia económica mínima: {eur(_f(req['umbral_eco']))} de volumen de negocio")
+    elif req.get("eco"):
+        partes.append("Solvencia económica: la que fija el pliego")
+    if req.get("cert"):
+        partes.append("Certificados: " + ", ".join(FLIC.cert_llano(c) for c in req["cert"]))
+    if (lic.get("procedimiento") or "") == "9":
+        partes.append("Procedimiento abierto simplificado")
+    if lic.get("duracion_meses"):
+        partes.append(f"Duración {num_dec(lic['duracion_meses'])} meses" + (" con prórrogas" if lic.get("prorrogas")
+                                                                           else ""))
+    if lic.get("lotes_detalle"):
+        partes.append(f"{len(lic['lotes_detalle'])} lotes: se puede optar a uno o a varios")
+    return partes
+
+
+def garantias_txt(lic):
+    partes = []
+    for tipo, pct_, imp in lic.get("gar") or []:
+        nombre = LIC.TIPOS_GARANTIA.get(tipo, "")
+        if pct_:
+            partes.append(f"{nombre} del {num_dec(pct_)} %" + (" del importe de adjudicación" if tipo == "2" else ""))
+        elif imp:
+            partes.append(f"{nombre} de {eur(imp)}")
+    return ("Garantía " + "; ".join(partes)) if partes else ""
+
+
+_RX_PRECIO = re.compile(r"\b(PRECIO|PREU|OFERTA ECONOMICA|PROPOSICION ECONOMICA|IMPORTE)\b")
+
+
+def criterios_txt(lic):
+    """«Criterios: precio 60 %, otros automáticos 10 %, juicio de valor 30 %», o el número de cada tipo si los pesos
+    no suman 100 (hay órganos que los dan en puntos)."""
+    crit = lic.get("crit") or []
+    if not crit:
+        return ""
+    obj = [c for c in crit if c[0] == "OBJ"]
+    subj = [c for c in crit if c[0] == "SUBJ"]
+    pesos = [c[1] for c in crit]
+    lote = " (los del primer lote)" if lic.get("crit_lote") else ""
+    if all(p is not None for p in pesos) and abs(sum(pesos) - 100) < 0.6:
+        precio = sum(c[1] for c in obj if _RX_PRECIO.search(norm(c[2])))
+        otros = sum(c[1] for c in obj) - precio
+        ps = sum(c[1] for c in subj)
+        if precio >= 99.5:
+            return "Criterio: solo el precio" + lote
+        t = ([f"precio {num_dec(precio)} %"] if precio else []) + \
+            ([f"{'otros automáticos' if precio else 'automáticos (fórmula)'} {num_dec(otros)} %"] if otros >= 0.5
+             else []) + ([f"juicio de valor {num_dec(ps)} %"] if ps else [])
+        return "Criterios: " + ", ".join(t) + lote
+    t = [plural(len(obj), "automático (fórmula)", "automáticos (fórmula)")] if obj else []
+    if subj:
+        t.append(f"{len(subj)} de juicio de valor")
+    return "Criterios: " + " y ".join(t) + " (pesos en puntos: ver el pliego)" + lote
+
+
+def historial_txt(o):
+    """Lo que ha pasado en el organismo de la licitación (dict de analizar()["organismos"], o None)."""
+    if not o:
+        return "Sin contratos del sector de este organismo en los dos últimos años en nuestros datos."
+    t = f"En dos años, {plural(o['n'], 'contrato', 'contratos')} del sector ({eur(o['importe'])})"
+    g = o.get("ganador")
+    if g:
+        t += f"; el que más gana: {nombre_empresa(g[0], 60)} ({plural(g[2], 'contrato', 'contratos')})"
+    if o.get("baja_med") is not None:
+        t += f"; baja mediana {num_dec(round(o['baja_med'] * 100, 1))} % (de {o['n_bajas']} contratos)"
+    elif o.get("n_bajas"):
+        t += "; pocas adjudicaciones con presupuesto publicado para dar una baja"
+    return t + "."
 
 
 # ───────────────────────────── análisis ─────────────────────────────
@@ -854,7 +1043,40 @@ def analizar(contratos, licitaciones, sector=None, nif=None, a_medida=None):
                                                                           if r["aparte"] == b))
               for b in TEXTO_BLOQUE}
     aparte = {b: v for b, v in aparte.items() if v["n"]}
+
+    # 21-12-2026 (informe para empresas): en cada organismo, la baja mediana y la sociedad que más contratos le gana
+    bajas_sector = []
+    for r in del_sector:
+        o = org[r["organismo"]]
+        o.setdefault("bajas", [])
+        if r.get("baja") is not None and not r.get("repartido") and not r.get("varias"):
+            o["bajas"].append(r["baja"])
+            bajas_sector.append(r["baja"])
+        if r["sociedad"]:
+            o.setdefault("ganan", collections.Counter())[r["nif"] or "SIN:" + norm(r["nombre"])] += 1
+    for o in organismos:
+        o["n_bajas"] = len(o["bajas"])
+        o["baja_med"] = mediana(o["bajas"]) if o["n_bajas"] >= MIN_BAJAS else None
+        k, n = (o.get("ganan") or collections.Counter()).most_common(1)[0] if o.get("ganan") else (None, 0)
+        o["ganador"] = (adj[k]["nombre"], adj[k]["nif"], n) if k and n >= 2 else None   # con 1 contrato no «suele»
+    # el historial de cada licitación abierta: su organismo en los contratos (mismo nombre corto)
+    por_org = {norm(o["nombre"]): o for o in organismos}
+    historial = [por_org.get(norm(organismo_corto(x.get("organo")) or "")) for x in abiertas]
+    # fondos europeos: contratos del sector con la marca de PLACE (solo PLACE la publica)
+    fondos = {}
+    for r in del_sector:
+        for cod in r.get("fondos") or []:
+            f = fondos.setdefault(cod, dict(n=0, importe=0.0))
+            f["n"] += 1
+            f["importe"] += r["importe"]
+    con_fondos = [r for r in del_sector if r.get("fondos")]
+    fondos_ue = dict(por_fondo=sorted(fondos.items(), key=lambda kv: -kv[1]["importe"]), n=len(con_fondos),
+                     importe=sum(r["importe"] for r in con_fondos),
+                     n_place=sum(1 for r in del_sector if r.get("place")),
+                     abiertas=[x for x in abiertas if x.get("fondos")])
     return dict(sectores=sectores, empresa=empresa, contratos=del_sector, abiertas=abiertas, ranking=ranking,
+                historial=historial, baja_sector=mediana(bajas_sector) if len(bajas_sector) >= MIN_BAJAS else None,
+                n_bajas=len(bajas_sector), fondos_ue=fondos_ue,
                 fallidas=fallidas, aparte=aparte, varias=varias, presupuesto=dict(n=len(pres), importe=sum(r["importe"] for r in pres)),
                 ranking_n=ranking_n, otros=otros, entidades=entidades, sin_adj=sin_adj, organismos=organismos,
                 trimestres=tri,
@@ -873,7 +1095,7 @@ CONTACTO_WEB = os.environ.get("INFORME_CONTACTO_WEB", "dinero-publico.com")
 CONTACTO_TEL = os.environ.get("INFORME_CONTACTO_TEL", "")
 
 
-def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=True, max_paginas=5, contacto=None):
+def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=True, max_paginas=6, contacto=None):
     """contacto: dict con tel, email y web (por defecto, CONTACTO_*). Sin ninguno de los tres, no hay recuadro."""
     from reportlab.graphics.shapes import Drawing, Line, Rect, String
     from reportlab.lib import colors
@@ -997,7 +1219,40 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
     def imp_m(x):     # importe con la marca si incluye contratos por su presupuesto de licitación
         return eur(x["importe"]) + (MARCA_PRES if x.get("n_pres") else "")
 
-    def construir(n_lic, n_comp, n_org, n_propios):
+    def ficha_licitacion(x, o):
+        """Recuadro de una licitación abierta: lo que pide y su organismo (21-12-2026)."""
+        imp = _f(x.get("presupuesto"))
+        cab = [P(E(bonito(x.get("titulo"), 160)), "tdb"),
+               P(f"{E(bonito(x.get('organo'), 90))} · {eur(imp) + ' sin IVA' if imp else 'sin importe publicado'}")]
+        req = solvencia_txt(x)
+        docs = []
+        url = (x.get("url") or "").replace("&amp;", "&")
+        if url:
+            docs.append(f'<link href="{E(url)}"><u>anuncio</u></link>')
+        pl = x.get("pliegos") or {}
+        if pl.get("pcap"):
+            docs.append(f'<link href="{E(pl["pcap"])}"><u>pliego administrativo</u></link>')
+        if pl.get("ppt"):
+            docs.append(f'<link href="{E(pl["ppt"])}"><u>pliego técnico</u></link>')
+        filas = [[cab, ""],
+                 [P("Plazo", "tdb"), P(E(plazo_txt(x, ahora)))],
+                 [P("Requisitos", "tdb"), P("<br/>".join(E(t) for t in req) if req
+                                            else "El anuncio no los detalla: ver el pliego administrativo.")],
+                 [P("Garantías", "tdb"), P(E(garantias_txt(x) or "No constan en el anuncio."))],
+                 [P("Adjudicación", "tdb"), P(E(criterios_txt(x) or "Los criterios no constan en el anuncio."))],
+                 [P("Este organismo", "tdb"), P(E(historial_txt(o)))]]
+        if x.get("fondos"):
+            filas.append([P("Fondos UE", "tdb"), P(E("Financiada con " + ", ".join(NOMBRE_FONDO.get(c, c)
+                                                                              for c in x["fondos"])))])
+        filas.append([P("Documentos", "tdb"), P(" · ".join(docs) if docs else "Ver la Plataforma de Contratación.")])
+        t = Table(filas, colWidths=[2.6 * cm, ancho - 2.6 * cm])
+        t.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), GRIS_F),
+                               ("BOX", (0, 0), (-1, -1), 0.75, NEGRO), ("LINEBELOW", (0, 0), (-1, -2), 0.25, GRIS_C),
+                               ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5), ("LEFTPADDING", (0, 0), (-1, -1), 4)]))
+        return KeepTogether([t])
+
+    def construir(n_lic, n_comp, n_org, n_propios, n_det=5):
         h = []
         h.append(P("DINERO PÚBLICO · INFORME DE MERCADO PÚBLICO", "marca"))
         h.append(Spacer(1, 4))
@@ -1069,6 +1324,14 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         if tot:
             claves.append(f"El {pct(A['n_menores'], tot)} de los contratos son menores (adjudicación directa, sin "
                           f"licitación abierta): conviene darse a conocer en los organismos que más compran.")
+        if A.get("baja_sector") is not None:
+            claves.append(f"Baja mediana en el sector: los contratos formales se adjudican un "
+                          f"{num_dec(round(A['baja_sector'] * 100, 1))} % por debajo del presupuesto base de licitación "
+                          f"(mediana de {num(A['n_bajas'])} contratos con los dos importes publicados).")
+        fu = A.get("fondos_ue") or {}
+        if fu.get("n"):
+            claves.append(f"{plural(fu['n'], 'contrato del sector lleva', 'contratos del sector llevan')} fondos "
+                          f"europeos ({eur(fu['importe'])}): ver el apartado de fondos.")
         subv = A.get("subvenciones")
         if subv:
             claves.append(f"Hay {plural(len(subv), 'subvención abierta', 'subvenciones abiertas')} a las que pueden "
@@ -1103,10 +1366,26 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         else:
             h.append(P("No hay licitaciones abiertas que encajen en este momento.", "p"))
 
-        # 2. contratos de la empresa
+        # 2. antes de presentarse (21-12-2026): lo que pide cada una y lo que ha pasado en su organismo
+        sec = 2
+        if ab and n_det:
+            hist = A.get("historial") or [None] * len(ab)
+            h.append(CondPageBreak(7 * cm))
+            h.append(P(f"{sec}. Antes de presentarse: " + ("la que cierra antes, en detalle" if min(n_det, len(ab)) == 1
+                       else f"las {min(n_det, len(ab))} que cierran antes, en detalle"), "h1"))
+            h.append(P("Plazo, requisitos, garantías y criterios, tal como los publica el anuncio de licitación; y lo "
+                       "que ha pasado en ese organismo en los dos últimos años: cuántos contratos del sector ha "
+                       "adjudicado, la sociedad que más le gana y la baja mediana (cuánto por debajo del presupuesto "
+                       "base de licitación se adjudica). Lo que manda es el pliego: compruébelo antes de presentarse.", "pc"))
+            for x, o in list(zip(ab, hist))[:n_det]:
+                h.append(ficha_licitacion(x, o))
+                h.append(Spacer(1, 5))
+            sec += 1
+
+        # contratos de la empresa
         if emp:
             h.append(CondPageBreak(6 * cm))
-            h.append(P(f"2. Contratos ganados por {E(nombre_empresa(emp['nombre']))}", "h1"))
+            h.append(P(f"{sec}. Contratos ganados por {E(nombre_empresa(emp['nombre']))}", "h1"))
             cs = emp["contratos"]
             orgs = collections.Counter(r["organismo"] for r in cs)
             h.append(P(f"{num(len(cs))} contratos {periodo} por {eur(sum(r['importe'] for r in cs))} "
@@ -1126,8 +1405,8 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                        + (f" {MARCA_PRES} Importe = presupuesto de licitación: la fuente no publica lo adjudicado."
                           if hay else ""), "pc"))
 
-        # 3. competidores
-        n_sec = 3 if emp else 2
+        # competidores
+        n_sec = sec + 1 if emp else sec
         h.append(CondPageBreak(7 * cm))
         h.append(P(f"{n_sec}. {'Sus competidores' if emp else 'Quién gana en el sector'}: principales adjudicatarias",
                    "h1"))
@@ -1189,15 +1468,21 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         # 4. organismos
         h.append(CondPageBreak(7 * cm))
         h.append(P(f"{n_sec + 1}. Organismos que más contratan en el sector", "h1"))
-        filas = [[P("Organismo", "th"), P("Contratos", "thr"), P("Importe", "thr"), P("Formales / menores", "thr"),
-                  P("Empresas", "thr"), P("Último", "th")]]
+        filas = [[P("Organismo", "th"), P("Contratos<br/>(form./men.)", "thr"), P("Importe", "thr"),
+                  P("Empresas", "thr"), P("Baja<br/>mediana", "thr"), P("La que más le gana", "th")]]
         for o in A["organismos"][:n_org]:
-            filas.append([P(E(bonito(o["nombre"], 70))), P(num(o["n"]), "tdr"), P(imp_m(o), "tdr"),
-                          P(f"{o['formales']} / {o['menores']}", "tdr"), P(num(len(o["empresas"])), "tdr"),
-                          P(fecha_corta(o["ultima"]))])
-        h.append(tabla(filas, [ancho - 10.4 * cm, 1.6 * cm, 2.6 * cm, 2.5 * cm, 1.7 * cm, 2.0 * cm]))
+            g = o.get("ganador")
+            filas.append([P(E(bonito(o["nombre"], 70))), P(f"{num(o['n'])}<br/>({o['formales']}/{o['menores']})", "tdr"),
+                          P(imp_m(o), "tdr"), P(num(len(o["empresas"])), "tdr"),
+                          P(f"{num_dec(round(o['baja_med'] * 100, 1))} %" if o.get("baja_med") is not None else "—",
+                            "tdr"),
+                          P(f"{E(nombre_empresa(g[0], 34))} ({g[2]})" if g else "—")])
+        h.append(tabla(filas, [ancho - 12.3 * cm, 1.9 * cm, 2.4 * cm, 1.5 * cm, 1.5 * cm, 5.0 * cm]))
         h.append(P("«Empresas» = adjudicatarias distintas de ese organismo en el sector (cuantas menos, más difícil "
-                   "entrar; cuantas más, más abierto). " + NOTA_ANIOS
+                   "entrar; cuantas más, más abierto). «Baja mediana»: cuánto por debajo del presupuesto base de licitación "
+                   f"se adjudica, en los contratos formales de la Plataforma que publican los dos importes (al menos "
+                   f"{MIN_BAJAS}). «La que más le gana»: la sociedad con más contratos del sector en ese organismo "
+                   "(entre paréntesis, cuántos; solo si son dos o más). " + NOTA_ANIOS
                    + (" " + NOTA_PRES if any(o["n_pres"] for o in A["organismos"][:n_org]) else ""), "pc"))
 
         # 5. cuándo y cuánto
@@ -1227,6 +1512,8 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
                 filas = [[P("Cierra", "th"), P("Convocatoria", "th"), P("Presupuesto", "thr")]]
                 for x in subv[:n_subv]:
                     obj = f"<b>{E(bonito(titulo_subvencion(x['titulo']), 130))}</b><br/>{E(corto(x['detalle'], 110))}"
+                    if x.get("mrr"):
+                        obj += " · <b>Plan de Recuperación</b>"
                     if x["url"]:
                         obj += f' · <link href="{E(x["url"])}"><u>ver convocatoria</u></link>'
                     filas.append([P(fecha_corta(x["fin"]) if x["fin"] else E(x["plazo"][:20])), P(obj),
@@ -1237,6 +1524,40 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             else:
                 h.append(P("Hoy no hay subvenciones abiertas para pymes y autónomos de este sector en la provincia.",
                            "p"))
+
+        # fondos europeos (21-12-2026)
+        fu = A.get("fondos_ue") or {}
+        if fu:
+            h.append(CondPageBreak(6 * cm))
+            h.append(P(f"{n_sec + (4 if subv is not None else 3)}. Fondos europeos y Plan de Recuperación", "h1"))
+            if fu.get("n"):
+                h.append(P(f"{plural(fu['n'], 'contrato', 'contratos')} del sector {E(en_lugar(lugar))} {periodo} "
+                           f"declaran financiación europea ({eur(fu['importe'])}), de "
+                           f"{plural(fu['n_place'], 'contrato formal', 'contratos formales')} de la Plataforma. "
+                           "Es dinero que llega con plazos de ejecución y justificación propios: los organismos que lo "
+                           "reciben suelen licitar más y con prisa.", "p"))
+                filas = [[P("Fondo", "th"), P("Contratos", "thr"), P("Importe", "thr")]]
+                for cod, v in fu["por_fondo"]:
+                    filas.append([P(E(NOMBRE_FONDO.get(cod, cod))), P(num(v["n"]), "tdr"), P(eur(v["importe"]), "tdr")])
+                h.append(tabla(filas, [ancho - 5.0 * cm, 2.2 * cm, 2.8 * cm]))
+            else:
+                h.append(P(f"Ningún contrato formal del sector {E(en_lugar(lugar))} {periodo} declara financiación "
+                           f"europea en la Plataforma ({plural(fu.get('n_place', 0), 'contrato formal', 'contratos formales')} "
+                           "mirados).", "p"))
+            fab = fu.get("abiertas") or []
+            if fab:
+                h.append(P(f"{plural(len(fab), 'licitación abierta de las de este informe está', 'licitaciones abiertas de las de este informe están')} "
+                           "financiada con fondos europeos: "
+                           + "; ".join(f"«{E(bonito(x.get('titulo'), 70))}» ({E(', '.join(NOMBRE_FONDO.get(c, c) for c in x['fondos']))})"
+                                       for x in fab[:4]) + ("…" if len(fab) > 4 else "."), "p"))
+            n_mrr = sum(1 for x in subv or [] if x.get("mrr"))
+            if n_mrr:
+                h.append(P(f"{plural(n_mrr, 'subvención abierta del apartado anterior es', 'subvenciones abiertas del apartado anterior son')} "
+                           "del Plan de Recuperación (marca de la BDNS).", "p"))
+            h.append(P("Fuente: la marca de financiación europea que pone el órgano de contratación en la Plataforma "
+                       "de Contratación del Sector Público (las plataformas autonómicas y los contratos menores no la "
+                       "publican, así que puede haber más) y la Base de Datos Nacional de Subvenciones. El detalle "
+                       "por provincia, en dinero-publico.com/fondos-ue.", "pc"))
 
         # método y servicio
         h.append(CondPageBreak(8 * cm))
@@ -1274,8 +1595,12 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
             + (f", según los datos de la Plataforma del {fecha_corta(datos_lic)}" if datos_lic else "")
             + " (no incluye las que un organismo publique "
             "solo en su propio perfil). Solo se identifican personas jurídicas; los contratos de autónomos y "
-            "personas físicas, de UTE y de otras entidades se cuentan sin nombre. Compruebe siempre los pliegos "
-            "en el anuncio oficial antes de presentarse." + (" Subvenciones: las convocatorias de la Base de Datos Nacional de Subvenciones (BDNS) "
+            "personas físicas, de UTE y de otras entidades se cuentan sin nombre. Plazo, requisitos, garantías y "
+            "criterios de adjudicación: los del anuncio de la Plataforma; los porcentajes de los criterios solo se "
+            "dan cuando sus pesos suman 100. Baja: 1 − adjudicado / presupuesto base de licitación, ambos sin IVA, en "
+            "contratos formales de la Plataforma de una sola adjudicataria y sin lotes; se descartan las que salen "
+            f"por encima del {num_dec(BAJA_MAX * 100)} %, casi siempre errores de la fuente. Compruebe siempre los "
+            "pliegos en el anuncio oficial antes de presentarse." + (" Subvenciones: las convocatorias de la Base de Datos Nacional de Subvenciones (BDNS) "
                               "con plazo abierto en la fecha del informe, tal como las recoge Dinero Público; lea "
                               "siempre las bases en la convocatoria oficial." if A.get("subvenciones") is not None
                               else ""), "pc"))
@@ -1316,14 +1641,17 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
 
     # se recorta de menos importante a más hasta caber en max_paginas
     n_lic, n_comp, n_org, n_propios = 15, 12, 10, 10
-    n_subv = 10
+    n_subv, n_det = 10, 5
     while True:
         buf = io.BytesIO()
         doc = Doc(buf, pagesize=A4, leftMargin=1.8 * cm, rightMargin=1.8 * cm, topMargin=1.6 * cm,
                   bottomMargin=1.8 * cm, title=f"Informe de mercado público - {titulo}", author="Dinero Público")
-        doc.build(construir(n_lic, n_comp, n_org, n_propios), onFirstPage=pie, onLaterPages=pie)
-        if Doc.paginas <= max_paginas or n_lic <= 6:
+        doc.build(construir(n_lic, n_comp, n_org, n_propios, n_det), onFirstPage=pie, onLaterPages=pie)
+        if Doc.paginas <= max_paginas or n_lic <= 6 and n_det <= 2:
             break
+        if n_det > 2:            # primero, menos fichas en detalle (la tabla del apartado 1 las tiene todas)
+            n_det -= 1
+            continue
         n_lic, n_comp, n_org, n_propios = n_lic - 3, max(8, n_comp - 1), max(6, n_org - 1), max(6, n_propios - 1)
         n_subv = max(5, n_subv - 2)
     with open(ruta, "wb") as f:
@@ -1382,8 +1710,9 @@ def main(argv=None):
             print(f"  AVISO: los ZIP de PLACE llegan al {fecha_corta(dh)}; lo publicado o anulado después no sale. "
                   f"Para enseñarlo, bajar los ZIP del día y regenerar.", flush=True)
     if not a.sin_subvenciones:
-        division = next((s[1] for s in SECTORES if s[0] == A["sectores"][0]), "") if A["sectores"] else ""
-        A["subvenciones"] = cargar_subvenciones(a.provincia, division, a.web_subvenciones)
+        division = division_de(A["sectores"])
+        A["subvenciones"] = (cargar_subvenciones_db(a.licitaciones_db, a.provincia, division, ahora.date().isoformat())
+                             if a.licitaciones_db else cargar_subvenciones(a.provincia, division, a.web_subvenciones))
     paginas, mostradas = informe_pdf(a.salida, A, a.provincia, desde, hasta, ahora, titulo=a.titulo,
                                      contacto={"tel": a.contacto_tel, "email": a.contacto_email,
                                                "web": a.contacto_web})
