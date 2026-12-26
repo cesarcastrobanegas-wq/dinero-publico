@@ -20175,7 +20175,7 @@ header p{font-size:12px;color:var(--yellow);margin-top:2px;}
 .btn{padding:8px 18px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;font-family:'IBM Plex Sans',sans-serif;}
 .btn-primary{background:var(--accent);color:#fff;}
 .btn-danger{background:var(--red);color:#fff;}
-.stats-bar{display:flex;gap:14px;margin-bottom:18px;flex-wrap:wrap;}
+.stats-bar,.stats-row{display:flex;gap:14px;margin-bottom:18px;flex-wrap:wrap;}
 .stat{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:10px 16px;font-family:'IBM Plex Mono',monospace;font-size:12px;}
 .stat span{color:var(--accent);font-size:20px;display:block;font-weight:600;}
 a.stat-enlace{color:inherit;text-decoration:none;}
@@ -20764,7 +20764,7 @@ button.share-btn{font-family:inherit;}
   .hero{padding:22px 6px 4px;}
   .hero-tagline{font-size:16px;}
   .hero-sub{font-size:12px;}
-  .stats-bar{gap:8px;}
+  .stats-bar,.stats-row{gap:8px;}
   .stat{padding:8px 12px;flex:1 1 40%;min-width:min-content;}
   .stat span{font-size:16px;white-space:nowrap;}   /* 16-10: una cifra larga ocupa su fila en vez de partirse */
   .muni-grid{grid-template-columns:1fr 1fr;gap:10px;}
@@ -36192,7 +36192,7 @@ def _render_empresa(con, ident, qs):
     desc = _t("Contratos públicos adjudicados a {nombre} en España: {n} contratos, por órgano y por año, con enlace a la fuente oficial.").format(
         nombre=f"{nombre} (NIF {nif})" if indexable and _empresa_nif(nif) else nombre, n=fmt_num(n_total))
     html_ = _page_shell(titulo, body, description=desc, og_path=url_propia,
-                        extra_head=_jsonld_migas((nombre, url_propia)) if indexable and _I18N_IDIOMA.get() == "es" else "",
+                        extra_head=_jsonld_migas((nombre, url_propia)) if _I18N_IDIOMA.get() == "es" else "",
                         show_ad_banner=indexable and _ficha_de_datos_con_anuncio(n_total))
     if indexable:
         return html_, 200, {}
