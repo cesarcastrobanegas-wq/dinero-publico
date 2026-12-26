@@ -13,6 +13,8 @@ Indicadores (todos con la ventana de 5 años del proyecto, ver alcance.py):
   gasto    importe adjudicado en contratos FORMALES por habitante, con las reglas de importes R1-R8. Sin los menores:
            el 45 % de los municipios no tiene ninguno en las fuentes y en los pueblos pesan un tercio del importe
            (medido con la copia del 05-11-2026), así que sumarlos haría parecer que gasta más quien más publica.
+           Sin concesiones (las pagan sobre todo los usuarios) ni préstamos (es dinero que entra y se devuelve): decisión
+           de César del 26-12-2026, solo para esta caja; el importe total de la ficha no cambia (ver no_es_gasto).
            Sin ningún contrato formal localizado no es 0 €: es «sin datos».
   menores  % de contratos menores sobre el total (en número). Sin ningún menor en las fuentes, «sin datos» y no 0 %;
            con menos de MIN_CONTRATOS contratos, también (con tres contratos, uno más cambia 25 puntos).
@@ -26,9 +28,15 @@ El puesto va de mayor a menor (1.º = el valor más alto, ni mejor ni peor) y lo
 valor redondeado, que es el que se ve. Con menos de MIN_CON_DATO parecidos con dato no hay mediana ni puesto."""
 import bisect
 import math
+import re
 import statistics
 
-VERSION = 2               # súbase si cambia el cálculo: el fichero guardado se rehace
+try:
+    from .reglas_importes import TIPOS_CONCESION, TIPOS_GASTO, normal
+except ImportError:
+    from reglas_importes import TIPOS_CONCESION, TIPOS_GASTO, normal
+
+VERSION = 3               # súbase si cambia el cálculo: el fichero guardado se rehace
 CUANTOS = 10
 FACTOR = 1.5              # «parecido» dentro de la comunidad: entre 1/FACTOR y FACTOR veces su población
 MIN_CON_DATO = 5
@@ -36,6 +44,33 @@ MIN_CONTRATOS = 20        # el mismo mínimo que el ranking del Índice
 MAX_FALTAN = 0.1          # licitaciones localizadas sin cargar / (contratos formales cargados + esas)
 INDICADORES = ("gasto", "menores", "deuda", "indice")
 DECIMALES = {"gasto": 0, "menores": 1, "deuda": 0, "indice": 1}
+
+
+_RE_PRESTAMO = re.compile(
+    r"\b(?:operaci\w+|contrat\w+|concert\w+|concierto|concesion|formalizacion|poliza|linea|apertura)\b.{0,60}?"
+    r"\b(?:prestamos?|creditos?|endeudamiento|endeudadiento)\b"
+    r"|^(?:prestamos?|creditos?|endeudamiento)\b|\boperaci\w+ (?:de )?tesoreria\b")
+# prestar bicicletas o libros, llevar la contabilidad de la deuda, asesorar o cobrar: servicios que se pagan
+_RE_NO_PRESTAMO = re.compile(
+    r"\b(?:bici\w*|libros?|bibliotecas?|asesor\w*|consultoria|plataforma|software|licencias?|gestion|seguro|"
+    r"recaudacion|(?:servicio|suministro)\b.{0,60}\b(?:prestamo|credito)s?|sistema (?:municipal |publico )?de prestamo|"
+    r"tarjetas?|creditos? "
+    r"(?:de carbono|fotovoltaic\w*|horari\w*|formativ\w*))\b")
+_RE_CONCESION = re.compile(r"^(?:contrat\w+ (?:de |para )?(?:la )?)?concesion (?:administrativa )?(?:de |del |para )(?:la |el |los |las )?"
+                           r"(?:servicios?|obras?|gestion|explotacion)\b")
+
+
+def no_es_gasto(c):
+    """«concesion», «prestamo» o "" si el contrato suma como gasto en la caja. El código de PLACE manda; sin código, el título."""
+    tipo = str(c.get("tipo_place") or "")
+    if tipo in TIPOS_CONCESION:
+        return "concesion"
+    t = normal(c.get("titulo"))
+    if tipo not in ("1", "3") and _RE_PRESTAMO.search(t) and not _RE_NO_PRESTAMO.search(t):
+        return "prestamo"
+    if tipo not in TIPOS_GASTO and _RE_CONCESION.search(t):
+        return "concesion"
+    return ""
 
 
 def _cercanos(orden, logs, i, cuantos, vale=lambda j: True, tope=math.inf):

@@ -4343,8 +4343,8 @@ msgstr "1. postua baliorik altuena da, ez onena ezta txarrena ere."
 msgid "Con quién se compara y cómo se calcula"
 msgstr "Norekin alderatzen den eta nola kalkulatzen den"
 
-msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
-msgstr "Azken 5 urteetako kontratuak, iturri ofizialetan aurkitutakoak; baten bat falta liteke. Zenbatekoa esleitutakoa da, eta hainbat urte har ditzake; ez ditu kontratu txikiak barne hartzen, udal askok ez dituztelako argitaratzen. Udalerri batek daturen bat ez badu, ez da kontuan hartzen medianan ez postuan."
+msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores (muchos ayuntamientos no los publican), las concesiones (las pagan sobre todo los usuarios) ni los préstamos. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
+msgstr "Azken 5 urteetako kontratuak, iturri ofizialetan aurkitutakoak; baten bat falta liteke. Zenbatekoa esleitutakoa da, eta hainbat urte har ditzake; ez ditu barne hartzen kontratu txikiak (udal askok ez dituzte argitaratzen), emakidak (batez ere erabiltzaileek ordaintzen dituzte) eta maileguak. Udalerri batek daturen bat ez badu, ez da kontuan hartzen medianan ez postuan."
 
 msgid "Calculado el {fecha}."
 msgstr "Kalkulu-data: {fecha}."

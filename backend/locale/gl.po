@@ -4362,8 +4362,8 @@ msgstr "O 1.º é o valor máis alto, non o mellor nin o peor."
 msgid "Con quién se compara y cómo se calcula"
 msgstr "Con quen se compara e como se calcula"
 
-msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
-msgstr "Contratos dos últimos 5 anos localizados nas fontes oficiais; pode faltar algún. O importe é o adxudicado, que pode cubrir varios anos, e non inclúe os contratos menores, porque moitos concellos non os publican. Se un municipio non ten un dato, non conta na mediana nin no posto."
+msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores (muchos ayuntamientos no los publican), las concesiones (las pagan sobre todo los usuarios) ni los préstamos. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
+msgstr "Contratos dos últimos 5 anos localizados nas fontes oficiais; pode faltar algún. O importe é o adxudicado, que pode cubrir varios anos, e non inclúe os contratos menores (moitos concellos non os publican), as concesións (páganas sobre todo os usuarios) nin os préstamos. Se un municipio non ten un dato, non conta na mediana nin no posto."
 
 msgid "Calculado el {fecha}."
 msgstr "Calculado o {fecha}."
