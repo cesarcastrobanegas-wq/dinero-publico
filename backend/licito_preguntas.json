@@ -518,6 +518,7 @@
    "avisar",
    "suscribir",
    "correo semanal",
+   "aviso diario",
    "newsletter",
    "notificacion"
   ],
@@ -616,7 +617,7 @@
    "convenio"
   ],
   "texto": [
-   "Estamos haciendo una prueba gratuita para Cámaras y asociaciones: durante un mes, cinco de vuestras empresas reciben cada semana las licitaciones y los contratos menores de su sector en sus municipios, sin coste ni compromiso. Si os interesa, escribid a contacto@dinero-publico.com y os contamos los detalles."
+   "Estamos haciendo una prueba gratuita para Cámaras y asociaciones: durante un mes, cinco de vuestras empresas reciben cada día las licitaciones nuevas de su sector y cada semana los contratos menores de sus municipios, sin coste ni compromiso. Si os interesa, escribid a contacto@dinero-publico.com y os contamos los detalles."
   ],
   "sigue": []
  },

@@ -20085,6 +20085,20 @@ header p{font-size:12px;color:var(--yellow);margin-top:2px;}
   .header-brand{flex:1 1 380px;}
   .header-nav{flex-wrap:wrap;}
 }
+/* CABECERA-26-12: con «Informe gratis» en el menú, a 1366 px el título se quedaba sin ancho. Botones más juntos hasta
+   1700 px y, si aun así no cabe todo (otro idioma, botón de instalar), el menú baja a otra línea: el título nunca
+   se parte letra a letra. Por debajo de 1100 px el menú salta de línea en vez de salirse de la pantalla. */
+@media (min-width:701px) and (max-width:1100px){.header-nav{flex-shrink:1;min-width:0;}}
+@media (min-width:1101px){
+  header{flex-wrap:wrap;row-gap:10px;}
+  .header-brand{flex:1 1 240px;}
+}
+@media (min-width:1101px) and (max-width:1700px){
+  header{padding-left:20px;padding-right:20px;gap:10px;}
+  .header-nav{gap:5px;}
+  .header-nav>a,.header-nav>.pwa-install-btn{padding:8px 9px;font-size:12.5px;}
+}
+/* FIN-CABECERA */
 .pwa-install-btn{display:inline-flex;font-family:'IBM Plex Sans',sans-serif;text-decoration:none;padding:8px 16px;border-radius:6px;background:var(--accent);color:#fff;border:1px solid var(--accent);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;}
 .pwa-install-btn[hidden]{display:none;}
 .pwa-install-btn:hover{background:#ffa657;}
@@ -20734,6 +20748,7 @@ button.share-btn{font-family:inherit;}
   header h1{overflow-wrap:normal;}
   .main:has(> .emp-bloque){display:flex;flex-direction:column;}
   .main:has(> .emp-bloque) > .hero-panel{order:-1;}
+  .main:has(> .emp-bloque) > .ig-portada{order:-2;}   /* 26-12: el informe gratis, lo primero también en el móvil */
   /* El header sticky es más alto en móvil que en escritorio (el nav pasa
      a su propia fila bajo el logo) -- verificado con Playwright a 390px
      de ancho (2026-08-04): header real ~116px, el scroll-margin-top:96px
@@ -21015,6 +21030,14 @@ h2,.rk-section-header h2{font-weight:600;}
 .stats-bar a.stat.stat-conv span,.hero-panel .stats-bar a.stat.stat-conv span{color:var(--conv);}
 .stats-bar a.stat.stat-conv:hover,.stats-bar a.stat.stat-conv:focus{border-color:var(--conv);box-shadow:0 0 0 1px var(--conv);}
 /* Bloque «¿Tienes una empresa?», arriba del todo de la portada */
+/* 26-12-2026: informe gratis para empresas, arriba del todo de la portada */
+.ig-portada{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;background:#1b2f5c;color:#fff;border-radius:14px;padding:16px 22px;margin:0 0 20px;}
+.ig-portada p{margin:0;flex:1 1 320px;font-size:15px;line-height:1.45;color:#fff;}
+.ig-portada b{display:block;font-size:19px;line-height:1.3;margin-bottom:3px;}
+.ig-portada a{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 24px;border-radius:8px;background:#f5b700;color:#1a1200;font-weight:800;font-size:17px;text-decoration:none;}
+.ig-portada a:hover,.ig-portada a:focus{background:#ffc93d;}
+@media (max-width:640px){.ig-portada{padding:12px 14px;margin:0 0 14px;border-radius:12px;gap:10px;}
+  .ig-portada p{font-size:13.5px;flex-basis:100%;}.ig-portada b{font-size:16px;}.ig-portada a{width:100%;font-size:16px;}}
 .emp-bloque{background:var(--conv-tint);border:2px solid var(--conv);border-radius:14px;padding:18px 22px 16px;margin:0 0 20px;color:var(--text);}
 .emp-bloque h2{font-size:21px;line-height:1.3;color:var(--conv-osc);margin:0 0 6px;font-weight:700;}
 .emp-bloque h2 b{color:var(--conv);font-weight:800;}
@@ -21707,7 +21730,9 @@ def _header_html(provincia="todas", con_lema=True, buscador_aqui=False):
     secciones = "".join(f'<a href="{h}"{c}>{t}</a>' for h, t, c in (
         (rankings_href, _t("Rankings"), ""), (rankings_href + "#alcaldes", _t("Sueldos Alcaldes"), ""),
         ("/sueldos-concejales", _t("Sueldos Concejales"), ""), ("/fondos-ue", _t("Fondos UE"), ""),
-        ("/convocatorias", _t("Convocatorias abiertas"), ' class="nav-conv"'), ("/casos", _t("Casos"), "")))
+        ("/convocatorias", _t("Convocatorias abiertas"), ' class="nav-conv"'),
+        *([(IGRA.RUTA, _t("Informe gratis"), ' data-dp-evento="informe_gratis_menu"')] if INFORME_GRATIS_ACTIVO else []),
+        ("/casos", _t("Casos"), "")))
     return f"""<header>
   <a href="/" class="header-brand" style="text-decoration:none;display:flex;align-items:center;gap:14px;">
     <div class="logo-svg">{LOGO_HTML}</div>
@@ -22140,6 +22165,12 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     var dpAuto = navigator.webdriver === true || /headless/i.test(navigator.userAgent || '')
       || Array.prototype.some.call(dpMarcas, function(m) {{ return /headless/i.test(m.brand || ''); }});
     dpEvento(dpAuto ? 'vista_auto' : 'vista');
+    // 26-12-2026: clics en los enlaces marcados con data-dp-evento, en TODAS las páginas (antes solo en la portada: los
+    // del recuadro del informe gratis no se contaban).
+    document.addEventListener('click', function(e) {{
+      var a = e.target && e.target.closest ? e.target.closest('[data-dp-evento]') : null;
+      if (a) dpEvento(a.getAttribute('data-dp-evento'));
+    }});
     var dpEnApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
     if (dpEnApp) {{
       dpEvento('app');
@@ -26200,7 +26231,7 @@ def render_convocatorias_html(qs):
   {aviso_muni}
   {formulario}
   {_alertas_boton_convocatorias_html(f)}
-  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")), "conv_informe_gratis")
+  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")))
    if tab == "licitaciones" else ""}
   <div class="fue-card">
     <div class="gs-hint" style="margin:10px 14px">{_t("{n} convocatorias").format(n=f"{total:,}".replace(",", "."))}</div>
@@ -27607,6 +27638,10 @@ _portada_empresas_cache = {"ts": 0.0, "datos": None}
 _PORTADA_EMPRESAS_EVENTOS = (("portada_licitaciones", "Botón «Ver las licitaciones abiertas»"),
                              ("portada_aviso", "Botón «Avisarme de las de mi sector»"),
                              ("portada_piloto", "Botón «Pide gratis un informe de muestra»"))
+# 26-12-2026 (encargo de César): clics hacia /informe-gratis, según de dónde salen.
+_INFORME_GRATIS_EVENTOS = (("informe_gratis_portada", "Portada: bloque de arriba"),
+                           ("informe_gratis_ficha", "Aviso en fichas de empresa, convocatorias y páginas de sector"),
+                           ("informe_gratis_menu", "Enlace fijo del menú y del pie"))
 
 
 def _portada_empresas_datos():
@@ -27676,13 +27711,10 @@ def _portada_empresas_html():
     if FILTRO_FORMULARIO:
         botones += (f'<a class="emp-btn emp-btn-secundario" href="{esc(FFORM.RUTA)}" data-dp-evento="portada_aviso">'
                     f'🔔 {_t("Avisarme de las de mi sector")}</a>')
-    # 09-12-2026: informe gratis de contratación pública (solo con INFORME_GRATIS_ACTIVO=1). Con él encendido sustituye
-    # al botón de la lista de espera, que pide lo mismo sin doble confirmación (los dos a la vez confundirían).
-    if INFORME_GRATIS_ACTIVO:
-        botones += (f'<a class="emp-btn emp-btn-secundario" href="{IGRA.RUTA}" data-dp-evento="portada_informe_gratis">'
-                    f'📄 {_t("Pide gratis un informe de tu sector y provincia")}</a>')
-    # 02-12-2026: lista de espera de empresas (informe de muestra / empresa piloto), solo con LISTA_ESPERA_ACTIVA=1.
-    elif LISTA_ESPERA_ACTIVA:
+    # 02-12-2026: lista de espera de empresas (informe de muestra / empresa piloto), solo con LISTA_ESPERA_ACTIVA=1. Con
+    # el informe gratis encendido no sale: pide lo mismo sin doble confirmación, y el informe tiene su propio bloque
+    # encima de este (_informe_gratis_portada_html, 26-12-2026; antes era un botón de aquí).
+    if LISTA_ESPERA_ACTIVA and not INFORME_GRATIS_ACTIVO:
         botones += (f'<a class="emp-btn emp-btn-secundario" href="{esc(LESP.RUTA)}" data-dp-evento="portada_piloto">'
                     f'📄 {_t("Pide gratis un informe de muestra de tu sector")}</a>')
     filas = ""
@@ -27711,13 +27743,7 @@ def _portada_empresas_html():
     <p class="emp-texto">{texto}</p>
     <div class="emp-botones">{botones}</div>
     {ultimas_html}
-  </section>
-  <script>(function(){{
-    var b = document.querySelectorAll('[data-dp-evento]');
-    for (var i = 0; i < b.length; i++) b[i].addEventListener('click', function(){{
-      try {{ if (navigator.sendBeacon) navigator.sendBeacon('/api/evento', this.getAttribute('data-dp-evento')); }} catch (e) {{}}
-    }});
-  }})();</script>"""
+  </section>"""
 
 
 def _portada_nota_cifras_html(pct_desde=None):
@@ -27941,7 +27967,9 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
 
     # 08-11-2026 (encargo del titular): arriba del todo el bloque para empresas; la banda «¿Cuál es tu municipio?» pasa
     # debajo del titular, dentro del panel del buscador.
-    body = f"""{_portada_empresas_html()}
+    # 26-12-2026 (encargo de César): encima de todo, el informe gratis (también en el móvil, donde el bloque verde va
+    # debajo del buscador).
+    body = f"""{_informe_gratis_portada_html()}{_portada_empresas_html()}
   <div class="hero-panel">
     <div class="hero">
       <div class="hero-tagline">{esc(_site_tagline())}</div>
@@ -33303,13 +33331,26 @@ def _informe_gratis_limpieza_bg():
 
 # ── enlaces desde otras páginas ──────────────────────────────────────────────────────────────────────────────────
 def _informe_gratis_pie_html():
-    return f'<a href="{IGRA.RUTA}">{_t("Informe gratis para empresas")}</a>' if INFORME_GRATIS_ACTIVO else ""
+    return (f'<a href="{IGRA.RUTA}" data-dp-evento="informe_gratis_menu">{_t("Informe gratis para empresas")}</a>'
+            if INFORME_GRATIS_ACTIVO else "")
+
+
+def _informe_gratis_portada_html():
+    """26-12-2026 (encargo de César): bloque del informe gratis, lo primero de la portada."""
+    if not INFORME_GRATIS_ACTIVO:
+        return ""
+    return (f'<section class="ig-portada"><p><b>{_t("¿Tu empresa trabaja o quiere trabajar con la Administración?")}</b>'
+            f'{_t("Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta.")}</p>'
+            f'<a href="{IGRA.RUTA}" data-dp-evento="informe_gratis_portada">{_t("Pide tu informe gratis")}</a></section>\n  ')
 
 
 # ── Recuadro del informe gratis (21-12-2026, encargo de César: «hoy no lo pide nadie porque no se ve») ─────────────
 # En /convocatorias (licitaciones) y en cada ficha de empresa. El botón lleva a /informe-gratis con la provincia y el
 # sector ya elegidos, como CÓDIGOS (?provincia=murcia&sector=limpieza): ningún dato de nadie en la dirección. Va en el
 # flujo de la página (nada fijo ni flotante), así que en el móvil no tapa nada.
+# 26-12-2026 (encargo de César): en la ficha pregunta «¿Es tu empresa?» y lleva además el NIF (?nif=B...), que rellena el
+# nombre de la empresa. Solo NIF de sociedad (_empresa_nif): nunca un DNI ni un NIE. Como sería una dirección distinta por
+# empresa (cientos de miles), va con nofollow y robots.txt la cierra: que los rastreadores no gasten ancho de banda ahí.
 _IG_RECUADRO_CSS = """<style>.ig-recuadro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0;
 padding:12px 14px;border:1px solid #c9d3e3;border-left:4px solid #1b2f5c;border-radius:8px;background:#f6f8fc}
 .ig-recuadro p{margin:0;flex:1 1 260px;font-size:14px;line-height:1.4}.ig-recuadro b{display:block}
@@ -33342,8 +33383,10 @@ def _ig_sector_de_cpv(cpv):
 _IG_SECTOR_DE_INFORME = {v: k for k, v in IGAUTO.SECTOR_INFORME.items()}
 
 
-def _informe_gratis_url(provincia="", sector=""):
+def _informe_gratis_url(provincia="", sector="", nif=""):
     q = {}
+    if _empresa_nif(nif):                          # solo sociedades: nunca el DNI o NIE de una persona
+        q["nif"] = _empresa_nif(nif)
     if _ig_provincia_etiqueta(provincia):
         q["provincia"] = provincia
     if sector in IGRA.SECTOR_ETIQUETA and sector != "otros":
@@ -33351,19 +33394,31 @@ def _informe_gratis_url(provincia="", sector=""):
     return IGRA.RUTA + ("?" + urlencode(q) if q else "")
 
 
-def _informe_gratis_recuadro_html(provincia="", sector="", evento="recuadro_informe_gratis"):
-    """«¿Trabajas en este sector? Recibe gratis un informe…» con el botón al formulario (provincia y sector puestos)."""
+def _informe_gratis_recuadro_html(provincia="", sector="", nif="", ficha=False):
+    """Aviso pequeño con el botón al formulario (provincia y sector puestos). ficha=True: el de una ficha de empresa."""
     if not INFORME_GRATIS_ACTIVO:
         return ""
-    return (f'{_IG_RECUADRO_CSS}<div class="ig-recuadro"><p><b>{_t("¿Trabajas en este sector?")}</b>'
-            f'{_t("Recibe gratis un informe de contratación pública de tu provincia.")}</p>'
-            f'<a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector))}" data-dp-evento="{esc(evento)}">'
-            f'{_t("Pedir el informe gratis")} →</a></div>')
+    pregunta = _t("¿Es tu empresa?") if ficha else _t("¿Tienes una empresa?")
+    nofollow = ' rel="nofollow"' if _empresa_nif(nif) else ""
+    return (f'{_IG_RECUADRO_CSS}<div class="ig-recuadro"><p><b>{pregunta}</b>'
+            f'{_t("Pide gratis el informe de tu sector.")}</p>'
+            f'<a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector, nif))}"{nofollow} '
+            f'data-dp-evento="informe_gratis_ficha">{_t("Pedir el informe gratis")} →</a></div>')
 
 
-def _informe_gratis_ficha_html():
-    """Recuadro de la ficha de empresa sin provincia ni sector (desde el 21-12-2026 la ficha lo pinta con los suyos)."""
-    return _informe_gratis_recuadro_html(evento="ficha_informe_gratis")
+def _informe_gratis_empresa_nombre(nif):
+    """Nombre de la sociedad con ese NIF, para rellenar el formulario; "" si no es de sociedad o no la tenemos."""
+    nif = _empresa_nif(nif)
+    con = _empresas_con() if nif and not _nif_de_relleno(nif) else None
+    if con is None:
+        return ""
+    try:
+        fila = con.execute("SELECT nombre FROM empresas WHERE clave=?", (nif,)).fetchone()
+        return (fila[0] or "")[:IGRA.MAX_EMPRESA] if fila else ""
+    except sqlite3.Error:
+        return ""
+    finally:
+        con.close()
 
 
 # ── textos de las casillas (lo que se guarda como prueba del consentimiento) ─────────────────────────────────────
@@ -33689,6 +33744,8 @@ def _informe_gratis_get(path, qs):
             datos["provincia"] = _ig_provincia_etiqueta(g("provincia"))
         if g("sector") in IGRA.SECTOR_ETIQUETA and g("sector") != "otros":
             datos["sector"] = g("sector")
+        if g("nif"):                               # 26-12-2026: viene de la ficha de una empresa
+            datos["empresa"] = _informe_gratis_empresa_nombre(g("nif"))
         return _resp(_informe_gratis_form_html(datos), headers={"Cache-Control": "no-store"})
     if path == IGRA.RUTA + "/revisa":
         return _filtro_html(_informe_gratis_revisa_html())
@@ -34789,7 +34846,7 @@ hay novedades y con el mismo enlace de baja (las de contratos siguen semanales).
 de los lunes. Como mucho {_alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)} avisos diarios al día: los que no
 caben salen al día siguiente. Si alguien se da de baja, su correo sale también de esta lista.</p>
 <form method="post" action="/admin/revision/alertas/accion">{csrf}
-<textarea name="correos" rows="3" style="width:100%;max-width:560px" placeholder="correo@empresa.es, otro@camara.es"></textarea><br>
+<textarea name="correos" rows="3" style="width:100%;max-width:560px" placeholder="nombre@ejemplo.com, otro@ejemplo.com"></textarea><br>
 <button type="submit" name="accion" value="prueba_poner">Añadir a la lista</button></form>
 <table class="t"><tr><th>Correo</th><th>En la lista desde</th><th>¿Tiene alerta de licitaciones o subvenciones?</th><th></th></tr>{prueba or vacio(4)}</table>
 <h2 style="font-size:16px">Suscriptores</h2>
@@ -35809,7 +35866,7 @@ def _lsec_pagina(path):
 <div class="static-page">
   <h1>{esc(titulo)}</h1>
   <p class="lid">{_t("Licitaciones públicas abiertas y últimas adjudicaciones de {sector} en la provincia de {provincia}, con datos oficiales de la Plataforma de Contratación del Sector Público y de las plataformas autonómicas y municipales. Los plazos y requisitos que valen son los de la publicación oficial: entra siempre en el enlace antes de presentar nada.").format(sector=esc(sector_txt), provincia=esc(prov_txt))}</p>
-  {_informe_gratis_recuadro_html(provincia, codigo, "sector_informe_gratis")}
+  {_informe_gratis_recuadro_html(provincia, codigo)}
   <h2>{_t("Licitaciones abiertas")} ({fmt_num(len(abiertas))})</h2>
   {lic_html}
   <p><a href="/convocatorias?zona=p:{esc(provincia)}">{_t("Ver todas las licitaciones abiertas de la provincia")} →</a></p>
@@ -36050,7 +36107,7 @@ def _render_empresa(con, ident, qs):
     <div class="stat"><span>{fmt_num(len(organos))}</span>{_t("Órganos contratantes")}</div>
   </div>
   {var_html}{aviso_nombre}
-  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, "ficha_informe_gratis")}
+  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, nif, ficha=True)}
   <div class="cm-base-nota">{_t("Datos oficiales de los portales de contratación (PLACE, PSCP, BORM, KontratazioA y los de cada ayuntamiento). Los importes van con la base que publica cada fuente (con o sin IVA, se indica en cada fila) y no se convierten. Las sumas no incluyen los contratos sin importe publicado ni los importes que la fuente publica con un error evidente.")}
   {_t("Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}».").format(columna=_empresa_base_txt(base_pct))}</div>
   <h2>{_t("Órgano de administración")}</h2>
@@ -36401,6 +36458,9 @@ def _route_get(path, qs, gzip_ok=False):
         # idioma): era lo que más pedían los rastreadores y a un buscador no le aportan nada, porque la ficha sin
         # paginar ya lleva el municipio. Cualquier dirección con pag= o pag_cm= (también pag_alc=, pag_idx=...).
         bloqueos += "Disallow: /*pag=\nDisallow: /*pag_\n"
+        # 26-12-2026: el formulario del informe gratis con el NIF puesto (uno por ficha de empresa: el mismo formulario
+        # cientos de miles de veces). /informe-gratis a secas sigue abierto.
+        bloqueos += "".join(f"Disallow: {pref}{IGRA.RUTA}?nif=\n" for pref in ("", *(f"/{l}" for l in I18N_IDIOMAS)))
         # 18-12-2026: la ruta que da a los navegadores el nombre de una persona con oposición estimada en parte
         bloqueos += "".join(f"Disallow: {pref}/privado/\n" for pref in ("", *(f"/{l}" for l in I18N_IDIOMAS)))
         # bloqueos ANTES de "Allow: /": hay rastreadores que aplican la primera regla que casa, no la más larga
@@ -38064,7 +38124,7 @@ def _visitas_tabla():
 
 
 # Clics en los botones del bloque para empresas de la portada (08-11-2026): solo una suma por día, como el resto.
-_VISITAS_EVENTOS.update({k: "clic_" + k for k, _etiqueta in _PORTADA_EMPRESAS_EVENTOS})
+_VISITAS_EVENTOS.update({k: "clic_" + k for k, _etiqueta in _PORTADA_EMPRESAS_EVENTOS + _INFORME_GRATIS_EVENTOS})
 
 
 def _visitas_semana(cuando=None):
@@ -38508,6 +38568,11 @@ def _visitas_pagina(qs, autorizado=False):
         + _visitas_senales_html(filas, tabla, num, pct)
         + ranking("estado", "Códigos de respuesta", "Código")
         + ranking("interno", "Tráfico interno (/admin y diagnóstico: flujos de Actions, copias)", "Cliente")
+        + tabla("Informe gratis: clics hacia /informe-gratis", ["Desde dónde", f"Clics en los últimos {dias} días", "Hoy"],
+                [[esc(etiqueta), num(suma.get("evento", {}).get("clic_" + k, [0])[0]),
+                  num(por_dia.get(hoy, {}).get("evento", {}).get("clic_" + k, 0))]
+                 for k, etiqueta in _INFORME_GRATIS_EVENTOS],
+                "Se cuenta desde el 26-12-2026 (los clics anteriores no se guardaban). Solo desde navegadores.")
         + tabla("Portada: clics en el bloque para empresas", ["Botón", f"Clics en los últimos {dias} días", "Hoy"],
                 [[esc(etiqueta), num(suma.get("evento", {}).get("clic_" + k, [0])[0]),
                   num(por_dia.get(hoy, {}).get("evento", {}).get("clic_" + k, 0))]

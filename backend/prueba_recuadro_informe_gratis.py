@@ -1,7 +1,8 @@
 # encoding: utf-8
 """Prueba SIN RED del recuadro del informe gratis (21-12-2026): en /convocatorias (licitaciones) y en cada ficha de
-empresa, «¿Trabajas en este sector? Recibe gratis un informe…» con un botón a /informe-gratis que abre el formulario
-con la provincia y el sector ya elegidos (solo códigos en la dirección, nada de nadie).
+empresa, un aviso con un botón a /informe-gratis que abre el formulario con la provincia y el sector ya elegidos.
+26-12-2026: «¿Es tu empresa?» en la ficha, con el NIF de la SOCIEDAD (nunca un DNI ni un NIE) que rellena el nombre;
+bloque arriba de la portada, enlace en el menú y en el pie, robots.txt y recuento de clics.
 
 Web montada en una carpeta temporal con empresas y NIF INVENTADOS.
 
@@ -59,8 +60,8 @@ def main():
     # ── convocatorias ───────────────────────────────────────────────────────────────────────────────────────────
     code, _h, t = get("/convocatorias?zona=p:murcia&sector=45")
     comprobar(code == 200 and 'class="ig-recuadro"' in t, f"convocatorias: recuadro ({code})")
-    comprobar("¿Trabajas en este sector?" in t and "Recibe gratis un informe de contratación pública de tu provincia." in t,
-              "convocatorias: el texto encargado")
+    comprobar("¿Tienes una empresa?" in t and "Pide gratis el informe de tu sector." in t and "nif=" not in t,
+              "convocatorias: el texto encargado, sin NIF")
     comprobar('href="/informe-gratis?provincia=murcia&amp;sector=obras"' in t, "convocatorias: botón con Murcia y obras")
     comprobar(t.index('class="ig-recuadro"') < t.index('class="fue-card"'), "convocatorias: antes de la tabla")
     _c, _h, t = get("/convocatorias")
@@ -106,13 +107,53 @@ def main():
     app.DB_FILE = db_real
     code, _h, t = get("/empresa/B99000315")
     comprobar(code == 200 and t.count('class="ig-recuadro"') == 1, f"ficha: un recuadro ({code})")
-    comprobar('href="/informe-gratis?provincia=burgos&amp;sector=limpieza"' in t,
-              "ficha: botón con la provincia y el sector de sus contratos")
+    comprobar('href="/informe-gratis?nif=B99000315&amp;provincia=burgos&amp;sector=limpieza" rel="nofollow"' in t,
+              "ficha: botón con el NIF, la provincia y el sector de sus contratos, sin seguir")
+    comprobar("¿Es tu empresa?" in t and "Pide gratis el informe de tu sector." in t, "ficha: el texto encargado")
     comprobar(t.index('class="ig-recuadro"') < t.index("Órgano de administración"), "ficha: arriba, tras las cifras")
     comprobar("empresa-informe-gratis" not in t, "ficha: sin la línea antigua del final")
     _c, _h, t = get("/empresa/B99000326")
-    comprobar('href="/informe-gratis?provincia=burgos"' in t, "ficha sin sector claro: solo la provincia")
-    comprobar("B99000315" not in app._informe_gratis_url("burgos", "limpieza"), "la dirección no lleva el NIF")
+    comprobar('href="/informe-gratis?nif=B99000326&amp;provincia=burgos"' in t, "ficha sin sector claro: NIF y provincia")
+
+    # ── NIF en la dirección: solo de sociedad ──────────────────────────────────────────────────────────────────
+    for persona in ("0" * 8 + "T", "X" + "0" * 7 + "T", "***0000**", "", "<script>"):
+        comprobar("nif" not in app._informe_gratis_url("burgos", "", persona), f"NIF «{persona}»: fuera de la dirección")
+        comprobar(app._informe_gratis_empresa_nombre(persona) == "", f"NIF «{persona}»: no se busca")
+    _c, _h, t = get("/informe-gratis?nif=B99000315&provincia=burgos&sector=limpieza")
+    comprobar('name="empresa" maxlength="120" required autocomplete="organization" value="Limpiezas Inventadas, S.L."' in t
+              and '<option value="Burgos" selected>' in t, "formulario: nombre de la empresa y provincia puestos")
+    _c, _h, t = get("/informe-gratis?nif=B12345674")
+    comprobar('autocomplete="organization" value=""' in t, "formulario: NIF que no tenemos, vacío")
+
+    # ── portada, menú y pie ────────────────────────────────────────────────────────────────────────────────────
+    _c, _h, t = get("/")
+    cuerpo = t[t.index("<body"):]
+    comprobar("Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta." in cuerpo
+              and ">Pide tu informe gratis</a>" in cuerpo, "portada: el texto y el botón encargados")
+    comprobar(cuerpo.index('class="ig-portada"') < cuerpo.index('class="hero-panel"'), "portada: antes del titular")
+    comprobar(".main:has(> .emp-bloque) > .ig-portada{order:-2;}" in open(app.__file__, encoding="utf-8").read(),
+              "portada: lo primero también en el móvil")
+    comprobar(cuerpo.count('data-dp-evento="informe_gratis_menu"') == 3, "enlace en el menú, en el ☰ del móvil y en el pie")
+    for lang, txt in (("gl", "Pide o teu informe gratuíto"), ("ca", "Demana el teu informe gratuït"),
+                      ("eu", "Eskatu zure doako txostena")):
+        _c, _h, t = get(f"/{lang}/")
+        comprobar(txt in t and f'href="/{lang}/informe-gratis"' in t, f"{lang}: portada traducida")
+
+    # ── clics y robots.txt ─────────────────────────────────────────────────────────────────────────────────────
+    comprobar(all(t.count("closest('[data-dp-evento]')") == 1 for t in (get("/")[2], get("/empresa/B99000326")[2],
+                                                                       get("/convocatorias")[2])),
+              "cada página avisa de los clics, una sola vez")
+    for ev in ("informe_gratis_portada", "informe_gratis_ficha", "informe_gratis_menu"):
+        comprobar(app._visitas_evento({"HTTP_USER_AGENT": "Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36",
+                                       "HTTP_X_FORWARDED_FOR": "192.0.2.44"}, ev), f"{ev}: se cuenta")
+    _c, _h, panel = app._visitas_pagina({"dias": ["7"]}, autorizado=True)
+    panel = panel.decode("utf-8") if isinstance(panel, bytes) else panel
+    comprobar("Informe gratis: clics hacia /informe-gratis" in panel
+              and all(re.search(re.escape(et) + r"</td><td>1</td><td>1</td>", panel) for _k, et in app._INFORME_GRATIS_EVENTOS),
+              "panel de visitas: los tres con su clic")
+    _c, _h, t = get("/robots.txt")
+    comprobar(t.count("Disallow: /informe-gratis?nif=\n") == 2 and "Disallow: /ca/informe-gratis?nif=\n" in t
+              and "Disallow: /informe-gratis\n" not in t, "robots.txt: cerrado con NIF, abierto a secas")
 
     app.INFORME_GRATIS_ACTIVO = False
     _c, _h, t = get("/empresa/B99000315")
