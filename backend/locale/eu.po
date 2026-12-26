@@ -4352,6 +4352,9 @@ msgstr "Kalkulu-data: {fecha}."
 msgid "datos incompletos"
 msgstr "datu osatugabeak"
 
+msgid "Licitaciones y últimas adjudicaciones en la provincia, por sector"
+msgstr "Probintziako lizitazioak eta azken adjudikazioak, sektoreka"
+
 msgid "Informe gratis"
 msgstr "Doako txostena"
 

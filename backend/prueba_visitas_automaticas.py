@@ -17,6 +17,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 UA_2 = UA.replace("130.0", "131.0")
 AUTO = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/130.0 Safari/537.36"
 mal = []
+app._visitas_estado["volcando"] = True      # sin el volcado de fondo: se llevaba los datos y los escribía después de leer
 
 
 def pedir(ip, ua, evento=None):

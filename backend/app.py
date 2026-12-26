@@ -20175,7 +20175,7 @@ header p{font-size:12px;color:var(--yellow);margin-top:2px;}
 .btn{padding:8px 18px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;font-family:'IBM Plex Sans',sans-serif;}
 .btn-primary{background:var(--accent);color:#fff;}
 .btn-danger{background:var(--red);color:#fff;}
-.stats-bar{display:flex;gap:14px;margin-bottom:18px;flex-wrap:wrap;}
+.stats-bar,.stats-row{display:flex;gap:14px;margin-bottom:18px;flex-wrap:wrap;}
 .stat{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:10px 16px;font-family:'IBM Plex Mono',monospace;font-size:12px;}
 .stat span{color:var(--accent);font-size:20px;display:block;font-weight:600;}
 a.stat-enlace{color:inherit;text-decoration:none;}
@@ -20764,7 +20764,7 @@ button.share-btn{font-family:inherit;}
   .hero{padding:22px 6px 4px;}
   .hero-tagline{font-size:16px;}
   .hero-sub{font-size:12px;}
-  .stats-bar{gap:8px;}
+  .stats-bar,.stats-row{gap:8px;}
   .stat{padding:8px 12px;flex:1 1 40%;min-width:min-content;}
   .stat span{font-size:16px;white-space:nowrap;}   /* 16-10: una cifra larga ocupa su fila en vez de partirse */
   .muni-grid{grid-template-columns:1fr 1fr;gap:10px;}
@@ -21800,6 +21800,32 @@ def _jsonld_organizacion():
              "email": "contacto@dinero-publico.com", "sameAs": [p[2] for p in _perfiles_redes()]}
     texto = json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return f'<script type="application/ld+json">{texto}</script>'
+
+
+def _jsonld_script(datos):
+    texto = json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<script type="application/ld+json">{texto}</script>'
+
+
+def _jsonld_migas(*pasos):
+    """BreadcrumbList (26-12-2026): (nombre, ruta) desde la portada hasta la página, que va la última."""
+    base = SITE_URL.rstrip("/")
+    return _jsonld_script({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": i, "name": nombre, "item": base + ruta}
+        for i, (nombre, ruta) in enumerate((("Dinero Público", "/"), *pasos), 1)]})
+
+
+def _jsonld_ficha_municipio(municipio, territorio, provincia, titulo, descripcion, og_path):
+    """Dataset + migas de una ficha de municipio indexable (26-12-2026). Solo castellano: las copias llevan noindex.
+    Sin licencia ni cifras: solo lo que la página ya dice."""
+    base = SITE_URL.rstrip("/")
+    return _jsonld_script({
+        "@context": "https://schema.org", "@type": "Dataset", "name": titulo, "description": descripcion,
+        "url": base + og_path, "inLanguage": "es", "isAccessibleForFree": True,
+        "creator": {"@type": "Organization", "name": "Dinero Público", "url": base + "/"},
+        "spatialCoverage": {"@type": "Place", "name": f"{municipio}, {territorio}, España"},
+        "keywords": ["contratos públicos", "contratación pública", municipio]}) + _jsonld_migas(
+            (territorio, f"/?provincia={provincia}"), (municipio, og_path))
 
 
 # ── Licito y Preguntas frecuentes (21-12-2026, ver backend/licito.py y static/licito.js) ───────────────────────────
@@ -26004,12 +26030,23 @@ def _conv_nombre_muni(clave):
     return m, pv
 
 
+_CONV_MUNI_MAPA = {}
+
+
+def _conv_muni_html(clave):
+    """«📍 Archena», enlazado a su ficha, en la fila de una licitación (26-12-2026); "" si no es un municipio nuestro."""
+    if not _CONV_MUNI_MAPA:
+        _CONV_MUNI_MAPA.update({clave_municipio(m, pv): (m, pv) for pv, ms in MUNICIPIOS_POR_PROVINCIA.items() for m in ms})
+    m, pv = _CONV_MUNI_MAPA.get(clave or "", ("", ""))
+    return f'📍 <a href="/?muni={quote_plus(m)}{esc(_q_prov(pv))}">{esc(m)}</a>' if m else ""
+
+
 def _conv_fila_licitacion(r):
     titulo, url, organo, provincia, municipio, tipo, cpv2, presupuesto, fin, lotes, procedimiento = r
     enlace = _conv_enlace_oficial(url)
     titulo_html = (f'<a class="conv-tit" href="{esc(enlace)}" target="_blank" rel="noopener">{esc(titulo or _t("(sin título)"))}</a>'
                    if enlace else esc(titulo or ""))
-    detalles = [esc(organo or "")]
+    detalles = [esc(organo or ""), _conv_muni_html(municipio)]
     if provincia:
         detalles.append(esc(PROVINCIA_LABEL.get(provincia, provincia)))
     if tipo in LIC.TIPOS:
@@ -26265,7 +26302,8 @@ def _convocatorias_muni_html(municipio, provincia):
         partes.append(f'<a href="{esc(enlace_lic)}&amp;tab=subvenciones">'
                       f'{_t("{n} subvenciones").format(n=n_sub) if n_sub != 1 else _t("1 subvención")}</a>')
     return (f'<div class="conv-muni">📣 <b>{_t("Convocatorias abiertas ahora")}:</b> {" · ".join(partes)}'
-            f' <span class="lid">({_t("de este ayuntamiento, con el plazo abierto")})</span></div>')
+            f' <span class="lid">({_t("de este ayuntamiento, con el plazo abierto")})</span>'
+            f'{_lsec_enlaces_provincia_html(provincia)}</div>')
 
 
 def render_comentarios_html(tipo, clave_raw, redirect_url, titulo="esta ficha"):
@@ -26851,6 +26889,11 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
     fuente_desc = "PSCP" if provincia in PROVINCIAS_CATALUNYA else "PLACE"
     titulo = (_t("Contratos públicos de {municipio}").format(municipio=muni_display) if muni_display
               else _t("Contratos Públicos"))
+    # 26-12-2026: el <title> lleva la provincia: dos municipios con el mismo nombre (hay 16) tenían el mismo título. El
+    # texto de compartir sigue sin ella.
+    prov_corta = _lsec_prov_txt(provincia)
+    titulo_pagina = (f"{titulo} ({prov_corta})" if muni_display and normalizar(prov_corta) != normalizar(muni_display)
+                     else titulo)
     descripcion = _t("Contratos públicos adjudicados en {municipio} ({territorio}): empresa adjudicataria, importe y "
                      "directivo/administrador. Datos oficiales {fuente} + Registro Mercantil.").format(
         municipio=muni_display, territorio=label, fuente=fuente_desc) if muni_display else ""
@@ -26892,8 +26935,10 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
             _contratos_ficha(muni_display, prov_ficha))
     if 'class="adm-dif"' in body:
         body += _ADM_DIFERIDO_JS
-    return _page_shell(titulo, body, description=descripcion, provincia=provincia, og_path=og_path,
-                       indexar=indexar, show_ad_banner=anuncios)
+    jsonld = (_jsonld_ficha_municipio(muni_display, label, provincia, titulo_pagina, descripcion, og_path)
+              if muni_filter and len(datos) == 1 and indexar and _I18N_IDIOMA.get() == "es" else "")
+    return _page_shell(titulo_pagina, body, description=descripcion, provincia=provincia, og_path=og_path,
+                       indexar=indexar, show_ad_banner=anuncios, extra_head=jsonld)
 
 
 def _personalizacion_html():
@@ -35856,6 +35901,16 @@ def _lsec_prov_txt(provincia):
             or PROVINCIA_LABEL.get(provincia, provincia).replace("Provincia de ", "").replace("Ciudad Autónoma de ", ""))
 
 
+def _lsec_enlaces_provincia_html(provincia):
+    """En la ficha de un municipio (26-12-2026): enlaces a las páginas de licitaciones de su provincia, por sector, solo
+    las que tienen datos. /convocatorias?... está cerrada en robots.txt: sin esto un buscador no podía ir de un
+    municipio a las licitaciones abiertas."""
+    enlaces = " · ".join(f'<a href="{esc(LSEC.ruta(c, pv))}">{esc(_t(LSEC.SECTOR_ETIQUETA[c]))}</a>'
+                         for c, pv in _lsec_indexables() if pv == provincia)
+    return (f'<div class="lid" style="margin-top:6px">{_t("Licitaciones y últimas adjudicaciones en la provincia, por sector")}: '
+            f'{enlaces}</div>' if enlaces else "")
+
+
 def _lsec_pagina(path):
     partes = path.strip("/").split("/")
     if len(partes) != 3:
@@ -35943,7 +35998,9 @@ def _lsec_pagina(path):
 </div>"""
     desc = _t("Licitaciones abiertas de {sector} en {provincia}, últimas adjudicaciones y organismos que más contratan. Datos oficiales.").format(
         sector=sector_txt, provincia=prov_txt)
-    html_ = _page_shell(titulo, body, description=desc, og_path=LSEC.ruta(codigo, provincia), indexar=indexar)
+    ruta_propia = LSEC.ruta(codigo, provincia)
+    migas = _jsonld_migas((_t("Convocatorias abiertas"), "/convocatorias"), (titulo, ruta_propia)) if indexar else ""
+    html_ = _page_shell(titulo, body, description=desc, og_path=ruta_propia, indexar=indexar, extra_head=migas)
     return html_, 200, (None if indexar else {"X-Robots-Tag": "noindex"})
 
 
@@ -36198,8 +36255,9 @@ def _render_empresa(con, ident, qs):
                  and not _nif_de_relleno(ident))          # 15-12-2026
     titulo = _t("{nombre}: contratos públicos").format(nombre=nombre)
     desc = _t("Contratos públicos adjudicados a {nombre} en España: {n} contratos, por órgano y por año, con enlace a la fuente oficial.").format(
-        nombre=nombre, n=fmt_num(n_total))
+        nombre=f"{nombre} (NIF {nif})" if _empresa_nif(nif) else nombre, n=fmt_num(n_total))
     html_ = _page_shell(titulo, body, description=desc, og_path=url_propia,
+                        extra_head=_jsonld_migas((nombre, url_propia)) if _I18N_IDIOMA.get() == "es" else "",
                         show_ad_banner=indexable and _ficha_de_datos_con_anuncio(n_total))
     if indexable:
         return html_, 200, {}

@@ -4371,6 +4371,9 @@ msgstr "Calculado o {fecha}."
 msgid "datos incompletos"
 msgstr "datos incompletos"
 
+msgid "Licitaciones y últimas adjudicaciones en la provincia, por sector"
+msgstr "Licitacións e últimas adxudicacións na provincia, por sector"
+
 msgid "Informe gratis"
 msgstr "Informe gratuíto"
 
