@@ -27,8 +27,8 @@ BOTONES_INICIO = [("¿Qué es Dinero Público?", "P-01"), ("Quiero el informe gr
                   ("Hablar con una persona", "PERSONA")]
 
 # Apartado 9: «no lo sé», con sus botones
-NO_LO_SE = ("Uy, esa no me la sé todavía. ¿Me lo preguntas con otras palabras? También puedes elegir uno de estos "
-            "temas:")
+NO_LO_SE = ("Uy, esa no me la sé todavía. ¿Me lo preguntas con otras palabras? También puedes escribir a "
+            "contacto@dinero-publico.com o elegir uno de estos temas:")
 BOTONES_NO_LO_SE = [("El informe gratis", "P-20"), ("Las alertas", "P-25"), ("Los datos", "P-10"),
                     ("Un error", "P-12"), ("Hablar con una persona", "PERSONA")]
 
@@ -39,12 +39,15 @@ PERSONA = [
     "2) el enlace de la página de la que hablas, si es de una página concreta;",
     "3) si es un error: qué pone y qué debería poner, con el documento oficial si lo tienes;",
     "4) si es sobre el informe gratis o las alertas: el correo con el que te apuntaste.",
-    "Se contestan por orden de llegada, en un máximo de 3 días laborables.",
+    "Se contestan por orden de llegada, en un máximo de 72 horas.",
     "💬 Si es sobre los datos de un municipio, también puedes dejarlo en los comentarios de su ficha.",
     "⚖ Si es sobre tus datos personales, indica qué derecho quieres ejercer (acceso, supresión, oposición…).",
 ]
 PERSONA_CLAVES = ["persona", "humano", "contactar", "hablar con alguien", "telefono", "email", "correo de contacto",
-                  "queja", "hablar con una persona", "contacto", "atencion al cliente", "llamar"]
+                  "queja", "hablar con una persona", "contacto", "atencion al cliente", "llamar",
+                  # 26-12-2026: cuánto se tarda en contestar un correo
+                  "contestais", "me contestais", "cuando contestais", "tardais en contestar", "respondeis",
+                  "me respondeis", "tardais en responder", "esperando respuesta", "no me contestan", "os he escrito"]
 ASUNTO_CORREO = "Consulta desde Licito"
 
 TE_HA_SERVIDO = "¿Te ha servido?"
@@ -75,7 +78,8 @@ CONVERSACION = [
      "sí puedo hacer es decirte dónde ver sus datos oficiales.", "municipio"),
     ("MUNICIPIO", ["cuanto ha gastado", "cuanto gasta", "que contratos tiene", "contratos de", "cuanto debe",
                    "deuda de", "gasto de", "cuanto cobra el alcalde de", "datos de mi pueblo", "buscar un municipio",
-                   "buscar una empresa"],
+                   "buscar una empresa", "busco una empresa", "contratos de una empresa", "por su cif", "por cif",
+                   "por su nif", "mi competencia", "la competencia", "en que se gasta", "en que gasta"],
      "Licito no consulta datos concretos, pero los tienes en la web: escribe el municipio o la empresa en el buscador "
      "de la portada.", "buscador"),
     ("LEGAL", ["es legal", "puedo recurrir", "que dice la ley", "recurso", "demandar", "abogado", "ilegal",
@@ -116,16 +120,21 @@ EXTRA = {
     "P-20": ["informe gratis", "pedir el informe", "quiero el informe", "como pido el informe", "informe para mi empresa",
              "solicitar informe"],
     "P-21": ["que trae el informe", "que incluye el informe", "que hay en el informe", "contenido del informe",
-             "que sale en el informe"],
+             "que sale en el informe", 
+             "llegar en el informe", "llega en el informe", "que lleva el informe", "bajar la oferta", "se baja la oferta", "baja mediana", "que baja hay que hacer"],
     "P-22": ["cuanto tarda", "cuando llega", "cuando me llega", "cuantos dias", "tiempo de entrega", "tarda el informe"],
     "P-23": ["no me ha llegado", "no me llega", "no recibo", "no he recibido", "no llega el correo", "spam"],
-    "P-24": ["cuanto cuesta", "es gratis", "hay que pagar", "precio", "tarifas", "de pago", "cuanto vale"],
-    "P-25": ["avisame de", "subvenciones nuevas", "licitaciones nuevas", "alertas", "avisarme", "avisos por correo", "recibir avisos", "suscribirme", "alerta por correo"],
+    "P-24": ["cuanto cuesta", "es gratis", "hay que pagar", "precio", "tarifas", "de pago", "cuanto vale", 
+             "va a costar", "costar", "cuesta algo", "cuesta dinero"],
+    "P-25": ["avisame de", "subvenciones nuevas", "licitaciones nuevas", "alertas", "avisarme", "avisos por correo", "recibir avisos", "suscribirme", "alerta por correo", 
+             "aviseis", "que me aviseis", "me avisais", "me avisas", "avisos diarios"],
     "P-26": ["licitaciones de mi sector", "buscar licitaciones", "encontrar licitaciones", "licitaciones abiertas",
-             "concursos publicos", "oportunidades"],
+             "concursos publicos", "oportunidades", 
+             "alguna licitacion", "hay licitaciones", "licitacion de", "licitaciones de", "que licitaciones hay"],
     "P-27": ["licitaciones de cataluña", "licitaciones de catalunya", "pais vasco", "licitaciones de navarra", "euskadi"],
     "P-28": ["sirve el cpv", "codigo cpv", "que es el cpv", "que es cpv", "cpv"],
-    "P-29": ["preparar una oferta", "me presento", "me ayudais", "asesorar", "asesoramiento", "presentarme a una licitacion"],
+    "P-29": ["preparar una oferta", "me presento", "me ayudais", "asesorar", "asesoramiento", "presentarme a una licitacion", 
+             "presentar la oferta", "necesito clasificacion", "clasificacion para presentarme", "que necesito para presentarme"],
     "P-30": ["camara de comercio", "somos una asociacion", "asociacion de empresas", "federacion empresarial", "gremio"],
     "P-31": ["soy periodista", "soy investigador", "usar los datos", "reutilizar los datos", "citar la fuente", "prensa"],
     "P-35": ["subvenciones", "ayudas", "subvenciones abiertas", "ayudas para autonomos", "ayudas para pymes"],
@@ -133,7 +142,8 @@ EXTRA = {
     "P-40": ["datos mios", "que datos mios", "que datos guardais", "mis datos", "privacidad", "proteccion de datos", "datos personales"],
     "P-41": ["guardas lo que escribo", "guardas la conversacion", "lees lo que escribo", "es privado el chat",
              "se guarda lo que escribo"],
-    "P-42": ["me doy de baja", "doy de baja", "cancelar mis alertas", "darme de baja", "dar de baja", "cancelar alertas", "no quiero mas correos", "borrar mi correo", "baja"],
+    "P-42": ["me doy de baja", "doy de baja", "cancelar mis alertas", "darme de baja", "dar de baja", "cancelar alertas", "no quiero mas correos", "borrar mi correo", "baja", 
+             "borro mis datos", "borrar mis datos", "borreis mis datos", "eliminar mis datos"],
     "P-43": ["ejerzo", "ejercer mis derechos", "derechos de proteccion", "mis derechos", "derecho de acceso", "derecho de supresion", "reclamar a la aepd", "aepd", "rgpd"],
     "P-44": ["salgo como administrador", "aparezco como administrador", "quitar mi nombre", "borrar mi nombre",
              "mi nombre aparece", "sale mi nombre"],

@@ -128,7 +128,7 @@
   function noLoSe() {
     fallos += 1;
     if (fallos >= 2) return persona();
-    burbuja(esc(D.no_lo_se));
+    burbuja(enlazar(D.no_lo_se));
     botones(D.botones_no_lo_se.map(function (b) { return { txt: b[0], fn: function () { irA(b[1]); } }; }));
   }
   function persona() {

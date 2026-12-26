@@ -54,6 +54,12 @@ def main():
               " ".join(next(p for p in d["preguntas"] if p["id"] == "P-21")["texto"]),
               "P-21 con la frase del #154 (fusionado el 22-12)")
 
+    # plazos decididos por César (26-12-2026) y salida a contacto cuando no sabe
+    comprobar("en 2 o 3 días laborables" in " ".join(next(p for p in d["preguntas"] if p["id"] == "P-22")["texto"]),
+              "P-22: informe en 2 o 3 días laborables")
+    comprobar("en un máximo de 72 horas" in " ".join(d["persona"]), "correos: máximo 72 horas")
+    comprobar("contacto@dinero-publico.com" in d["no_lo_se"] and "enlazar(D.no_lo_se)" in js, "si no sabe, manda a contacto")
+
     # ── el chat no envía ni guarda nada ────────────────────────────────────────────────────────────────────────
     comprobar(js.count("fetch(") == 1 and 'fetch("/licito.json"' in js, "un solo fetch, el de las respuestas")
     for prohibido in ("localStorage", "sessionStorage", "document.cookie", "XMLHttpRequest", "sendBeacon", "gtag(",

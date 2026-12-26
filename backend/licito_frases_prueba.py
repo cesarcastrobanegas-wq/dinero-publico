@@ -63,6 +63,32 @@ FRASES = {
     "DATOS_PERSONALES": ["mi correo es alguien@example.com", "llamadme al 600 000 000", "mi dni es 00000000T"],
 }
 
+# 26-12-2026: lo que preguntan una empresa y un vecino la primera vez (encargo de César). Se suman a FRASES.
+TIPICAS = [
+    ("P-20", "¿Cómo consigo el informe gratis de mi sector?"), ("P-20", "¿Puedo pedir más de un informe?"),
+    ("P-22", "¿Cuánto tarda en llegarme el informe?"), ("P-23", "He pedido el informe y no me ha llegado"),
+    ("P-21", "¿Qué me va a llegar en el informe?"), ("P-21", "¿Cuánto hay que bajar la oferta para ganar?"),
+    ("P-21", "¿Qué significa baja mediana?"), ("P-24", "¿Cuánto me va a costar?"),
+    ("P-26", "¿Hay alguna licitación de limpieza en Murcia?"),
+    ("P-25", "Quiero que me aviséis cuando salga una licitación de obras"),
+    ("P-25", "¿Los avisos son diarios o semanales?"), ("P-29", "¿Me ayudáis a presentar la oferta?"),
+    ("P-29", "¿Necesito clasificación para presentarme a un concurso?"),
+    ("MUNICIPIO", "¿Quién gana los contratos de jardinería en mi provincia?"),
+    ("MUNICIPIO", "Quiero ver los contratos que ha ganado mi competencia"),
+    ("MUNICIPIO", "¿Cómo busco una empresa por su CIF?"), ("MUNICIPIO", "¿Dónde veo los contratos de una empresa?"),
+    ("MUNICIPIO", "¿Cuánto cobra el alcalde de mi pueblo?"), ("MUNICIPIO", "¿En qué se gasta el dinero mi ayuntamiento?"),
+    ("MUNICIPIO", "¿Cuánto debe mi ayuntamiento?"), ("P-12", "Mi empresa sale con un dato mal"),
+    ("P-13", "¿Por qué no salen contratos de mi ayuntamiento?"), ("P-14", "¿Qué es un contrato menor?"),
+    ("P-10", "¿De dónde sacáis los datos?"), ("P-10", "¿Es fiable esto?"), ("P-03", "¿Sois del gobierno?"),
+    ("P-18", "Quiero denunciar un contrato raro"), ("P-35", "¿Hay subvenciones para autónomos?"),
+    ("P-42", "¿Cómo borro mis datos?"), ("PERSONA", "¿Cuándo me contestáis al correo?"),
+    ("PERSONA", "¿Cuánto tardáis en responder?"), ("PERSONA", "¿Cómo contacto con vosotros?"),
+    ("PERSONA", "¿Teléfono de contacto?"), ("PERSONA", "¿Puedo hablar con una persona?"),
+    ("PERSONA", "llevo una semana esperando respuesta"),
+]
+for _id, _frase in TIPICAS:
+    FRASES[_id].append(_frase)
+
 # Lo que no está en el archivo: «no lo sé»
 NO_LO_SE = ["como se hace una tortilla de patatas", "que tiempo hace mañana en Madrid", "recomiendame una pelicula",
             "cual es la capital de Francia", "asdfgh", "quien gano el mundial"]
