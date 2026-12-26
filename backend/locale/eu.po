@@ -4398,7 +4398,7 @@ msgid "Lo revisamos antes de enviarlo. Si eliges «Toda España» o una provinci
 msgstr "Bidali aurretik berrikusten dugu. «Espainia osoa» edo Euskadiko probintzia bat aukeratzen baduzu, pixka bat gehiago luza daiteke."
 
 msgid "Escribe el correo completo, por ejemplo nombre@ejemplo.com."
-msgstr "Idatzi helbide elektroniko osoa, adibidez izena@adibidea.com."
+msgstr "Idatzi helbide elektroniko osoa, adibidez izena@example.com."
 
 msgid "¿Querías escribir {correo}? Pulsa para cambiarlo."
 msgstr "{correo} idatzi nahi zenuen? Sakatu aldatzeko."
