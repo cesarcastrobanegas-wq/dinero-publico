@@ -20085,6 +20085,20 @@ header p{font-size:12px;color:var(--yellow);margin-top:2px;}
   .header-brand{flex:1 1 380px;}
   .header-nav{flex-wrap:wrap;}
 }
+/* CABECERA-26-12: con «Informe gratis» en el menú, a 1366 px el título se quedaba sin ancho. Botones más juntos hasta
+   1700 px y, si aun así no cabe todo (otro idioma, botón de instalar), el menú baja a otra línea: el título nunca
+   se parte letra a letra. Por debajo de 1100 px el menú salta de línea en vez de salirse de la pantalla. */
+@media (min-width:701px) and (max-width:1100px){.header-nav{flex-shrink:1;min-width:0;}}
+@media (min-width:1101px){
+  header{flex-wrap:wrap;row-gap:10px;}
+  .header-brand{flex:1 1 240px;}
+}
+@media (min-width:1101px) and (max-width:1700px){
+  header{padding-left:20px;padding-right:20px;gap:10px;}
+  .header-nav{gap:5px;}
+  .header-nav>a,.header-nav>.pwa-install-btn{padding:8px 9px;font-size:12.5px;}
+}
+/* FIN-CABECERA */
 .pwa-install-btn{display:inline-flex;font-family:'IBM Plex Sans',sans-serif;text-decoration:none;padding:8px 16px;border-radius:6px;background:var(--accent);color:#fff;border:1px solid var(--accent);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;}
 .pwa-install-btn[hidden]{display:none;}
 .pwa-install-btn:hover{background:#ffa657;}
