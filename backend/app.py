@@ -36264,6 +36264,24 @@ def _render_empresa(con, ident, qs):
     return _empresa_noindex(html_), 200, {"X-Robots-Tag": "noindex"}
 
 
+_SITEMAP_MUNI = {"firma": None, "ts": 0.0, "lista": []}
+_sitemap_muni_lock = threading.Lock()
+
+
+def _sitemap_municipios():
+    """[(municipio, provincia)] para /sitemap.xml. 27-12-2026: sacar los nombres obligaba a leer las ~8.100 fichas
+    enteras en cada petición (15-47 s en producción). Se guarda la lista y se rehace si cambia el número de fichas o
+    la última fila escrita, o a las 6 h. Con cerrojo: dos peticiones a la vez no la montan dos veces."""
+    with _sitemap_muni_lock:
+        with _db_lock:
+            firma = tuple(_db.execute("SELECT (SELECT COUNT(*) FROM municipios), (SELECT MAX(rowid) FROM municipios)").fetchone())
+        m = _SITEMAP_MUNI
+        if m["firma"] != firma or time.time() - m["ts"] > 6 * 3600:
+            m["lista"] = [(d.get("municipio", ""), d.get("provincia", "murcia")) for d in _db_iter_municipios()]
+            m["firma"], m["ts"] = firma, time.time()
+        return m["lista"]
+
+
 def _sitemap_empresas(parte=None):
     """/sitemap-empresas.xml (índice) y /sitemap-empresas-<n>.xml: solo sociedades mercantiles con al menos
     EMPRESAS_MIN_CONTRATOS_INDEXAR contratos, solo en castellano
@@ -36614,7 +36632,7 @@ def _route_get(path, qs, gzip_ok=False):
         # no una consulta ligera solo de columnas (verificado en vivo antes
         # de commitear esto: casi se cuela un sitemap con nombres en
         # minúsculas sin acentos).
-        entradas = [(d.get("municipio", ""), d.get("provincia", "murcia")) for d in _db_iter_municipios()]
+        entradas = _sitemap_municipios()
         urls = [f"  <url><loc>{esc(SITE_URL)}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>",
                 f"  <url><loc>{esc(SITE_URL)}/rankings</loc><changefreq>daily</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}/fondos-ue</loc><changefreq>weekly</changefreq></url>",
