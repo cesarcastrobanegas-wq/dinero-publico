@@ -37,6 +37,7 @@ def setUpModule():
     global app, TMP
     TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)    # app deja abierto cache.db
     os.environ.update(DATA_DIR=TMP.name, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
+                      DINERO_HILOS_EN_POST_FORK="1",   # sin el precálculo de arranque, que vuelve a montar la portada
                       I18N_PUBLICADOS="gl,ca,eu", I18N_CASOS_PUBLICADOS="gl,ca,eu")
     import app as _app
     app = _app

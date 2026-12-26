@@ -4373,3 +4373,21 @@ msgstr "datos incompletos"
 
 msgid "Licitaciones y últimas adjudicaciones en la provincia, por sector"
 msgstr "Licitacións e últimas adxudicacións na provincia, por sector"
+
+msgid "Informe gratis"
+msgstr "Informe gratuíto"
+
+msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta."
+msgstr "Facémosche GRATIS un informe do teu sector: licitacións abertas, quen gaña e canto se baixa a oferta."
+
+msgid "Pide tu informe gratis"
+msgstr "Pide o teu informe gratuíto"
+
+msgid "¿Es tu empresa?"
+msgstr "É a túa empresa?"
+
+msgid "¿Tienes una empresa?"
+msgstr "Tes unha empresa?"
+
+msgid "Pide gratis el informe de tu sector."
+msgstr "Pide de balde o informe do teu sector."

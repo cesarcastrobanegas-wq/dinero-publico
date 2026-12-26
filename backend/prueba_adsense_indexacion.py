@@ -79,7 +79,12 @@ def main():
     filas = [{"municipio": n, "provincia": "burgos", "n_contratos": k, "indice": None, "en_ranking": False,
               "componentes": {}, "comunidad_autonoma": "castilla_y_leon", "habitantes": 100}
              for n, k in FICHAS.items() if k is not None]
-    app._INDICE_TRANSPARENCIA_CACHE.update(ts=time.time(), filas=filas)
+    # El precálculo de arranque va en otro hilo: si terminaba a mitad de la prueba, cambiaba estas filas por las suyas
+    # (todas las fichas inventadas pasaban a «sin fila»). Desde aquí calcula lo mismo que ponemos, y se espera al que
+    # ya estuviera en marcha.
+    app._calcular_indice_transparencia = lambda: filas
+    with app._indice_calculo_lock:
+        app._INDICE_TRANSPARENCIA_CACHE.update(ts=time.time(), filas=filas)
     app.ADSENSE_SLOT_ID = "1234567890"     # para que _ad_banner_html pinte el <ins> y se vea dónde sale
     # Punto (e): los anuncios en fichas van tras ANUNCIOS_EN_FICHAS (apagado hasta la aprobación). Aquí se enciende para
     # probar el umbral de 20 del punto (b); apagado, ninguna ficha lleva anuncio (ver prueba_adsense_anuncios.py).
