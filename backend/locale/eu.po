@@ -4282,3 +4282,72 @@ msgstr "{n} datarik gabe."
 
 msgid "Contratos menores desde septiembre de 2021."
 msgstr "Kontratu txikiak 2021eko iraileaz geroztik."
+
+msgid "Contratos formales por habitante"
+msgstr "Kontratu formalak biztanleko"
+
+msgid "PLACE y plataformas autonómicas; población, {ine}"
+msgstr "PLACE eta plataforma autonomikoak; biztanleria: {ine}"
+
+msgid "Contratos menores, del total de contratos"
+msgstr "Kontratu txikiak, kontratu guztien artean"
+
+msgid "PLACE, registros autonómicos y portales municipales"
+msgstr "PLACE, erregistro autonomikoak eta udal atariak"
+
+msgid "Deuda viva por habitante"
+msgstr "Zor bizia biztanleko"
+
+msgid "{hacienda}; población, {ine}"
+msgstr "{hacienda}; biztanleria: {ine}"
+
+msgid "Ministerio de Hacienda"
+msgstr "Ogasun Ministerioa"
+
+msgid "cálculo propio con datos oficiales"
+msgstr "kalkulu propioa, datu ofizialekin"
+
+msgid "sin datos suficientes"
+msgstr "datu nahikorik ez"
+
+msgid "mediana de los parecidos: {valor}"
+msgstr "antzekoen mediana: {valor}"
+
+msgid "pocos parecidos con datos"
+msgstr "antzeko gutxik dute daturik"
+
+msgid "{p}.º de {n}"
+msgstr "{p}. postua / {n}"
+
+msgid "empatado"
+msgstr "berdinduta"
+
+msgid "Los {n} municipios de su comunidad más cercanos en población (de {a} a {b} habitantes)."
+msgstr "Bere erkidegoan biztanleriaz hurbilen dauden {n} udalerriak ({a} - {b} biztanle)."
+
+msgid "Los {n} municipios más cercanos en población (de {a} a {b} habitantes): {c} de su comunidad y el resto, de otras."
+msgstr "Biztanleriaz hurbilen dauden {n} udalerriak ({a} - {b} biztanle): bere erkidegokoak, {c}; gainerakoak, beste batzuetakoak."
+
+msgid "Los {n} municipios de España más cercanos en población (de {a} a {b} habitantes); en su comunidad no hay de tamaño parecido."
+msgstr "Espainian biztanleriaz hurbilen dauden {n} udalerriak ({a} - {b} biztanle); bere erkidegoan ez dago antzeko tamainakorik."
+
+msgid "Comparado con municipios de tamaño parecido"
+msgstr "Antzeko tamainako udalerriekin alderatuta"
+
+msgid "Los datos no son acusaciones; sirven para hacer preguntas."
+msgstr "Datuak ez dira akusazioak; galderak egiteko balio dute."
+
+msgid "El 1.º es el valor más alto, no el mejor ni el peor."
+msgstr "1. postua baliorik altuena da, ez onena ezta txarrena ere."
+
+msgid "Con quién se compara y cómo se calcula"
+msgstr "Norekin alderatzen den eta nola kalkulatzen den"
+
+msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
+msgstr "Azken 5 urteetako kontratuak, iturri ofizialetan aurkitutakoak; baten bat falta liteke. Zenbatekoa esleitutakoa da, eta hainbat urte har ditzake; ez ditu kontratu txikiak barne hartzen, udal askok ez dituztelako argitaratzen. Udalerri batek daturen bat ez badu, ez da kontuan hartzen medianan ez postuan."
+
+msgid "Calculado el {fecha}."
+msgstr "Kalkulu-data: {fecha}."
+
+msgid "datos incompletos"
+msgstr "datu osatugabeak"

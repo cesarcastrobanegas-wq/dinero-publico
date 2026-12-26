@@ -77,6 +77,10 @@ try:
 except ImportError:
     import licitaciones_sector as LSEC
 try:
+    from . import municipios_parecidos as MPAR
+except ImportError:
+    import municipios_parecidos as MPAR
+try:
     from . import licitaciones_guia as _LIC_GUIA
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
@@ -8803,6 +8807,7 @@ _CP_ESPERADO_ANCLAJE = {
     # (2026-10-01): guarda extra por si el \b del regex dejara pasar algo de Jerez de los Caballeros (Badajoz,
     # cp 06xxx), municipio real distinto con el mismo nombre corto.
     "jerez de la frontera": "11",
+    "las rozas de madrid": "28",      # firma «Ayuntamiento Las Rozas»; Las Rozas de Valdearroyo es de Cantabria (39)
 }
 
 
@@ -9311,6 +9316,11 @@ def _regex_anclado(municipio, excluir_otros_municipios=True):
         # Badajoz, municipio real distinto) por si \b dejara pasar el nombre corto seguido de esa continuación
         # -- además del cruce por código postal ya añadido en _CP_ESPERADO_ANCLAJE.
         return re.compile(r'\bayuntamiento de jerez(?: de la frontera)?(?! de los caballeros)\b')
+    if muni_norm == "zaragoza":
+        # 26-12-2026: la junta de gobierno firma como «Gobierno de Zaragoza», a secas (DIR3 L01502973, el del
+        # ayuntamiento), y ahí van sus contratos grandes. Solo el nombre entero: «Subdelegación del Gobierno en
+        # Zaragoza» o «Delegación ... del Gobierno de Zaragoza» son otra cosa.
+        return re.compile(r'^gobierno de zaragoza$|\bayuntamiento(?: del?)? ' + _INFIJO_HONORIFICO_RE + r'zaragoza\b')
     prefijo = _prefijo_anclaje(municipio)
     if prefijo == "ayuntamiento de" and _es_municipio_ajuntament(muni_norm):
         prefijo = "(?:ayuntamiento|ajuntament) de"
@@ -9336,6 +9346,10 @@ _ARTICULO_INVERTIDO_RE = re.compile(r"^(.+), (el|la|los|las|lo|l'|es|sa|ses|s'|e
 # Nombre corto o distinto con el que el propio ayuntamiento firma en PLACE (verificado en datos reales, no teórico).
 _ALIAS_ORGANO_MUNICIPIO = {
     "santa maria de guia de gran canaria": ("Santa María de Guía",),
+    # 26-12-2026: 0 contratos formales en la ficha con ~350 licitaciones cada uno en PLACE («Junta de Gobierno del
+    # Ayuntamiento Las Rozas», «... del Ayuntamiento de San Vicente Raspeig»)
+    "las rozas de madrid": ("Las Rozas",),
+    "san vicente del raspeig": ("San Vicente Raspeig",),
 }
 
 
@@ -19691,6 +19705,7 @@ def _arrancar_hilos_de_fondo():
     atiende no tenía ninguno, sus cachés en memoria (Índice, nombres de personas físicas) no le servían y, si un hilo
     del maestro tenía _db_lock cogido al hacer la copia, el trabajador lo heredaba bloqueado. Por eso, bajo gunicorn,
     se lanzan desde el hook post_fork (gunicorn.conf.py -> _tras_fork), una vez en cada trabajador."""
+    _parecidos_cargar()
     _copia_arranque_cargar()                 # 16-11-2026: lo calculado antes del reinicio, mientras se calcula lo nuevo
     try:                                     # 17-11-2026: lo que el contador de visitas hacía en la primera petición
         _visitas_tabla()                     # (con la conexión compartida), ahora antes de lanzar los hilos y con ella
@@ -23021,7 +23036,7 @@ def _calcular_indice_transparencia():
 
     # Una pasada por cache.db, ficha a ficha (_db_iter_municipios), guardando de cada una solo los recuentos que usan
     # "adjudicatario", "directivo" y "actividad" -- nunca las fichas enteras (2026-10-03, ver _db_iter_municipios).
-    formales_res = {}
+    formales_res, gasto_res = {}, {}
     # Alcance de 5 años (2026-10-10, decisión de César): el Índice solo cuenta contratos DENTRO de la ventana. Un
     # contrato guardado de fecha anterior se sigue mostrando en la ficha, pero no puntúa. Los que no tienen fecha
     # (hasta hoy, todos los de PLACE) cuentan: no se puede descartar lo que no se sabe cuándo fue.
@@ -23030,6 +23045,11 @@ def _calcular_indice_transparencia():
     # ventas, techos, concesiones y adhesiones son contratos publicados y R4 no borra la empresa (RIMP.contratos_indice).
     for d in _db_iter_municipios(sin_fallidas=True):
         n_total, n_adj, n_dir, n_pend = 0, 0, 0, 0
+        # 26-12-2026: lo que suma como gasto (con todas las reglas de importes), para la caja de municipios parecidos.
+        # Aquí para no leer todas las fichas otra vez; al Índice no le afecta.
+        gasto = [float(c.get("importe_num") or 0) for c in d.get("contratos") or [] if dentro_del_alcance(c.get("fecha"))
+                 and c.get("licitacion_id") not in _CONTRATOS_IMPORTE_EN_REVISION]
+        gasto_res[clave_municipio(d.get("municipio", ""), d.get("provincia"))] = (len(gasto), round(sum(gasto), 2))
         for c in RIMP.contratos_indice(d):
             if not dentro_del_alcance(c.get("fecha")):
                 continue
@@ -23203,6 +23223,7 @@ def _calcular_indice_transparencia():
             # v2.1: evidencia del municipio (umbral de ranking) y recuento en bruto para el suavizado
             "n_contratos": denom_adj + (det["total"] if det else 0),
             "n_formales": denom_adj,
+            "gasto_formales": gasto_res.get(clave, (0, 0.0)),     # (contratos, importe): ver _parecidos_calcular
             "_adj": (num_adj, denom_adj),
         })
 
@@ -23442,6 +23463,7 @@ def _precalcular_indice_bg(esperar=None):
                     _INDICE_TRANSPARENCIA_CACHE["filas"] = filas
                     _INDICE_TRANSPARENCIA_CACHE["ts"] = time.time()
             print(f"[indice] precalculado en {time.time() - t0:.0f} s ({len(filas)} municipios)", flush=True)
+            _parecidos_si_toca(filas)            # 26-12-2026: una vez por noche
             del filas
             with _rk_empresas_lock:              # rendimiento (2026-10-28): que ninguna visita lo calcule
                 _rk_empresas_calcular()
@@ -23453,6 +23475,132 @@ def _precalcular_indice_bg(esperar=None):
         except Exception as e:
             print(f"[indice] precálculo: ERROR ({type(e).__name__}: {e})", flush=True)
         time.sleep(INDICE_TRANSPARENCIA_CACHE_TTL * 0.75)
+
+
+# ─── COMPARADO CON MUNICIPIOS DE TAMAÑO PARECIDO (26-12-2026, encargo de César) ───
+# El cálculo está en municipios_parecidos.py. Se hace una vez por noche, con las filas que el Índice acaba de calcular
+# (menos de un segundo: no vuelve a leer la base), y queda en DATA_DIR, así que un reinicio no lo repite. La ficha solo
+# lee su entrada: sin consultas, sin JavaScript, sin peticiones nuevas y sin tocar style.css (cambiarlo obligaría a
+# todos los visitantes a bajarlo otra vez). En memoria cada entrada es su texto JSON, que ocupa mucho menos que un dict.
+PARECIDOS_FILE = os.path.join(DATA_DIR, "municipios_parecidos.json.gz")
+PARECIDOS_INCOMPLETOS_FILE = os.path.join(BASE_DIR, "municipios_incompletos.json")
+_PARECIDOS_HORA = 4          # la «noche» empieza a esta hora (Madrid): el primer Índice a partir de ella lo rehace
+_PARECIDOS = {"datos": {}, "ts": 0.0, "error": ""}
+
+
+def _parecidos_noche(ts):
+    """Noche a la que pertenece un instante: la fecha de Madrid, contando desde las _PARECIDOS_HORA."""
+    return (_ahora_madrid(ts) - timedelta(hours=_PARECIDOS_HORA)).strftime("%Y-%m-%d") if ts else ""
+
+
+def _parecidos_cargar():
+    """Al arrancar: lo calculado la última noche. Sin fichero (o de otra versión), la ficha sale sin la caja."""
+    try:
+        with _gzip.open(PARECIDOS_FILE, "rt", encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("version") == MPAR.VERSION:
+            _PARECIDOS.update(datos=d["datos"], ts=d["ts"])
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        _PARECIDOS["error"] = f"{type(e).__name__}: {e}"[:200]
+        print(f"[parecidos] no se pudo cargar: {_PARECIDOS['error']}", flush=True)
+
+
+def _parecidos_calcular(filas):
+    """Recalcula la comparación de todos los municipios con las filas del Índice y la guarda."""
+    with open(PARECIDOS_INCOMPLETOS_FILE, encoding="utf-8") as fich:
+        faltan = json.load(fich)["municipios"]
+    entrada = []
+    for f in filas:
+        clave = clave_municipio(f["municipio"], f["provincia"])
+        n_gasto, importe = f["gasto_formales"]
+        entrada.append({"clave": clave, "comunidad": f["comunidad_autonoma"], "habitantes": f["habitantes"],
+                        "n_gasto": n_gasto, "importe_formales": importe, "n_menores": f["n_contratos"] - f["n_formales"],
+                        "faltan": faltan.get(clave, 0),
+                        "deuda": (DEUDA_VIVA.get(clave) or {}).get("deuda_eur"),
+                        "indice": f["indice"], "en_ranking": f["en_ranking"]})
+    datos = {k: json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in MPAR.calcular(entrada).items()}
+    ts = time.time()
+    if _DISCO_CONFIABLE:
+        tmp = PARECIDOS_FILE + ".tmp"
+        with _gzip.open(tmp, "wt", encoding="utf-8", compresslevel=5) as f:
+            json.dump({"version": MPAR.VERSION, "ts": ts, "datos": datos}, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, PARECIDOS_FILE)
+    _PARECIDOS.update(datos=datos, ts=ts, error="")
+    return len(datos)
+
+
+def _parecidos_si_toca(filas):
+    """Desde el hilo del Índice (cada ~45 min): solo calcula si aún no se ha hecho esta noche. Nunca rompe el hilo."""
+    if _parecidos_noche(_PARECIDOS["ts"]) == _parecidos_noche(time.time()):
+        return
+    t0 = time.time()
+    try:
+        n = _parecidos_calcular(filas)
+        print(f"[parecidos] {n} municipios comparados en {time.time() - t0:.1f} s", flush=True)
+    except Exception as e:                       # se queda lo de la noche anterior
+        _PARECIDOS["error"] = f"{type(e).__name__}: {e}"[:200]
+        print(f"[parecidos] ERROR: {_PARECIDOS['error']}", flush=True)
+
+
+def _parecidos_nombre(clave, provincia):
+    """«Alhama de Murcia», o con su provincia si es de otra distinta de la de la ficha."""
+    p = POBLACION.get(clave) or {}
+    nombre = _nombre_natural(p.get("municipio", clave))
+    prov = p.get("provincia", "")
+    prov_txt = _lsec_prov_txt(prov)
+    return nombre if prov == provincia or nombre == prov_txt else f"{nombre} ({prov_txt})"
+
+
+def _parecidos_html(municipio, provincia):
+    clave = clave_municipio(municipio, provincia)
+    texto = _PARECIDOS["datos"].get(clave)
+    if not texto:
+        return ""
+    d = json.loads(texto)
+    pob = POBLACION.get(clave) or {}
+    ine_url = POBLACION_FUENTE_URL.get(pob.get("provincia", ""), "")
+    ine = f'<a href="{esc(ine_url)}" target="_blank" rel="noopener">INE</a>' if ine_url else "INE"
+    hacienda = (f'<a href="{esc(DEUDA_VIVA_FUENTE_URL)}" target="_blank" rel="noopener">{_t("Ministerio de Hacienda")}</a>'
+                f' ({_fecha_corte_deuda_viva()})')
+    eur = lambda v: f"{fmt_num(v)} €"            # noqa: E731
+    textos = {
+        "gasto": (_t("Contratos formales por habitante"), eur,
+                  _t("PLACE y plataformas autonómicas; población, {ine}").format(ine=ine)),
+        "menores": (_t("Contratos menores, del total de contratos"), lambda v: f"{_nota_coma(v)} %",
+                    _t("PLACE, registros autonómicos y portales municipales")),
+        "deuda": (_t("Deuda viva por habitante"), eur, _t("{hacienda}; población, {ine}").format(hacienda=hacienda, ine=ine)),
+        "indice": (_t("Índice de Transparencia"), lambda v: f"{_nota_coma(v)}/100",
+                   f'<a href="/metodologia">{_t("cálculo propio con datos oficiales")}</a>'),
+    }
+    items = ""
+    for k in MPAR.INDICADORES:
+        valor, mediana, puesto, de, empate, pequena = d["i"][k]
+        nombre, fmt, fuente = textos[k]
+        partes = [f'<strong>{fmt(valor) if valor is not None else _t("datos incompletos") if d.get("x") and k in ("gasto", "menores") else _t("sin datos suficientes")}</strong>'
+                  + (f' ({_t("muestra pequeña")})' if pequena else "")]
+        partes.append(_t("mediana de los parecidos: {valor}").format(valor=fmt(mediana)) if mediana is not None
+                      else _t("pocos parecidos con datos"))
+        if puesto:
+            partes.append(_t("{p}.º de {n}").format(p=puesto, n=de) + (f' ({_t("empatado")})' if empate else ""))
+        items += (f'<li>{nombre}: {" · ".join(partes)} '
+                  f'<span class="concentracion-nota" style="margin:0">{_t("Fuente:")} {fuente}</span></li>')
+    n, suyos = len(d["p"]), d["c"]
+    if suyos == n:
+        quienes = _t("Los {n} municipios de su comunidad más cercanos en población (de {a} a {b} habitantes).")
+    elif suyos:
+        quienes = _t("Los {n} municipios más cercanos en población (de {a} a {b} habitantes): {c} de su comunidad y el "
+                     "resto, de otras.")
+    else:
+        quienes = _t("Los {n} municipios de España más cercanos en población (de {a} a {b} habitantes); en su comunidad "
+                     "no hay de tamaño parecido.")
+    quienes = quienes.format(n=n, a=fmt_num(d["h"][0]), b=fmt_num(d["h"][1]), c=suyos)
+    nombres = ", ".join(esc(_parecidos_nombre(p, pob.get("provincia", provincia))) for p in d["p"])
+    return f"""<div class="concentracion"><span class="concentracion-tit">{_t("Comparado con municipios de tamaño parecido")}</span>
+<ul>{items}</ul>
+<span class="concentracion-nota">{_t("Los datos no son acusaciones; sirven para hacer preguntas.")} {_t("El 1.º es el valor más alto, no el mejor ni el peor.")}</span>
+<details class="concentracion-nota"><summary>{_t("Con quién se compara y cómo se calcula")}</summary>{quienes} {nombres}.<br>{_t("Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto.")} {_t("Calculado el {fecha}.").format(fecha=_ahora_madrid(_PARECIDOS["ts"]).strftime("%d/%m/%Y"))}</details></div>"""
 
 
 def _calcular_ranking_alcaldes():
@@ -26638,6 +26786,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           {aviso_backfill_galicia_html(provincia)}
           {aviso_backfill_ajuntament_html(provincia)}
           {concentracion_html}
+          {_parecidos_html(muni_name_d, d.get("provincia", provincia)) if is_paged and page == 1 and page_cm == 1 and not es_pseudo_municipio(muni_name_d) else ""}
           {alertas_html}
           <div class="tbl-scroll">
             <table class="t-tarjeta">
@@ -29107,6 +29256,8 @@ def _estado_carga():
         "rastreadores_frenados": _bots_diagnostico(),
         "peticiones_lentas": _lentas_leer(),
         "copia_arranque": dict(_copia_arranque_estado),
+        "municipios_parecidos": {"municipios": len(_PARECIDOS["datos"]), "error": _PARECIDOS["error"], "calculado_utc": (
+            time.strftime("%Y-%m-%d %H:%M", time.gmtime(_PARECIDOS["ts"])) if _PARECIDOS["ts"] else "")},
     }
 
 
