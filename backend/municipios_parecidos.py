@@ -17,6 +17,8 @@ Indicadores (todos con la ventana de 5 años del proyecto, ver alcance.py):
   menores  % de contratos menores sobre el total (en número). Sin ningún menor en las fuentes, «sin datos» y no 0 %;
            con menos de MIN_CONTRATOS contratos, también (con tres contratos, uno más cambia 25 puntos).
   deuda    deuda viva por habitante (Ministerio de Hacienda). 0 € sí es un dato.
+  Los dos primeros no se comparan («datos incompletos») si sabemos que a la ficha le falta más de MAX_FALTAN de sus
+  contratos formales (municipios_incompletos.json): ni tienen puesto ni entran en la mediana de los demás.
   indice   Índice de Transparencia. Los de «muestra pequeña» enseñan su nota pero ni tienen puesto ni entran en la
            mediana (decisión de César del 09-10-2026: no tienen posición en ningún sitio).
 
@@ -26,11 +28,12 @@ import bisect
 import math
 import statistics
 
-VERSION = 1               # súbase si cambia el cálculo: el fichero guardado se rehace
+VERSION = 2               # súbase si cambia el cálculo: el fichero guardado se rehace
 CUANTOS = 10
 FACTOR = 1.5              # «parecido» dentro de la comunidad: entre 1/FACTOR y FACTOR veces su población
 MIN_CON_DATO = 5
 MIN_CONTRATOS = 20        # el mismo mínimo que el ranking del Índice
+MAX_FALTAN = 0.1          # licitaciones localizadas sin cargar / (contratos formales cargados + esas)
 INDICADORES = ("gasto", "menores", "deuda", "indice")
 DECIMALES = {"gasto": 0, "menores": 1, "deuda": 0, "indice": 1}
 
@@ -87,6 +90,11 @@ def valores(f):
     return {k: None if v is None else round(v, DECIMALES[k]) for k, v in crudo.items()}
 
 
+def incompleto(f):
+    faltan = f.get("faltan") or 0
+    return faltan > 0 and faltan / (f["n_gasto"] + faltan) > MAX_FALTAN
+
+
 def comparar(propio, otros, decimales):
     """(mediana de los otros, puesto, de cuántos, hay empate) o (None, None, None, False) si faltan datos."""
     otros = sorted(v for v in otros if v is not None)
@@ -101,10 +109,14 @@ def comparar(propio, otros, decimales):
 
 def calcular(filas):
     """{clave: {"p": [claves], "c": cuántos de su comunidad, "h": [mín., máx. de población],
-    "i": {indicador: [valor, mediana, puesto, de cuántos, empate, muestra pequeña]}}}."""
+    "i": {indicador: [valor, mediana, puesto, de cuántos, empate, muestra pequeña]}}}, y "x": 1 si los contratos están
+    incompletos."""
     filas = [f for f in filas if (f.get("habitantes") or 0) > 0]
     por_clave = {f["clave"]: f for f in filas}
     vals = {k: valores(f) for k, f in por_clave.items()}
+    cojos = {k for k, f in por_clave.items() if incompleto(f)}
+    for k in cojos:
+        vals[k].update(gasto=None, menores=None)
     out = {}
     for clave, parecidos in elegir(filas).items():
         f, suyo, ind = por_clave[clave], vals[clave], {}
@@ -118,4 +130,6 @@ def calcular(filas):
             continue
         out[clave] = {"p": parecidos, "c": sum(por_clave[p]["comunidad"] == f["comunidad"] for p in parecidos),
                       "h": [min(habs), max(habs)], "i": ind}
+        if clave in cojos:
+            out[clave]["x"] = 1
     return out

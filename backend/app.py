@@ -23465,6 +23465,7 @@ def _precalcular_indice_bg(esperar=None):
 # lee su entrada: sin consultas, sin JavaScript, sin peticiones nuevas y sin tocar style.css (cambiarlo obligaría a
 # todos los visitantes a bajarlo otra vez). En memoria cada entrada es su texto JSON, que ocupa mucho menos que un dict.
 PARECIDOS_FILE = os.path.join(DATA_DIR, "municipios_parecidos.json.gz")
+PARECIDOS_INCOMPLETOS_FILE = os.path.join(BASE_DIR, "municipios_incompletos.json")
 _PARECIDOS_HORA = 4          # la «noche» empieza a esta hora (Madrid): el primer Índice a partir de ella lo rehace
 _PARECIDOS = {"datos": {}, "ts": 0.0, "error": ""}
 
@@ -23490,12 +23491,15 @@ def _parecidos_cargar():
 
 def _parecidos_calcular(filas):
     """Recalcula la comparación de todos los municipios con las filas del Índice y la guarda."""
+    with open(PARECIDOS_INCOMPLETOS_FILE, encoding="utf-8") as fich:
+        faltan = json.load(fich)["municipios"]
     entrada = []
     for f in filas:
         clave = clave_municipio(f["municipio"], f["provincia"])
         n_gasto, importe = f["gasto_formales"]
         entrada.append({"clave": clave, "comunidad": f["comunidad_autonoma"], "habitantes": f["habitantes"],
                         "n_gasto": n_gasto, "importe_formales": importe, "n_menores": f["n_contratos"] - f["n_formales"],
+                        "faltan": faltan.get(clave, 0),
                         "deuda": (DEUDA_VIVA.get(clave) or {}).get("deuda_eur"),
                         "indice": f["indice"], "en_ranking": f["en_ranking"]})
     datos = {k: json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in MPAR.calcular(entrada).items()}
@@ -23556,7 +23560,7 @@ def _parecidos_html(municipio, provincia):
     for k in MPAR.INDICADORES:
         valor, mediana, puesto, de, empate, pequena = d["i"][k]
         nombre, fmt, fuente = textos[k]
-        partes = [f'<strong>{fmt(valor) if valor is not None else _t("sin datos suficientes")}</strong>'
+        partes = [f'<strong>{fmt(valor) if valor is not None else _t("datos incompletos") if d.get("x") and k in ("gasto", "menores") else _t("sin datos suficientes")}</strong>'
                   + (f' ({_t("muestra pequeña")})' if pequena else "")]
         partes.append(_t("mediana de los parecidos: {valor}").format(valor=fmt(mediana)) if mediana is not None
                       else _t("pocos parecidos con datos"))

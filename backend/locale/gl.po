@@ -4367,3 +4367,6 @@ msgstr "Contratos dos últimos 5 anos localizados nas fontes oficiais; pode falt
 
 msgid "Calculado el {fecha}."
 msgstr "Calculado o {fecha}."
+
+msgid "datos incompletos"
+msgstr "datos incompletos"

@@ -4367,3 +4367,6 @@ msgstr "Contractes dels últims 5 anys localitzats a les fonts oficials; en pot 
 
 msgid "Calculado el {fecha}."
 msgstr "Calculat el {fecha}."
+
+msgid "datos incompletos"
+msgstr "dades incompletes"

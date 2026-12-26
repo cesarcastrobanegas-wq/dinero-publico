@@ -4348,3 +4348,6 @@ msgstr "Azken 5 urteetako kontratuak, iturri ofizialetan aurkitutakoak; baten ba
 
 msgid "Calculado el {fecha}."
 msgstr "Kalkulu-data: {fecha}."
+
+msgid "datos incompletos"
+msgstr "datu osatugabeak"

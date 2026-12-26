@@ -64,6 +64,12 @@ def modulo():
     r = MPAR.calcular(fs)
     comprobar(r["a1"]["i"]["indice"] == [41.0, 45.0, None, None, 0, 1], f"muestra pequeña sin puesto: {r['a1']['i']}")
     comprobar(r["a0"]["i"]["indice"][2:4] == [6, 6], f"la muestra pequeña no cuenta entre los demás: {r['a0']['i']}")
+    fs = [fila(f"a{i}", 1000 + i, importe=1000.0 * (1000 + i) if i == 1 else None) for i in range(11)]
+    fs[1]["faltan"], fs[2]["faltan"] = 10, 3
+    r2 = MPAR.calcular(fs)
+    comprobar(r2["a1"].get("x") == 1 and r2["a1"]["i"]["gasto"] == [None, 100, None, None, 0, 0]
+              and r2["a1"]["i"]["deuda"][2], f"datos incompletos sin puesto: {r2['a1']}")
+    comprobar(r2["a0"]["i"]["gasto"][3] == 10 and "x" not in r2["a2"], "el incompleto no cuenta; con pocos que faltan, sí")
     comprobar(r["a0"]["h"] == [1001, 1010] and r["a0"]["c"] == 10, "población y comunidad")
 
 
@@ -123,6 +129,7 @@ def web():
         comprobar(trozo in t and "Los datos no son" not in t and "Contratos de los últimos" not in t and "{" not in t,
                   f"traducida en {lang}: {t[:200]}")
 
+    comprobar("datos incompletos" in en("es", app._parecidos_html, "Madrid", "madrid"), "Madrid, incompleto")
     c = {"fecha": "2024-01-01", "empresa": "EMPRESA INVENTADA SL", "importe_num": 1.0}
     datos = [{"municipio": "Archena", "provincia": "murcia", "total_contratos": 1, "contratos": [c]}]
     tit = "Comparado con municipios de tamaño parecido"
