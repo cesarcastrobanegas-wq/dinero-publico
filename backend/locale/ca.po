@@ -4370,3 +4370,21 @@ msgstr "Calculat el {fecha}."
 
 msgid "datos incompletos"
 msgstr "dades incompletes"
+
+msgid "Informe gratis"
+msgstr "Informe gratuït"
+
+msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana, cuánto se baja la oferta."
+msgstr "Et fem GRATIS un informe del teu sector: licitacions obertes, qui guanya, quant es rebaixa l'oferta."
+
+msgid "Pide tu informe gratis"
+msgstr "Demana el teu informe gratuït"
+
+msgid "¿Es tu empresa?"
+msgstr "És la teva empresa?"
+
+msgid "¿Tienes una empresa?"
+msgstr "Tens una empresa?"
+
+msgid "Pide gratis el informe de tu sector."
+msgstr "Demana gratis l'informe del teu sector."

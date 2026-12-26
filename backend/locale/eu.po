@@ -4351,3 +4351,21 @@ msgstr "Kalkulu-data: {fecha}."
 
 msgid "datos incompletos"
 msgstr "datu osatugabeak"
+
+msgid "Informe gratis"
+msgstr "Doako txostena"
+
+msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana, cuánto se baja la oferta."
+msgstr "Zure sektoreko txosten bat DOAN egiten dizugu: lizitazio irekiak, nork irabazten duen, zenbat jaisten den eskaintza."
+
+msgid "Pide tu informe gratis"
+msgstr "Eskatu zure doako txostena"
+
+msgid "¿Es tu empresa?"
+msgstr "Zure enpresa da?"
+
+msgid "¿Tienes una empresa?"
+msgstr "Enpresa bat duzu?"
+
+msgid "Pide gratis el informe de tu sector."
+msgstr "Eskatu doan zure sektoreko txostena."

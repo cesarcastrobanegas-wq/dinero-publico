@@ -1562,7 +1562,7 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
         # método y servicio
         h.append(CondPageBreak(8 * cm))
         h.append(P("Qué incluye el servicio", "h1"))
-        for t in ("<b>Alertas de licitaciones</b>: cada semana, las licitaciones nuevas que encajan con su empresa "
+        for t in ("<b>Alertas de licitaciones</b>: cada día, las licitaciones nuevas que encajan con su empresa "
                   "(sector, provincias, tamaño, clasificación), separadas en «puede optar», «revise el pliego» y "
                   "«solo en UTE».",
                   "<b>Informe a medida</b> como este, con su empresa, sus competidores y los organismos que le "
