@@ -21,7 +21,6 @@ import re
 import sqlite3
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from datetime import date
@@ -238,9 +237,7 @@ class P5PortadaIgualEnTodosLosIdiomas(unittest.TestCase):
     def test_un_cambio_vuelve_a_montar_los_otros_idiomas(self):
         llamadas = []
         original = app._calentar_portada
-        # el hilo del precálculo de arranque también la llama, cuando le toca: esa llamada no es la que se prueba
-        app._calentar_portada = lambda: (threading.current_thread().name != "indice-precalculo"
-                                         and llamadas.append(1))
+        app._calentar_portada = lambda: llamadas.append(1)
         try:
             with app._paginas_lock:
                 for lang in ("es", "gl", "ca"):
