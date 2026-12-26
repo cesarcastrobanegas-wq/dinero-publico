@@ -129,6 +129,17 @@ def web():
         comprobar(trozo in t and "Los datos no son" not in t and "Contratos de los últimos" not in t and "{" not in t,
                   f"traducida en {lang}: {t[:200]}")
 
+    for muni, organo, si in (("Zaragoza", "Gobierno de Zaragoza", 1), ("Zaragoza", "Alcaldía del Ayuntamiento de Zaragoza", 1),
+                             ("Zaragoza", "Delegación Territorial del Gobierno de Zaragoza", 0),
+                             ("Zaragoza", "Presidencia de la Diputación Provincial de Zaragoza", 0),
+                             ("Las Rozas de Madrid", "Junta de Gobierno del Ayuntamiento Las Rozas", 1),
+                             ("Las Rozas de Madrid", "Alcaldía del Ayuntamiento de Rozas de Puerto Real", 0),
+                             ("San Vicente del Raspeig", "Junta de Gobierno del Ayuntamiento de San Vicente Raspeig", 1),
+                             ("Jerez de la Frontera", "Junta de Gobierno Local del Ayuntamiento de Jerez", 1),
+                             ("Jerez de la Frontera", "Alcaldía del Ayuntamiento de Jerez de los Caballeros", 0)):
+        comprobar(bool(app._regex_anclado(muni).search(app.normalizar(organo))) == bool(si), f"órgano {organo} -> {muni}")
+    comprobar(app._cp_esperado_anclaje("Las Rozas de Madrid") == "28" and "39" in str(
+        app._cp_esperado_anclaje("Las Rozas de Valdearroyo") or "39"), "código postal de Las Rozas")
     comprobar("datos incompletos" in en("es", app._parecidos_html, "Madrid", "madrid"), "Madrid, incompleto")
     c = {"fecha": "2024-01-01", "empresa": "EMPRESA INVENTADA SL", "importe_num": 1.0}
     datos = [{"municipio": "Archena", "provincia": "murcia", "total_contratos": 1, "contratos": [c]}]

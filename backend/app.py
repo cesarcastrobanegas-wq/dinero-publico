@@ -8807,6 +8807,7 @@ _CP_ESPERADO_ANCLAJE = {
     # (2026-10-01): guarda extra por si el \b del regex dejara pasar algo de Jerez de los Caballeros (Badajoz,
     # cp 06xxx), municipio real distinto con el mismo nombre corto.
     "jerez de la frontera": "11",
+    "las rozas de madrid": "28",      # firma «Ayuntamiento Las Rozas»; Las Rozas de Valdearroyo es de Cantabria (39)
 }
 
 
@@ -9315,6 +9316,11 @@ def _regex_anclado(municipio, excluir_otros_municipios=True):
         # Badajoz, municipio real distinto) por si \b dejara pasar el nombre corto seguido de esa continuación
         # -- además del cruce por código postal ya añadido en _CP_ESPERADO_ANCLAJE.
         return re.compile(r'\bayuntamiento de jerez(?: de la frontera)?(?! de los caballeros)\b')
+    if muni_norm == "zaragoza":
+        # 26-12-2026: la junta de gobierno firma como «Gobierno de Zaragoza», a secas (DIR3 L01502973, el del
+        # ayuntamiento), y ahí van sus contratos grandes. Solo el nombre entero: «Subdelegación del Gobierno en
+        # Zaragoza» o «Delegación ... del Gobierno de Zaragoza» son otra cosa.
+        return re.compile(r'^gobierno de zaragoza$|\bayuntamiento(?: del?)? ' + _INFIJO_HONORIFICO_RE + r'zaragoza\b')
     prefijo = _prefijo_anclaje(municipio)
     if prefijo == "ayuntamiento de" and _es_municipio_ajuntament(muni_norm):
         prefijo = "(?:ayuntamiento|ajuntament) de"
@@ -9340,6 +9346,10 @@ _ARTICULO_INVERTIDO_RE = re.compile(r"^(.+), (el|la|los|las|lo|l'|es|sa|ses|s'|e
 # Nombre corto o distinto con el que el propio ayuntamiento firma en PLACE (verificado en datos reales, no teórico).
 _ALIAS_ORGANO_MUNICIPIO = {
     "santa maria de guia de gran canaria": ("Santa María de Guía",),
+    # 26-12-2026: 0 contratos formales en la ficha con ~350 licitaciones cada uno en PLACE («Junta de Gobierno del
+    # Ayuntamiento Las Rozas», «... del Ayuntamiento de San Vicente Raspeig»)
+    "las rozas de madrid": ("Las Rozas",),
+    "san vicente del raspeig": ("San Vicente Raspeig",),
 }
 
 
