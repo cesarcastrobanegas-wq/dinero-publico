@@ -16,6 +16,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import textwrap
 import threading
 import time
@@ -50,7 +51,7 @@ ok(not (llamadas & set(cargas)) and "_cargar_menores_propios" in llamadas,
    "_inicializar_datos llama a _cargar_menores_propios y ya no a cada carga")
 
 # 2) el comportamiento, con una base y cargas de mentira
-tmp = tempfile.mkdtemp(prefix="prueba_menores_")
+tmp = temporal_pruebas.mkdtemp(prefix="prueba_menores_")
 llamadas_hechas = []
 espacio = {"hashlib": hashlib, "os": os, "time": time, "_db_lock": threading.Lock(), "_DISCO_CONFIABLE": True,
            "_MENORES_PROPIOS_VERSION": "v1", "_MENORES_PROPIOS_CLAVE": "menores_propios_huella:",

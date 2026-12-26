@@ -10,6 +10,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from urllib.parse import urlencode
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -60,7 +61,7 @@ def modulo():
     comprobar(PLZ.sumar_meses("2026-12-15", 1) == "2027-01-15", "cambio de año")
     comprobar(PLZ.limite_por_defecto("rgpd", "2026-03-10") == "2026-04-10", "plazo RGPD por defecto")
     comprobar(PLZ.limite_por_defecto("peticion", "2026-11-16") == "2026-11-27", "la petición sigue con 11 días")
-    alm = PLZ.Almacen(os.path.join(tempfile.mkdtemp(prefix="rgpd_"), "plazos.db"))
+    alm = PLZ.Almacen(os.path.join(temporal_pruebas.mkdtemp(prefix="rgpd_"), "plazos.db"))
     i = alm.nuevo("rgpd", "Supresión · 003", "2026-03-10", "2026-04-10")
     comprobar(alm.pendientes_de_aviso("2026-04-02") == [], "8 días antes: nada")
     p = alm.pendientes_de_aviso("2026-04-03")
@@ -77,7 +78,7 @@ def modulo():
 
 
 def web():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="rgpd_web_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="rgpd_web_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN="clave-de-prueba-" + "0" * 40,
                       RESEND_API_KEY="re_falsa", AVISO_REVISION_EMAIL="destino@example.org")
     os.environ.pop("EXCLUSION_CLAVE", None)

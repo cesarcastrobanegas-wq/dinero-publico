@@ -20,11 +20,12 @@ import os
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import unittest
 import urllib.robotparser
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATOS = tempfile.mkdtemp(prefix="prueba_ancho_banda_")
+DATOS = temporal_pruebas.mkdtemp(prefix="prueba_ancho_banda_")
 TOKEN = "token-de-prueba-" + "x" * 20
 _c = sqlite3.connect(os.path.join(DATOS, "cache.db"))
 _c.execute("CREATE TABLE juguete (n INTEGER, t TEXT)")

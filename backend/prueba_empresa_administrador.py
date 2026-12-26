@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
@@ -19,7 +20,7 @@ def reg(nombre, fuente, sociedad, extinguida=False):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="empresa_adm_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="empresa_adm_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
     import app
     import administradores_borme as ab

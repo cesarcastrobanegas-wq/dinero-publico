@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from urllib.parse import unquote_plus
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,7 @@ def texto_plano(pagina):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="imagen_casos_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="imagen_casos_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     real = sys.stdout
     sys.stdout = io.StringIO()                       # app.py habla mucho al importar
@@ -58,7 +59,7 @@ def main():
         return code, h, body
 
     publicados = [c["slug"] for c in app._CASOS if c["slug"] not in app._CASOS_BORRADOR_POR_SLUG]
-    comprobar(len(publicados) == 19, f"19 piezas publicadas: {len(publicados)}")
+    comprobar(len(publicados) == 23, f"23 piezas publicadas (19 + 4 del 14-12): {len(publicados)}")
     comprobar(not [s for s in publicados if s not in app._CASOS_IMAGEN],
               f"todas las piezas tienen imagen: faltan {[s for s in publicados if s not in app._CASOS_IMAGEN]}")
     comprobar(not [s for s in app._CASOS_IMAGEN if s not in publicados],
@@ -74,7 +75,10 @@ def main():
         tipo = "image/jpeg" if ext == "jpg" else "image/png"
         comprobar(app._caso_imagen_ruta("/casos/" + slug) == f"/casos/{slug}/imagen.{ext}", f"{slug}: ruta imagen.{ext}")
         otra = "png" if ext == "jpg" else "jpg"
-        comprobar(get(f"/casos/{slug}/imagen.{otra}")[0] == 404, f"{slug}: imagen.{otra} da 404")
+        for vieja in (f"/casos/{slug}/imagen.{otra}", f"/casos/{slug}/imagen"):    # 18-12: 301 a la de ahora
+            r_v = get(vieja)
+            comprobar(r_v[0] == 301 and r_v[1].get("Location") == f"/casos/{slug}/imagen.{ext}",
+                      f"{vieja}: 301 a imagen.{ext} ({r_v[0]} {r_v[1].get('Location')})")
         code, h, png = get(f"/casos/{slug}/imagen.{ext}")
         comprobar(code == 200 and h.get("Content-Type") == tipo, f"{slug}: imagen.{ext} responde {code}")
         if code != 200:
@@ -204,6 +208,14 @@ def main():
     comprobar("Casos sobre este municipio" not in ficha(app, "Abanilla", "murcia", "es"), "Abanilla sin casos")
     comprobar(app._casos_de_municipio_html("Cartagena", "murcia").count("<li>") == 3, "Cartagena: tres piezas")
     comprobar(get("/casos/no-existe/imagen.png")[0] == 404, "imagen de una pieza que no existe: 404")
+    comprobar(get("/casos/no-existe/imagen")[0] == 404, "imagen sin extensión de una pieza que no existe: 404")
+    for lang in ("gl", "ca", "eu"):                                   # 18-12: la 301 también con prefijo de idioma
+        s_l = "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia"
+        r_l = app._route_get_i18n(f"/{lang}/casos/{s_l}/imagen.png", {}, gzip_ok=False)
+        comprobar(r_l[0] == 301 and r_l[1].get("Location") == f"/{lang}/casos/{s_l}/imagen.jpg",
+                  f"/{lang}: 301 de imagen.png a /{lang}/.../imagen.jpg ({r_l[0]} {r_l[1].get('Location')})")
+        r_l2 = app._route_get_i18n(f"/{lang}/casos/{s_l}/imagen.jpg", {}, gzip_ok=False)
+        comprobar(r_l2[0] == 200 and r_l2[2][:2] == b"\xff\xd8", f"/{lang}: imagen.jpg con prefijo responde la foto")
     comprobar(get("/casos/../imagen.png")[0] == 404, "ruta rara: 404")
     # una página que no es de /casos sigue con la imagen genérica
     code, _h, portada = get("/metodologia")

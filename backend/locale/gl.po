@@ -5,6 +5,22 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: gl\n"
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "De los fondos estructurales está el periodo 2014-2020 (FEDER y FSE), y de los de investigación, Horizon Europe (desde 2021). Todavía no están FEDER y FSE+ 2021-2027, el Plan de Recuperación (Next Generation EU) ni las ayudas agrarias (PAC); los añadiremos más adelante, sin fecha cerrada. En la mayoría de las operaciones de los fondos estructurales 2014-2020 la fuente no publica el beneficiario."
+msgstr "Dos fondos estruturais está o período 2014-2020 (FEDER e FSE), e dos de investigación, Horizon Europe (desde 2021). Aínda non están FEDER e FSE+ 2021-2027, o Plan de Recuperación (Next Generation EU) nin as axudas agrarias (PAC); engadirémolos máis adiante, sen data pechada. Na maioría das operacións dos fondos estruturais 2014-2020 a fonte non publica o beneficiario."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están FEDER y FSE+ 2021-2027; los añadiremos más adelante, sin fecha cerrada."
+msgstr "Aínda non están FEDER e FSE+ 2021-2027; engadirémolos máis adiante, sen data pechada."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no está el Plan de Recuperación (Next Generation EU); lo añadiremos más adelante, sin fecha cerrada."
+msgstr "Aínda non está o Plan de Recuperación (Next Generation EU); engadirémolo máis adiante, sen data pechada."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están las ayudas agrarias (PAC); las añadiremos más adelante, sin fecha cerrada."
+msgstr "Aínda non están as axudas agrarias (PAC); engadirémolas máis adiante, sen data pechada."
+
 
 #: app.py:3369
 msgid "No consta en el BORME desde 2009"
@@ -1431,6 +1447,14 @@ msgstr "O seu nome figura con DNI/NIE noutra fonte oficial"
 #: app.py:22421
 msgid "Autónomo / persona física"
 msgstr "Autónomo / persoa física"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Particular (persona física)"
+msgstr "Particular (persoa física)"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Contrato sobre un inmueble: no publicamos el nombre del particular."
+msgstr "Contrato sobre un inmoble: non publicamos o nome do particular."
 
 #: app.py (07-11-2026, adjudicatario sin nombre, solo con DNI)
 msgid "Persona física"
@@ -3633,6 +3657,50 @@ msgstr "Como pedirlle os seus contratos ao concello (en castelán)"
 msgid "Cómo pedir información a tu ayuntamiento, paso a paso"
 msgstr "Como pedir información ao teu concello, paso a paso (en castelán)"
 
+#: app.py (página de espera, 14-12-2026)
+msgid "Progreso"
+msgstr "Progreso"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Preparando la búsqueda…"
+msgstr "Preparando a busca…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Descargando los contratos de las fuentes oficiales…"
+msgstr "Descargando os contratos das fontes oficiais…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Ordenando los contratos…"
+msgstr "Ordenando os contratos…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Comprobando las empresas adjudicatarias…"
+msgstr "Comprobando as empresas adxudicatarias…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Listo. Abriendo la ficha…"
+msgstr "Listo. Abrindo a ficha…"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Idioma"
+msgstr "Idioma"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Menú"
+msgstr "Menú"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Secciones"
+msgstr "Seccións"
+
+#: app.py
+msgid "¿Trabajas en este sector?"
+msgstr "Traballas neste sector?"
+
+#: app.py
+msgid "Recibe gratis un informe de contratación pública de tu provincia."
+msgstr "Recibe de balde un informe de contratación pública da túa provincia."
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Aínda sen datos de fondos UE para esta provincia."
 
@@ -3753,6 +3821,142 @@ msgstr "Licitacións que publicou a entidade e que non remataron en contrato: qu
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "Non houbo adxudicatario nin contrato, así que non contan nos contratos, as empresas, o importe total, o reparto entre empresas, os rankings nin o Índice de Transparencia. O importe é o orzamento de licitación sen IVE."
 
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Venta o cesión de un bien municipal: es dinero que cobra el ayuntamiento, no gasto."
+msgstr "Venda ou cesión dun ben municipal: é diñeiro que cobra o concello, non gasto."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdo marco o sistema dinámico: el importe es un techo de gasto; el gasto son los contratos basados en él."
+msgstr "Acordo marco ou sistema dinámico: o importe é un teito de gasto; o gasto son os contratos baseados nel."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesión: el importe es lo que prevé facturar el concesionario a los usuarios, no un pago del ayuntamiento."
+msgstr "Concesión: o importe é o que prevé facturar o concesionario aos usuarios, non un pagamento do concello."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a varias empresas y la fuente no dice cuánto lleva cada una: el importe no se atribuye a ninguna."
+msgstr "Adxudicado a varias empresas e a fonte non di canto leva cada unha: o importe non se atribúe a ningunha."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "prórroga"
+msgstr "prórroga"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a {n} empresas; la fuente no dice cuánto lleva cada una."
+msgstr "Adxudicado a {n} empresas; a fonte non di canto leva cada unha."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Prórroga de un contrato anterior: es gasto de más y se suma."
+msgstr "Prórroga dun contrato anterior: é gasto de máis e súmase."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "presupuesto de licitación de sus lotes"
+msgstr "orzamento de licitación dos seus lotes"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos del ayuntamiento por ventas y cesiones"
+msgstr "Ingresos do concello por vendas e cesións"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos de la entidad por ventas y cesiones"
+msgstr "Ingresos da entidade por vendas e cesións"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó el ayuntamiento."
+msgstr "Vendas de parcelas ou edificios, cesións de uso e dereitos de superficie que adxudicou o concello."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó la entidad."
+msgstr "Vendas de parcelas ou edificios, cesións de uso e dereitos de superficie que adxudicou a entidade."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Es dinero que se cobra, no que se gasta: no cuenta en el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia."
+msgstr "É diñeiro que se cobra, non que se gasta: non conta no importe total, no reparto entre empresas, nos rankings nin no Índice de Transparencia."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdos marco y sistemas dinámicos: techo de gasto"
+msgstr "Acordos marco e sistemas dinámicos: teito de gasto"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Al crearse, un acuerdo marco o un sistema dinámico de adquisición fija el máximo que se podrá gastar con las empresas seleccionadas. El gasto real son los contratos basados en él, que sí se suman cuando están publicados."
+msgstr "Ao crearse, un acordo marco ou un sistema dinámico de adquisición fixa o máximo que se poderá gastar coas empresas seleccionadas. O gasto real son os contratos baseados nel, que si se suman cando están publicados."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Para no contar dos veces, este techo no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Para non contar dúas veces, este teito non conta no importe total, no reparto entre empresas nin nos rankings."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Techo"
+msgstr "Teito"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesiones: facturación prevista del concesionario"
+msgstr "Concesións: facturación prevista do concesionario"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "En estas concesiones el importe publicado es el valor estimado: lo que prevé cobrar el concesionario a los usuarios durante todos los años de la concesión, no un pago de la administración."
+msgstr "Nestas concesións o importe publicado é o valor estimado: o que prevé cobrar o concesionario aos usuarios durante todos os anos da concesión, non un pagamento da administración."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Por eso no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Por iso non conta no importe total, no reparto entre empresas nin nos rankings."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Valor estimado"
+msgstr "Valor estimado"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Contrato sin título"
+msgstr "Contrato sen título"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Se muestran los {n} de mayor importe de {total}."
+msgstr "Móstranse os {n} de maior importe de {total}."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{importe} en total"
+msgstr "{importe} en total"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contrato aparece dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuenta una sola vez."
+msgstr "{n} contrato aparece dúas veces na Plataforma de Contratación con outra ligazón (mesmo obxecto, importe, empresa e expediente ou data): cóntase unha soa vez."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez."
+msgstr "{n} contratos aparecen dúas veces na Plataforma de Contratación con outra ligazón (mesmo obxecto, importe, empresa e expediente ou data): cóntanse unha soa vez."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesiones a contratos de centrales de compras"
+msgstr "Adhesións a contratos de centrais de compras"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "El ayuntamiento se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca al ayuntamiento."
+msgstr "O concello adheriuse a un contrato que tramitou unha central de compras (unha deputación, unha federación de municipios...). O importe publicado é o orzamento de todo ese contrato, que comparten varias administracións, non o que lle corresponde ao concello."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "La entidad se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca a la entidad."
+msgstr "A entidade adheriuse a un contrato que tramitou unha central de compras (unha deputación, unha federación de municipios...). O importe publicado é o orzamento de todo ese contrato, que comparten varias administracións, non o que lle corresponde á entidade."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Como un techo de gasto, no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Como un teito de gasto, non conta no importe total, no reparto entre empresas nin nas clasificacións."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Presupuesto del contrato entero"
+msgstr "Orzamento do contrato enteiro"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
+msgstr "Adhesión ao contrato dunha central de compras: o importe é o orzamento do contrato enteiro, non o que lle corresponde a esta administración."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lote más de una adhesión a un contrato de una central de compras repite el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lote máis dunha adhesión a un contrato dunha central de compras repite o mesmo importe que o primeiro: é o que lle corresponde á administración e cóntase unha soa vez."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "{n} lotes máis de adhesións a contratos de centrais de compras repiten o mesmo importe que o primeiro: é o que lle corresponde á administración e cóntase unha soa vez."
+
 #: app.py (informe gratis, 09-12-2026)
 msgid "Informe gratis para empresas"
 msgstr "Informe gratuíto para empresas"
@@ -3802,8 +4006,8 @@ msgid "opcional"
 msgstr "opcional"
 
 #: app.py (informe gratis, 09-12-2026)
-msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días."
-msgstr "O informe recolle as licitacións abertas do teu sector na túa provincia, que empresas gañaron os últimos contratos e por canto, e que administracións contratan máis. Preparámolo a man e enviámoscho por correo nuns días."
+msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Hecho a la medida de tu sector y tu provincia, y te llega a tu correo en pocos días. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos."
+msgstr "O informe recolle as licitacións abertas do teu sector na túa provincia, que empresas gañaron os últimos contratos e por canto, e que administracións contratan máis. Feito á medida do teu sector e da túa provincia, e chégache ao teu correo en poucos días. Buscas algo máis concreto? Cóntanolo no comentario e adaptámonos."
 
 #: app.py (informe gratis, 09-12-2026)
 msgid "Es gratis. El servicio de alertas e informes para empresas está en preparación."
@@ -4048,3 +4252,52 @@ msgstr "Os correos envíanse a través de Resend (Plus Five Five, Inc., Estados 
 #: app.py (encargados Resend y Render, 09-12-2026)
 msgid "Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">acuerdo de tratamiento de datos</a>."
 msgstr "Os datos gárdanse nos servidores de Render (Estados Unidos), o aloxamento da web, que actúa como encargado do tratamento. A transferencia a Estados Unidos faise ao abeiro do Marco de Privacidade de Datos UE-EUA, ao que Render está adherida, e, se deixase de aplicarse, coas cláusulas contractuais tipo aprobadas pola Comisión Europea (Decisión 2021/914), segundo o seu <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">acordo de tratamento de datos</a>."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Te enviamos adjunto el informe de contratación pública que pediste para {datos}."
+msgstr "Enviámosche adxunto o informe de contratación pública que pediches para {datos}."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Está hecho con datos públicos de la Plataforma de Contratación del Sector Público, los boletines oficiales y los contratos menores que publican los ayuntamientos. Comprueba siempre los pliegos en el anuncio oficial antes de presentarte a una licitación."
+msgstr "Está feito con datos públicos da Plataforma de Contratación do Sector Público, os boletíns oficiais e os contratos menores que publican os concellos. Comproba sempre os pregos no anuncio oficial antes de presentarte a unha licitación."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Si tienes cualquier duda, responde a este correo."
+msgstr "Se tes calquera dúbida, responde a este correo."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Tu informe de contratación pública"
+msgstr "O teu informe de contratación pública"
+
+msgid "Importe de los contratos formales"
+msgstr "Importe dos contratos formais"
+
+msgid "Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos anteriores)."
+msgstr "Contratos menores desde setembro de 2021; dos formais, o {pct} % tamén (hai algúns anteriores)."
+
+msgid "Contratos adjudicados desde septiembre de 2021."
+msgstr "Contratos adxudicados desde setembro de 2021."
+
+msgid "Las empresas se cuentan por su NIF y el importe es el de los contratos formales."
+msgstr "As empresas cóntanse polo seu NIF e o importe é o dos contratos formais."
+
+msgid "Contratos formales desde septiembre de 2021."
+msgstr "Contratos formais desde setembro de 2021."
+
+msgid "Contratos formales desde {fecha}."
+msgstr "Contratos formais desde {fecha}."
+
+msgid "Además, 1 anterior que ya estaba guardado."
+msgstr "Ademais, 1 anterior que xa estaba gardado."
+
+msgid "Además, {n} anteriores que ya estaban guardados."
+msgstr "Ademais, {n} anteriores que xa estaban gardados."
+
+msgid "1 sin fecha."
+msgstr "1 sen data."
+
+msgid "{n} sin fecha."
+msgstr "{n} sen data."
+
+msgid "Contratos menores desde septiembre de 2021."
+msgstr "Contratos menores desde setembro de 2021."

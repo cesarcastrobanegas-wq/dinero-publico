@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from urllib.parse import parse_qs
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +34,7 @@ def comprobar(cond, texto):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="imagen_casos_dentro_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="imagen_casos_dentro_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     os.environ.pop("I18N_CASOS_PUBLICADOS", None)
     real = sys.stdout
@@ -49,7 +50,7 @@ def main():
         return code, (body.decode("utf-8") if isinstance(body, bytes) else body)
 
     publicados = [c["slug"] for c in app._CASOS if c["slug"] not in app._CASOS_BORRADOR_POR_SLUG]
-    comprobar(len(publicados) == 19, f"19 piezas publicadas: {len(publicados)}")
+    comprobar(len(publicados) == 23, f"23 piezas publicadas (19 + 4 del 14-12): {len(publicados)}")
 
     def revisar_pieza(slug, lang, etiqueta):
         pref = "" if lang == "es" else f"/{lang}"

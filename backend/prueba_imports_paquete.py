@@ -22,6 +22,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(BASE_DIR)
@@ -100,7 +101,7 @@ for slug in con_imagen:
 
 def real():
     """Lista de fallos al pedir cada imagen con la web importada como paquete."""
-    env = dict(os.environ, DATA_DIR=tempfile.mkdtemp(prefix="imports_paquete_"), HTTP_PROXY="http://127.0.0.1:9",
+    env = dict(os.environ, DATA_DIR=temporal_pruebas.mkdtemp(prefix="imports_paquete_"), HTTP_PROXY="http://127.0.0.1:9",
                HTTPS_PROXY="http://127.0.0.1:9", PYTHONIOENCODING="utf-8", PYTHONPATH="")
     r = subprocess.run([sys.executable, "-c", _HIJO], cwd=RAIZ, env=env, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=1800)

@@ -5,6 +5,22 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: eu\n"
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "De los fondos estructurales está el periodo 2014-2020 (FEDER y FSE), y de los de investigación, Horizon Europe (desde 2021). Todavía no están FEDER y FSE+ 2021-2027, el Plan de Recuperación (Next Generation EU) ni las ayudas agrarias (PAC); los añadiremos más adelante, sin fecha cerrada. En la mayoría de las operaciones de los fondos estructurales 2014-2020 la fuente no publica el beneficiario."
+msgstr "Egitura-funtsetatik 2014-2020 aldia dago (EGEF eta EGF), eta ikerketakoetatik, Horizon Europe (2021etik). Oraindik ez daude EGEF eta EGF+ 2021-2027, Suspertze Plana (Next Generation EU) eta nekazaritza-laguntzak (NPB); aurrerago gehituko ditugu, data itxirik gabe. Egitura-funtsen 2014-2020ko eragiketa gehienetan iturriak ez du onuraduna argitaratzen."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están FEDER y FSE+ 2021-2027; los añadiremos más adelante, sin fecha cerrada."
+msgstr "Oraindik ez daude EGEF eta EGF+ 2021-2027; aurrerago gehituko ditugu, data itxirik gabe."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no está el Plan de Recuperación (Next Generation EU); lo añadiremos más adelante, sin fecha cerrada."
+msgstr "Oraindik ez dago Suspertze Plana (Next Generation EU); aurrerago gehituko dugu, data itxirik gabe."
+
+#: app.py (15-12-2026, fondos UE sin fechas pasadas)
+msgid "Todavía no están las ayudas agrarias (PAC); las añadiremos más adelante, sin fecha cerrada."
+msgstr "Oraindik ez daude nekazaritza-laguntzak (NPB); aurrerago gehituko ditugu, data itxirik gabe."
+
 
 #: app.py:3369
 msgid "No consta en el BORME desde 2009"
@@ -1431,6 +1447,14 @@ msgstr "Haren izena NAN/AIZ batekin agertzen da beste iturri ofizial batean"
 #: app.py:22421
 msgid "Autónomo / persona física"
 msgstr "Autonomoa / pertsona fisikoa"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Particular (persona física)"
+msgstr "Partikularra (pertsona fisikoa)"
+
+#: app.py (15-12-2026, particulares de inmuebles)
+msgid "Contrato sobre un inmueble: no publicamos el nombre del particular."
+msgstr "Higiezin bati buruzko kontratua: ez dugu partikularraren izena argitaratzen."
 
 #: app.py (07-11-2026, adjudicatario sin nombre, solo con DNI)
 msgid "Persona física"
@@ -3617,6 +3641,50 @@ msgstr "% ({base})"
 msgid "Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}»."
 msgstr "Oinarri desberdinak dituzten zenbatekoak ez dira elkarren artean batzen: zutabe bereizietan doaz, eta ehunekoak zutabe honen gainean bakarrik kalkulatzen dira: «{columna}»."
 
+#: app.py (página de espera, 14-12-2026)
+msgid "Progreso"
+msgstr "Aurrerapena"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Preparando la búsqueda…"
+msgstr "Bilaketa prestatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Descargando los contratos de las fuentes oficiales…"
+msgstr "Iturri ofizialetako kontratuak deskargatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Ordenando los contratos…"
+msgstr "Kontratuak ordenatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Comprobando las empresas adjudicatarias…"
+msgstr "Esleipendun enpresak egiaztatzen…"
+
+#: app.py (página de espera, 14-12-2026)
+msgid "Listo. Abriendo la ficha…"
+msgstr "Prest. Fitxa irekitzen…"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Idioma"
+msgstr "Hizkuntza"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Menú"
+msgstr "Menua"
+
+#: app.py (cabecera del móvil, 14-12-2026)
+msgid "Secciones"
+msgstr "Atalak"
+
+#: app.py
+msgid "¿Trabajas en este sector?"
+msgstr "Sektore honetan lan egiten duzu?"
+
+#: app.py
+msgid "Recibe gratis un informe de contratación pública de tu provincia."
+msgstr "Jaso doan zure probintziako kontratazio publikoaren txosten bat."
+
 #~ msgid "Sin datos de fondos UE todavía para esta provincia."
 #~ msgstr "Oraindik ez dago EBko funtsen daturik probintzia honetarako."
 
@@ -3734,6 +3802,142 @@ msgstr "Erakundeak argitaratu zituen eta kontratuan amaitu ez ziren lizitazioak:
 msgid "No hubo adjudicatario ni contrato, así que no cuentan en los contratos, las empresas, el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia. El importe es el presupuesto de licitación sin IVA."
 msgstr "Ez zen esleipendunik ez kontraturik izan; beraz, ez dira kontatzen kontratuetan, enpresetan, zenbateko osoan, enpresen arteko banaketan, rankingetan ezta Gardentasun Indizean ere. Zenbatekoa lizitazioaren aurrekontua da, BEZik gabe."
 
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Venta o cesión de un bien municipal: es dinero que cobra el ayuntamiento, no gasto."
+msgstr "Udal-ondasun baten salmenta edo lagapena: udalak kobratzen duen dirua da, ez gastua."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdo marco o sistema dinámico: el importe es un techo de gasto; el gasto son los contratos basados en él."
+msgstr "Esparru-akordioa edo sistema dinamikoa: zenbatekoa gastu-sabaia da; gastua horretan oinarritutako kontratuak dira."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesión: el importe es lo que prevé facturar el concesionario a los usuarios, no un pago del ayuntamiento."
+msgstr "Emakida: zenbatekoa emakidadunak erabiltzaileei fakturatzea aurreikusten duena da, ez udalaren ordainketa bat."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a varias empresas y la fuente no dice cuánto lleva cada una: el importe no se atribuye a ninguna."
+msgstr "Hainbat enpresari esleitua, eta iturriak ez du esaten bakoitzak zenbat duen: zenbatekoa ez zaio inori egozten."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "prórroga"
+msgstr "luzapena"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Adjudicado a {n} empresas; la fuente no dice cuánto lleva cada una."
+msgstr "{n} enpresari esleitua; iturriak ez du esaten bakoitzak zenbat duen."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Prórroga de un contrato anterior: es gasto de más y se suma."
+msgstr "Aurreko kontratu baten luzapena: gastu gehigarria da eta batu egiten da."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "presupuesto de licitación de sus lotes"
+msgstr "bere loteen lizitazio-aurrekontua"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos del ayuntamiento por ventas y cesiones"
+msgstr "Udalaren diru-sarrerak salmenta eta lagapenengatik"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ingresos de la entidad por ventas y cesiones"
+msgstr "Erakundearen diru-sarrerak salmenta eta lagapenengatik"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó el ayuntamiento."
+msgstr "Udalak esleitutako lursail edo eraikinen salmentak, erabilera-lagapenak eta azalera-eskubideak."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Ventas de parcelas o edificios, cesiones de uso y derechos de superficie que adjudicó la entidad."
+msgstr "Erakundeak esleitutako lursail edo eraikinen salmentak, erabilera-lagapenak eta azalera-eskubideak."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Es dinero que se cobra, no que se gasta: no cuenta en el importe total, el reparto entre empresas, los rankings ni el Índice de Transparencia."
+msgstr "Kobratzen den dirua da, ez gastatzen dena: ez da zenbatzen zenbateko osoan, enpresen arteko banaketan, rankingetan ezta Gardentasun Indizean ere."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Acuerdos marco y sistemas dinámicos: techo de gasto"
+msgstr "Esparru-akordioak eta sistema dinamikoak: gastu-sabaia"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Al crearse, un acuerdo marco o un sistema dinámico de adquisición fija el máximo que se podrá gastar con las empresas seleccionadas. El gasto real son los contratos basados en él, que sí se suman cuando están publicados."
+msgstr "Sortzean, esparru-akordio batek edo eskuratze-sistema dinamiko batek hautatutako enpresekin gasta daitekeen gehienekoa finkatzen du. Benetako gastua horretan oinarritutako kontratuak dira, eta horiek batu egiten dira argitaratuta daudenean."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Para no contar dos veces, este techo no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Bi aldiz ez zenbatzeko, sabai hau ez da zenbatzen zenbateko osoan, enpresen arteko banaketan ezta rankingetan ere."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Techo"
+msgstr "Sabaia"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Concesiones: facturación prevista del concesionario"
+msgstr "Emakidak: emakidadunaren aurreikusitako fakturazioa"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "En estas concesiones el importe publicado es el valor estimado: lo que prevé cobrar el concesionario a los usuarios durante todos los años de la concesión, no un pago de la administración."
+msgstr "Emakida hauetan argitaratutako zenbatekoa balio estimatua da: emakidadunak erabiltzaileei emakidaren urte guztietan kobratzea aurreikusten duena, ez administrazioaren ordainketa bat."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Por eso no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Horregatik ez da zenbatzen zenbateko osoan, enpresen arteko banaketan ezta rankingetan ere."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Valor estimado"
+msgstr "Balio estimatua"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Contrato sin título"
+msgstr "Izenbururik gabeko kontratua"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "Se muestran los {n} de mayor importe de {total}."
+msgstr "{total}etatik zenbateko handieneko {n}ak erakusten dira."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{importe} en total"
+msgstr "{importe} guztira"
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contrato aparece dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuenta una sola vez."
+msgstr "{n} kontratu bi aldiz agertzen da Kontratazio Plataforman beste esteka batekin (objektu, zenbateko, enpresa eta espediente edo data berak): behin bakarrik zenbatzen da."
+
+#: app.py (07-12-2026, reglas de importes R1-R6)
+msgid "{n} contratos aparecen dos veces en la Plataforma de Contratación con otro enlace (mismo objeto, importe, empresa y expediente o fecha): se cuentan una sola vez."
+msgstr "{n} kontratu bi aldiz agertzen dira Kontratazio Plataforman beste esteka batekin (objektu, zenbateko, enpresa eta espediente edo data berak): behin bakarrik zenbatzen dira."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesiones a contratos de centrales de compras"
+msgstr "Erosketa-zentralen kontratuetara atxikitzeak"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "El ayuntamiento se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca al ayuntamiento."
+msgstr "Udala erosketa-zentral batek (foru-aldundi batek, udalerrien federazio batek...) izapidetutako kontratu batera atxiki zen. Argitaratutako zenbatekoa kontratu osoaren aurrekontua da, hainbat administraziok partekatzen dutena, ez udalari dagokiona."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "La entidad se adhirió a un contrato que tramitó una central de compras (una diputación, una federación de municipios...). El importe publicado es el presupuesto de todo ese contrato, que comparten varias administraciones, no lo que le toca a la entidad."
+msgstr "Erakundea erosketa-zentral batek (foru-aldundi batek, udalerrien federazio batek...) izapidetutako kontratu batera atxiki zen. Argitaratutako zenbatekoa kontratu osoaren aurrekontua da, hainbat administraziok partekatzen dutena, ez erakundeari dagokiona."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Como un techo de gasto, no cuenta en el importe total, el reparto entre empresas ni los rankings."
+msgstr "Gastu-sabaia balitz bezala, ez da kontuan hartzen zenbateko osoan, enpresen arteko banaketan ezta sailkapenetan ere."
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Presupuesto del contrato entero"
+msgstr "Kontratu osoaren aurrekontua"
+
+#: app.py (07-12-2026, regla de importes R7)
+msgid "Adhesión al contrato de una central de compras: el importe es el presupuesto del contrato entero, no lo que le toca a esta administración."
+msgstr "Erosketa-zentral baten kontratura atxikitzea: zenbatekoa kontratu osoaren aurrekontua da, ez administrazio honi dagokiona."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lote más de una adhesión a un contrato de una central de compras repite el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "Erosketa-zentral baten kontratu baterako atxikipen baten beste lote batek ({n}) lehenengoaren zenbateko bera errepikatzen du: administrazioari dagokiona da, eta behin bakarrik zenbatzen da."
+
+#: app.py (07-12-2026, regla de importes R8)
+msgid "{n} lotes más de adhesiones a contratos de centrales de compras repiten el mismo importe que el primero: es lo que le toca a la administración y se cuenta una sola vez."
+msgstr "Erosketa-zentralen kontratuetarako atxikipenen beste {n} lotek lehenengoaren zenbateko bera errepikatzen dute: administrazioari dagokiona da, eta behin bakarrik zenbatzen da."
+
 #: app.py (informe gratis, 09-12-2026)
 msgid "Informe gratis para empresas"
 msgstr "Doako txostena enpresentzat"
@@ -3783,8 +3987,8 @@ msgid "opcional"
 msgstr "aukerakoa"
 
 #: app.py (informe gratis, 09-12-2026)
-msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Lo preparamos a mano y te lo enviamos por correo en unos días."
-msgstr "Txostenak jasotzen ditu zure sektoreak zure probintzian dituen lizitazio irekiak, azken kontratuak zein enpresak irabazi dituen eta zenbatean, eta zein administraziok kontratatzen duten gehien. Eskuz prestatzen dugu eta egun gutxiren buruan bidaltzen dizugu posta elektronikoz."
+msgid "El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Hecho a la medida de tu sector y tu provincia, y te llega a tu correo en pocos días. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos."
+msgstr "Txostenak jasotzen ditu zure sektoreak zure probintzian dituen lizitazio irekiak, azken kontratuak zein enpresak irabazi dituen eta zenbatean, eta zein administraziok kontratatzen duten gehien. Zure sektorearen eta probintziaren neurrira egina dago, eta egun gutxiren buruan iristen zaizu posta elektronikora. Zerbait zehatzagoa bilatzen duzu? Kontaiguzu iruzkinean eta egokituko gara."
 
 #: app.py (informe gratis, 09-12-2026)
 msgid "Es gratis. El servicio de alertas e informes para empresas está en preparación."
@@ -4029,3 +4233,52 @@ msgstr "Mezuak Resend-en bidez bidaltzen dira (Plus Five Five, Inc., Estatu Batu
 #: app.py (encargados Resend y Render, 09-12-2026)
 msgid "Los datos se guardan en los servidores de Render (Estados Unidos), el alojamiento de la web, que actúa como encargado del tratamiento. La transferencia a Estados Unidos se hace al amparo del Marco de Privacidad de Datos UE-EE. UU., en el que Render está adherida, y, si dejara de aplicarse, con las cláusulas contractuales tipo aprobadas por la Comisión Europea (Decisión 2021/914), según su <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">acuerdo de tratamiento de datos</a>."
 msgstr "Datuak Render-en zerbitzarietan gordetzen dira (Estatu Batuak), webgunearen ostatuan, tratamenduaren eragile gisa. Estatu Batuetarako transferentzia EB-AEB Datuen Pribatutasun Esparruaren babesean egiten da (Render esparru horri atxikita dago) eta, esparru hori aplikatzeari utziko balitzaio, Europako Batzordeak onartutako kontratu-klausula estandarren bidez (2021/914 Erabakia), haren <a href=\"https://render.com/dpa\" target=\"_blank\" rel=\"noopener\">datuen tratamendu-akordioaren</a> arabera."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Te enviamos adjunto el informe de contratación pública que pediste para {datos}."
+msgstr "Eskatu zenuen kontratazio publikoko txostena erantsita bidaltzen dizugu: {datos}."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Está hecho con datos públicos de la Plataforma de Contratación del Sector Público, los boletines oficiales y los contratos menores que publican los ayuntamientos. Comprueba siempre los pliegos en el anuncio oficial antes de presentarte a una licitación."
+msgstr "Datu publikoekin egina dago: Sektore Publikoko Kontratazio Plataforma, aldizkari ofizialak eta udalek argitaratzen dituzten kontratu txikiak. Lizitazio batera aurkeztu aurretik, egiaztatu beti pleguak iragarki ofizialean."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Si tienes cualquier duda, responde a este correo."
+msgstr "Zalantzarik baduzu, erantzun mezu honi."
+
+#: app.py (informe gratis generado solo, 10-12-2026)
+msgid "Tu informe de contratación pública"
+msgstr "Zure kontratazio publikoko txostena"
+
+msgid "Importe de los contratos formales"
+msgstr "Kontratu formalen zenbatekoa"
+
+msgid "Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos anteriores)."
+msgstr "Kontratu txikiak 2021eko iraileaz geroztik; formaletatik, {pct} % ere bai (batzuk lehenagokoak dira)."
+
+msgid "Contratos adjudicados desde septiembre de 2021."
+msgstr "2021eko iraileaz geroztik esleitutako kontratuak."
+
+msgid "Las empresas se cuentan por su NIF y el importe es el de los contratos formales."
+msgstr "Enpresak IFZaren arabera zenbatzen dira, eta zenbatekoa kontratu formalena da."
+
+msgid "Contratos formales desde septiembre de 2021."
+msgstr "Kontratu formalak 2021eko iraileaz geroztik."
+
+msgid "Contratos formales desde {fecha}."
+msgstr "Kontratu formalak data honetatik: {fecha}."
+
+msgid "Además, 1 anterior que ya estaba guardado."
+msgstr "Gainera, lehenagoko 1, lehendik gordeta zegoena."
+
+msgid "Además, {n} anteriores que ya estaban guardados."
+msgstr "Gainera, lehenagoko {n}, lehendik gordeta zeudenak."
+
+msgid "1 sin fecha."
+msgstr "1 datarik gabe."
+
+msgid "{n} sin fecha."
+msgstr "{n} datarik gabe."
+
+msgid "Contratos menores desde septiembre de 2021."
+msgstr "Kontratu txikiak 2021eko iraileaz geroztik."

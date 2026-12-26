@@ -152,5 +152,49 @@
   "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
   "original": "2046x1466",
   "recorte": "1200x675, centrado horizontal 0.5"
+ },
+ "casas-ibanez": {
+  "municipio": "Casas-Ibáñez",
+  "descripcion": "Casa consistorial de Casas-Ibáñez",
+  "titulo_commons": "File:Ayuntamiento de Casas-Ibáñez (29291854696).jpg",
+  "enlace": "https://commons.wikimedia.org/wiki/File:Ayuntamiento_de_Casas-Ib%C3%A1%C3%B1ez_(29291854696).jpg",
+  "autor": "Daniel López García",
+  "licencia": "CC BY 2.0",
+  "licencia_url": "https://creativecommons.org/licenses/by/2.0",
+  "original": "5508x6802",
+  "recorte": "1200x675, centrado 0.5 horizontal, 0.42 vertical"
+ },
+ "o-pino": {
+  "municipio": "O Pino",
+  "descripcion": "Casa do Concello do Pino, en O Pedrouzo",
+  "titulo_commons": "File:Casa do Concello de O Pino.JPG",
+  "enlace": "https://commons.wikimedia.org/wiki/File:Casa_do_Concello_de_O_Pino.JPG",
+  "autor": "JonnyJonny",
+  "licencia": "Dominio público",
+  "licencia_url": "",
+  "original": "3072x2304",
+  "recorte": "1200x675, centrado 0.5 horizontal, 0.4 vertical"
+ },
+ "vilalba": {
+  "municipio": "Vilalba",
+  "descripcion": "Casa do Concello de Vilalba",
+  "titulo_commons": "File:Casa do Concello de Vilalba.jpg",
+  "enlace": "https://commons.wikimedia.org/wiki/File:Casa_do_Concello_de_Vilalba.jpg",
+  "autor": "Vanbasten 23",
+  "licencia": "CC BY-SA 3.0",
+  "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+  "original": "4000x3000",
+  "recorte": "1200x675, centrado 0.5 horizontal, 0.45 vertical"
+ },
+ "noia": {
+  "municipio": "Noia",
+  "descripcion": "Casa do Concello de Noia",
+  "titulo_commons": "File:Casa do Concello de Noia - Galiza-2.jpg",
+  "enlace": "https://commons.wikimedia.org/wiki/File:Casa_do_Concello_de_Noia_-_Galiza-2.jpg",
+  "autor": "Luis Miguel Bugallo Sánchez",
+  "licencia": "CC BY-SA 3.0",
+  "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+  "original": "3517x2345",
+  "recorte": "1200x675, del 7 % al 97 % del ancho, 0.6 vertical"
  }
 }

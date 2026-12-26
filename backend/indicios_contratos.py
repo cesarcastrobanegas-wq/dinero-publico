@@ -35,6 +35,16 @@ Limpieza de la cola (encargo de César del 12-10, tras ver que la encabezaban er
     reconocen por el NIF (DNI/NIE, entero o enmascarado); sin NIF y sin forma jurídica solo se avisa de que podría
     serlo, porque por la forma del nombre no se puede saber.
 
+Ajustes del 18-12-2026 (encargo de César, sin cambiar las huellas: lo ya decidido se conserva):
+  - Compras periódicas (categoría "periodica", -30 puntos, fuera de «los más claros» del panel): suscripciones y
+    prensa, energía eléctrica, combustible y alimentación/supermercado, cuando TODOS los contratos del candidato son
+    la compra misma (no obras, instalaciones, calderas, comedores ni publicidad). Se pagan por periodos y repetirlas
+    no indica un objeto partido. La publicidad institucional en medios NO entra (PUBLICIDAD_MEDIOS_ES_PERIODICA).
+  - Regla 2: un servicio o suministro de entre 40.000 € y 48.400 € (umbral de obras x 1,21) lleva el aviso de
+    posible obra mal clasificada o importe con IVA y -15 puntos. En la semana del 13-12 eran 13 de los 14 «más
+    claros» de la regla 2: la puntuación de exceso llegaba al máximo justo por debajo de 3 veces el umbral (45.000 €),
+    donde empieza el aviso de error de clasificación.
+
 Uso:
     python backend/indicios_contratos.py --cache cache.db --salida candidatos.ndjson.gz [--muestra 25]
 Sin --muestra solo imprime recuentos (se ejecuta en GitHub Actions, cuyo registro es público).
@@ -53,10 +63,77 @@ import unicodedata
 VERSION_REGLA_1 = "fraccionamiento-v2"
 VERSION_REGLA_2 = "menor-sobre-umbral-v1"
 FACTOR_IVA = 1.21
-PENALIZACION = {"espectaculos": 25, "emergencia": 20}
-_RE_ESPECTACULO = re.compile(r"ACTUACI|CONCIERT|CONCERT|ESPECT|ORQUEST|ARTIST|CACHE|FIESTA|FESTES|FESTIVAL|VERBENA|"
-                             r"CHARANGA|DISCOMOVIL|GRUPO MUSICAL|MUSICA EN DIRECTO|PREGON|FUEGOS ARTIFICIALES")
-_RE_EMERGENCIA = re.compile(r"\bDANA\b|EMERGENCI|INCENDI|TEMPORAL DE (?:LLUVIA|VIENTO|NIEVE|MAR)|TEMPORALES|INUNDACI|RIADA|BORRASCA|CATASTROF|TORMENTA|"
+PENALIZACION = {"espectaculos": 25, "emergencia": 20, "periodica": 30}
+# Compras periódicas (18-12-2026). Cada contrato del candidato tiene que casar con una de estas y con ninguna de
+# _RE_NO_PERIODICA. Medido con la cola del 18-12: ~175 de 8.473 pendientes (prensa y suscripciones ~140).
+_RE_PERIODICA = re.compile(
+    r"\b(SUSCRIPCI|SUBSCRICI|SUBSCRIPCI|SUBSCRIPC|PRENSA DIARIA|PRENSA ESCRITA|EJEMPLARES DE(L)? (DIARIO|PERIODICO|PRENSA)|"
+    r"PERIODICOS?\b|XORNAIS?\b|DIARIOS? (LOCAL|REGIONAL|DE INFORMACION)|HEMEROTECA)"
+    r"|\b(SUMINISTRO (DE )?(ENERGIA ELECTRICA|ELECTRICIDAD|LUZ)|SUMINISTRO ELECTRICO\b(?!.*(PROGRAMA|EVENTO|FIESTA|FERIA|"
+    r"GRUPO ELECTROGENO))|SUBMINISTRAMENT (D )?(ENERGIA|ELECTRICITAT)|SUBMINISTRACION (DE )?(ENERXIA|ELECTRICIDADE)|"
+    r"CONSUMO (DE )?(ENERGIA ELECTRICA|ELECTRICIDAD)|FACTURA(S|CION)? (DE )?(LA )?(LUZ|ENERGIA ELECTRICA|ELECTRICIDAD))"
+    r"|\b(SUMINISTRO|SUBMINISTR|ADQUISICION|COMPRA|ENTREGA|LITROS|REPOSTAJE|CONSUMO)\b.*\b(COMBUSTIBLE|CARBURANTE|"
+    r"GASOLEO|GASOIL|GASOLINA|DIESEL|PELLETS?|PROPANO|BUTANO|GAS NATURAL)\b|\bTARJETAS? (DE )?(COMBUSTIBLE|CARBURANTE|SOLRED)"
+    r"|\b(SUMINISTRO|SUBMINISTR|ADQUISICION|COMPRA|FACTURA)\b.*\b(ALIMENTOS|ALIMENTACION|COMESTIBLES|VIVERES|"
+    r"PRODUCTOS DE PRIMERA NECESIDAD|SUPERMERCADO)\b|\bVALES? (DE )?(COMPRA|ALIMENTOS)\b")
+_RE_NO_PERIODICA = re.compile(
+    r"\b(INSTALACI|IMPLANTACI|EQUIPAMIENTO|OBRAS?\b|MONTAJE|REFORMA|SUSTITUCI|CAMBIO DE|CALDERA|CALDEIRA|FOTOVOLTAIC|"
+    r"PANEL|ALUMBRADO|MATERIAL(ES)? (DE |ELECTRIC)|ANIMAL|ESPECIES|AQUARIUM|PIENSO|COMEDOR|CATERING|MENUS?\b|PUBLICIDAD|"
+    r"ANUNCIO|INSERCION|CAMPANA)")
+# Publicidad institucional en medios (Diari Segre en Lleida...): +42 candidatos en la cola del 18-12, ninguno entre
+# «los más claros». Apagado: repartir la publicidad entre medios es justo algo que merece mirarse. Decide César.
+PUBLICIDAD_MEDIOS_ES_PERIODICA = False
+_RE_MEDIO = re.compile(r"\b(DIARI|DIARIO|PERIODIC|PRENSA|EDITORIAL|EDICIONES|PUBLICACIONES|RADIO|TELEVISI|COMUNICACION|"
+                       r"MEDIA\b|NOTICIAS|LA VOZ DE|EL CORREO|HERALDO|LA OPINION|FARO DE VIGO|SEGRE)")
+_RE_PUBLICIDAD = re.compile(r"\b(PUBLICIDAD|DIFUSI|ANUNCI|INSERCI|CAMPANA|CAMPANYA|PUBLICITA|PROMOCION|COMUNICACION "
+                            r"INSTITUCIONAL)")
+
+
+def es_compra_periodica(descripciones, adjudicatario=""):
+    """True si TODOS los contratos son una compra periódica (ver _RE_PERIODICA)."""
+    d = [normalizar(x) for x in descripciones]
+    if not d:
+        return False
+    if all(_RE_PERIODICA.search(x) and not _RE_NO_PERIODICA.search(x) for x in d):
+        return True
+    return (PUBLICIDAD_MEDIOS_ES_PERIODICA and bool(_RE_MEDIO.search(normalizar(adjudicatario)))
+            and all(_RE_PUBLICIDAD.search(x) for x in d))
+
+
+AVISO_COMPRA_PERIODICA = ("compra periódica (prensa o suscripción, luz, combustible o alimentación): se paga por "
+                          "periodos; repetirla no indica por sí solo un objeto partido")
+AVISO_POSIBLE_OBRA = ("posible obra mal clasificada o importe con IVA: como obra cabría en un contrato menor (menos de "
+                      "40.000 € sin IVA); comprobar el tipo y el IVA en la fuente")
+_RE_ESPECTACULO = re.compile(r"CONCIERT|CONCERT|ESPECT|ORQUEST|ARTIST|CACHE|FIESTA|FESTES|FESTIVAL|VERBENA|"
+                             r"CHARANGA|DISCOMOVIL|GRUPO MUSICAL|MUSICA EN DIRECTO|PREGON|FUEGOS ARTIFICIALES|"
+                             r"ACTUACI\w* (?:\w+ ){0,2}(?:MUSICAL|TEATRAL|ESTELAR)")
+# «Actuación» sola (20-12-2026): puede ser un artista («Actuación de un grupo») o una obra («Actuaciones de
+# pavimentación», «Actuación 2 abastecimiento»). Cuenta como espectáculo salvo que el objeto hable de obras, proyectos,
+# planes o emergencias. Una palabra artística de las de arriba manda siempre.
+_RE_ACTUACION = re.compile(r"\bACTUACI")
+_RE_ACTUACION_NO_ARTISTICA = re.compile(
+    r"\b(?:OBRAS?|OBRES|PROYECTOS?|PROXECTOS?|PROJECTES?|ANTEPROYECTOS?|REDACCI|MEMORIA|DIRECCI\w+ (?:DE |D )?(?:LA )?OBRA|"
+    r"SEGURIDAD Y SALUD|MEJORAS?|MELLORA|MILLORA|REPARA|REHABILITA|REFORMA|RENOVACI|REPOSICI|REESTRUTURA|REESTRUCTURA|"
+    r"CONSTRUC|INSTALACI\w+ (?:DE |D )?(?:NUEV|ESTRUCTURA|ELECTRIC)|ADECUACI|ACONDICIONA|CONSERVACI|CONSOLIDACI|"
+    r"ESTABILIZACI|TALUD|PAVIMENT|ASFALT|FIRME|VIAS PUBLICAS|VIALES?|CAMINOS|CAMINO RURAL|CARRETERA|ACCESIBILIDAD|SANEAMIENTO|"
+    r"SANEAMENTO|SANEJAMENT|ABASTEC|ALCANTARILLA|COLECTOR|DEPURADORA|BOMBEO|ALUMBRADO|ENLLUMENAT|LUMINARIA|LLUMINARIA|"
+    r"PERDAS NA REDE|REDES DE|EDIFICIOS?|VIVIENDAS?|SOLERA|MURO|DERRIBO|DEMOLICI|VALLADO|PABELLON|BARRANCO|BARRANC|"
+    r"CAUCE|FORESTAL|SILVICOL|SILVICULTURA|PODA|ARBOLADO|ARBRAT|ARBORADA|RESIDUOS|ENERGETIC|TERMICA|"
+    r"INFRAESTRUCTURA|INFRAESTRUTURA|SOSTENIB|SUBVENCION PARA|AYUDAS|PLAN DE|PLANES DE|PMUS|PSTD|PSTV|PST|EDUSI|PFEA|"
+    r"PIMA|PROGRAMA DE (?:FORMACION|EMPLEO)|EMERGENCI|EMERXENCI|URGENCI|URXENCI|DANA|INUNDACI|TEMPORAL|INCENDI|"
+    r"DESPRENDIMIENTO|DERRUMBE|BARROS|PROTOCOLO|ASISTENCIA TEC|MANTENI|DOCENCI)"
+    r"|\bACTUACI\w* (?:(?:N|NO|NUM|B|MA|FMA)? ?\d{1,2}\b(?! DE [A-Z]{4}))|\bACTUACION? [IVX]+\b")
+
+
+def es_espectaculo(descripcion, tipo=""):
+    """Artistas, fiestas y conciertos. Un contrato de obras no es un espectáculo solo por decir «actuación»."""
+    d = normalizar(descripcion)
+    if _RE_ESPECTACULO.search(d):
+        return True
+    return (tipo != "obras" and bool(_RE_ACTUACION.search(d)) and not _RE_ACTUACION_NO_ARTISTICA.search(d))
+
+
+_RE_EMERGENCIA = re.compile(r"\bDANA\b|EMERGENCI|EMERXENCI|INCENDI|TEMPORAL DE (?:LLUVIA|VIENTO|NIEVE|MAR)|TEMPORALES|INUNDACI|RIADA|BORRASCA|CATASTROF|TORMENTA|"
                             r"GOTA FRIA|DESPRENDIMIENTO|DERRUMBE|ERUPCI|VOLCAN")
 UMBRAL = {"obras": 40000.0, "servicios": 15000.0, "suministros": 15000.0}
 VENTANA_DIAS = 30
@@ -281,8 +358,15 @@ def candidato_regla2(r, muni, t, fecha, imp):
     elif ratio > FACTOR_ERROR_CLASIFICACION:
         avisos.append(AVISO_ERROR_CLASIFICACION)
         puntos["probable_error_de_clasificacion"] = -30
-    categoria = "espectaculos" if _RE_ESPECTACULO.search(normalizar(r["descripcio"])) else (
+    categoria = "espectaculos" if es_espectaculo(r["descripcio"], t) else (
         "emergencia" if _RE_EMERGENCIA.search(normalizar(r["descripcio"])) else "")
+    if not categoria and es_compra_periodica([r["descripcio"]], r["adjudicatari"]):
+        categoria = "periodica"
+        avisos.append(AVISO_COMPRA_PERIODICA)
+        puntos["categoria"] = -PENALIZACION["periodica"]
+    if t != "obras" and UMBRAL["obras"] <= imp < UMBRAL["obras"] * FACTOR_IVA:
+        avisos.append(AVISO_POSIBLE_OBRA)
+        puntos["posible_obra_o_iva"] = -15
     if categoria == "emergencia":
         return None          # la emergencia (art. 120 LCSP) no tiene el límite del contrato menor: no es un indicio
     avisos_adj, persona_fisica, resta = avisos_adjudicatario(r["adjudicatari"], r["organisme"], nif)
@@ -392,13 +476,16 @@ def analizar(cache, hoy):
             if len({c["fuente"] for c in grupo}) > 1:
                 avisos.append("contratos de fuentes distintas: comprobar que no son el mismo contrato duplicado")
             categoria = ""
-            if all(_RE_ESPECTACULO.search(normalizar(c["descripcion"])) for c in grupo):
+            if all(es_espectaculo(c["descripcion"], t) for c in grupo):
                 categoria = "espectaculos"
                 avisos.append("espectáculos o fiestas: contratar a artistas distintos puede justificarse por "
                               "exclusividad; revisar si es una misma programación partida")
             elif any(_RE_EMERGENCIA.search(normalizar(c["descripcion"])) for c in grupo):
                 categoria = "emergencia"
                 avisos.append("posible tramitación de emergencia (art. 120 LCSP: DANA, incendio, temporal...)")
+            elif es_compra_periodica([c["descripcion"] for c in grupo], grupo[0]["adjudicatario"]):
+                categoria = "periodica"
+                avisos.append(AVISO_COMPRA_PERIODICA)
             if categoria:
                 desglose["categoria"] = -PENALIZACION[categoria]
                 puntos = max(0, puntos - PENALIZACION[categoria])

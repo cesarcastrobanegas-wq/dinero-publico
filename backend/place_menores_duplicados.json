@@ -1,914 +1,3364 @@
 {
-"generado": "2026-10-14",
+"generado": "2026-12-19",
 "regla": "mismo municipio, NIF, importe, fecha y objeto; mismo expediente o el otro con sufijo; se queda la versión actualizada más tarde",
 "sobrantes": {
 "place-menores::15186857": {
 "se_queda": "place-menores::15298146",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17478562": {
 "se_queda": "place-menores::17850151",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13649410": {
 "se_queda": "place-menores::16869171",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18053053": {
 "se_queda": "place-menores::18132249",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17692714": {
 "se_queda": "place-menores::17713726",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::19394180": {
 "se_queda": "place-menores::19720483",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::19394148": {
 "se_queda": "place-menores::19720437",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::20314662": {
 "se_queda": "place-menores::20511106",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::20314898": {
 "se_queda": "place-menores::20511018",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17887742": {
 "se_queda": "place-menores::17893396",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17887595": {
 "se_queda": "place-menores::17893256",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17887723": {
 "se_queda": "place-menores::17893375",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17887782": {
 "se_queda": "place-menores::17893449",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17887624": {
 "se_queda": "place-menores::17893330",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17887667": {
 "se_queda": "place-menores::17893310",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17887696": {
 "se_queda": "place-menores::17893349",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18824136": {
 "se_queda": "place-menores::18912831",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::11662675": {
 "se_queda": "place-menores::11662602",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13495107": {
 "se_queda": "place-menores::14044127",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12991891": {
 "se_queda": "place-menores::14105654",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12991967": {
 "se_queda": "place-menores::14027200",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15816691": {
 "se_queda": "place-menores::15945356",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15816749": {
 "se_queda": "place-menores::15945413",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15816615": {
 "se_queda": "place-menores::15944813",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14961182": {
 "se_queda": "place-menores::15021022",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14961329": {
 "se_queda": "place-menores::15029589",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14949000": {
 "se_queda": "place-menores::15029461",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14960543": {
 "se_queda": "place-menores::15003966",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14961584": {
 "se_queda": "place-menores::15021593",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14961222": {
 "se_queda": "place-menores::15029490",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14970563": {
 "se_queda": "place-menores::14994884",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12953811": {
 "se_queda": "place-menores::12999723",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14961245": {
 "se_queda": "place-menores::15029506",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14960993": {
 "se_queda": "place-menores::15021110",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12991858": {
 "se_queda": "place-menores::12999805",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14970222": {
 "se_queda": "place-menores::14994869",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14949372": {
 "se_queda": "place-menores::15021444",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14594225": {
 "se_queda": "place-menores::15530975",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13649933": {
 "se_queda": "place-menores::15146272",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12791469": {
 "se_queda": "place-menores::12791015",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15107907": {
 "se_queda": "place-menores::15115497",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17699573": {
 "se_queda": "place-menores::17806379",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17699539": {
 "se_queda": "place-menores::17806346",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17699492": {
 "se_queda": "place-menores::17815016",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17699519": {
 "se_queda": "place-menores::17806299",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12538536": {
 "se_queda": "place-menores::13361185",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12538128": {
 "se_queda": "place-menores::13361242",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12410922": {
 "se_queda": "place-menores::13361077",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12538493": {
 "se_queda": "place-menores::13361220",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12566540": {
 "se_queda": "place-menores::13361301",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13306594": {
 "se_queda": "place-menores::13320399",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15617403": {
 "se_queda": "place-menores::15807196",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12209111": {
 "se_queda": "place-menores::13411087",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15343477": {
 "se_queda": "place-menores::15443376",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15343523": {
 "se_queda": "place-menores::15443405",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14710212": {
 "se_queda": "place-menores::14718341",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14309406": {
 "se_queda": "place-menores::14645416",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14309655": {
 "se_queda": "place-menores::14645808",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14309607": {
 "se_queda": "place-menores::14645779",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14309576": {
 "se_queda": "place-menores::14645660",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14309498": {
 "se_queda": "place-menores::14645509",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14710232": {
 "se_queda": "place-menores::14718135",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14710164": {
 "se_queda": "place-menores::14718175",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14710195": {
 "se_queda": "place-menores::14718206",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14309540": {
 "se_queda": "place-menores::14645596",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14290691": {
 "se_queda": "place-menores::14645884",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15145348": {
 "se_queda": "place-menores::16628116",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17205558": {
 "se_queda": "place-menores::17287849",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17236164": {
 "se_queda": "place-menores::17287764",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12410916": {
 "se_queda": "place-menores::13136447",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12044819": {
 "se_queda": "place-menores::12055093",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18749588": {
 "se_queda": "place-menores::18838970",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16242492": {
 "se_queda": "place-menores::16322952",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18749679": {
 "se_queda": "place-menores::18839014",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16242482": {
 "se_queda": "place-menores::16322914",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::11536704": {
 "se_queda": "place-menores::11557555",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12639246": {
 "se_queda": "place-menores::12723067",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15905639": {
 "se_queda": "place-menores::15905627",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::11566751": {
 "se_queda": "place-menores::11636718",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13812460": {
 "se_queda": "place-menores::14229042",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14127280": {
 "se_queda": "place-menores::14240070",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14141488": {
 "se_queda": "place-menores::14239957",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14045539": {
 "se_queda": "place-menores::14213035",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14026248": {
 "se_queda": "place-menores::14193408",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14045311": {
 "se_queda": "place-menores::14220491",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13989599": {
 "se_queda": "place-menores::14212744",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::11948288": {
 "se_queda": "place-menores::12168123",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::11948165": {
 "se_queda": "place-menores::12168190",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18193371": {
 "se_queda": "place-menores::18490329",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12948451": {
 "se_queda": "place-menores::12954208",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::10002174": {
 "se_queda": "place-menores::10249832",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18800900": {
 "se_queda": "place-menores::18902638",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16611699": {
 "se_queda": "place-menores::16628835",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13494909": {
 "se_queda": "place-menores::13534592",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17454084": {
 "se_queda": "place-menores::17490707",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12149215": {
 "se_queda": "place-menores::12149202",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17272185": {
 "se_queda": "place-menores::17287598",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17272497": {
 "se_queda": "place-menores::17287575",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15960528": {
 "se_queda": "place-menores::16433717",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15012787": {
 "se_queda": "place-menores::16102265",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15609311": {
 "se_queda": "place-menores::16770514",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::19929060": {
 "se_queda": "place-menores::19929038",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213544": {
 "se_queda": "place-menores::14246404",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14202056": {
 "se_queda": "place-menores::14246601",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213416": {
 "se_queda": "place-menores::14246324",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213340": {
 "se_queda": "place-menores::14246232",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213401": {
 "se_queda": "place-menores::14246268",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213062": {
 "se_queda": "place-menores::14245830",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12553655": {
 "se_queda": "place-menores::14253718",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213160": {
 "se_queda": "place-menores::14245946",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12231536": {
 "se_queda": "place-menores::14253690",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213266": {
 "se_queda": "place-menores::14246057",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213282": {
 "se_queda": "place-menores::14246115",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12208629": {
 "se_queda": "place-menores::14253964",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213509": {
 "se_queda": "place-menores::14246374",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14202321": {
 "se_queda": "place-menores::14246768",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12140140": {
 "se_queda": "place-menores::14254144",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213216": {
 "se_queda": "place-menores::14246010",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213829": {
 "se_queda": "place-menores::14246536",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14202149": {
 "se_queda": "place-menores::14246637",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213306": {
 "se_queda": "place-menores::14246175",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213142": {
 "se_queda": "place-menores::14245912",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213107": {
 "se_queda": "place-menores::14245867",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14213667": {
 "se_queda": "place-menores::14246451",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969382": {
 "se_queda": "place-menores::18969270",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13802858": {
 "se_queda": "place-menores::13802857",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15998007": {
 "se_queda": "place-menores::16219886",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::12148626": {
 "se_queda": "place-menores::12148532",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::19014356": {
 "se_queda": "place-menores::19353774",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::20135636": {
 "se_queda": "place-menores::20135589",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17552721": {
 "se_queda": "place-menores::17576721",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801489": {
 "se_queda": "place-menores::16851004",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031586": {
 "se_queda": "place-menores::17040216",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801318": {
 "se_queda": "place-menores::16851120",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801527": {
 "se_queda": "place-menores::16850993",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16800806": {
 "se_queda": "place-menores::16851569",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16800977": {
 "se_queda": "place-menores::16851538",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801244": {
 "se_queda": "place-menores::16851492",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801954": {
 "se_queda": "place-menores::16850948",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801936": {
 "se_queda": "place-menores::16850959",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801351": {
 "se_queda": "place-menores::16851104",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801267": {
 "se_queda": "place-menores::16851481",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801849": {
 "se_queda": "place-menores::16850989",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031570": {
 "se_queda": "place-menores::17040206",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16800855": {
 "se_queda": "place-menores::16851565",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17030353": {
 "se_queda": "place-menores::17040208",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16800659": {
 "se_queda": "place-menores::16842354",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801468": {
 "se_queda": "place-menores::16851012",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801982": {
 "se_queda": "place-menores::16850931",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031506": {
 "se_queda": "place-menores::17040190",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16800683": {
 "se_queda": "place-menores::16851576",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801072": {
 "se_queda": "place-menores::16851530",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801221": {
 "se_queda": "place-menores::16851500",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031538": {
 "se_queda": "place-menores::17040233",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801374": {
 "se_queda": "place-menores::16851022",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801971": {
 "se_queda": "place-menores::16850940",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16800641": {
 "se_queda": "place-menores::16851533",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031555": {
 "se_queda": "place-menores::17040228",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031531": {
 "se_queda": "place-menores::17040194",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031566": {
 "se_queda": "place-menores::17040198",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16800637": {
 "se_queda": "place-menores::16851519",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16801908": {
 "se_queda": "place-menores::16850970",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031548": {
 "se_queda": "place-menores::17040240",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031517": {
 "se_queda": "place-menores::17040227",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14097535": {
 "se_queda": "place-menores::16749818",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031560": {
 "se_queda": "place-menores::17040230",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031524": {
 "se_queda": "place-menores::17040221",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17792439": {
 "se_queda": "place-menores::17791821",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16146740": {
 "se_queda": "place-menores::16349535",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15044197": {
 "se_queda": "place-menores::16619873",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17031542": {
 "se_queda": "place-menores::19811949",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18454183": {
 "se_queda": "place-menores::18454179",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15830060": {
 "se_queda": "place-menores::15845057",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13587937": {
 "se_queda": "place-menores::13602156",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::19082253": {
 "se_queda": "place-menores::19137780",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17333037": {
 "se_queda": "place-menores::17360004",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14245710": {
 "se_queda": "place-menores::14254341",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14245713": {
 "se_queda": "place-menores::14254357",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14245725": {
 "se_queda": "place-menores::14254415",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14245746": {
 "se_queda": "place-menores::14254558",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14245719": {
 "se_queda": "place-menores::14254377",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14245755": {
 "se_queda": "place-menores::14254602",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14245730": {
 "se_queda": "place-menores::14254431",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17416116": {
 "se_queda": "place-menores::17462181",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::19153722": {
 "se_queda": "place-menores::19204143",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16774389": {
 "se_queda": "place-menores::16842709",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14433219": {
 "se_queda": "place-menores::14461711",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14433281": {
 "se_queda": "place-menores::14461747",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14399904": {
 "se_queda": "place-menores::14451571",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14433001": {
 "se_queda": "place-menores::14461249",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14415912": {
 "se_queda": "place-menores::14451475",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14409235": {
 "se_queda": "place-menores::14451503",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14415312": {
 "se_queda": "place-menores::14461826",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15728361": {
 "se_queda": "place-menores::16716092",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15998169": {
 "se_queda": "place-menores::15997761",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18946863": {
 "se_queda": "place-menores::19013083",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969372": {
 "se_queda": "place-menores::19106601",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969623": {
 "se_queda": "place-menores::19107158",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18946703": {
 "se_queda": "place-menores::19107287",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969634": {
 "se_queda": "place-menores::19107203",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969389": {
 "se_queda": "place-menores::19106624",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969436": {
 "se_queda": "place-menores::19107050",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969423": {
 "se_queda": "place-menores::19106936",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18969419": {
 "se_queda": "place-menores::19106857",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15004503": {
 "se_queda": "place-menores::15004334",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13023663": {
 "se_queda": "place-menores::16433008",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14253658": {
 "se_queda": "place-menores::14262779",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17471541": {
 "se_queda": "place-menores::17544693",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13165058": {
 "se_queda": "place-menores::13165057",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::15517635": {
 "se_queda": "place-menores::15517634",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16371481": {
 "se_queda": "place-menores::16527859",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17798823": {
 "se_queda": "place-menores::18193345",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::10382296": {
 "se_queda": "place-menores::10782526",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16121551": {
 "se_queda": "place-menores::16497909",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14687870": {
 "se_queda": "place-menores::14696393",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14687815": {
 "se_queda": "place-menores::14696362",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13580312": {
 "se_queda": "place-menores::13588478",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::13641655": {
 "se_queda": "place-menores::13802692",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::14832114": {
 "se_queda": "place-menores::19916175",
-"motivo": "expediente con sufijo"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::18114360": {
 "se_queda": "place-menores::18464896",
-"motivo": "mismo expediente"
-},
-"place-menores::19408153": {
-"se_queda": "place-menores::19538875",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16955785": {
 "se_queda": "place-menores::16955474",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::16888908": {
 "se_queda": "place-menores::16888295",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::11635309": {
 "se_queda": "place-menores::11634926",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::17333506": {
 "se_queda": "place-menores::17333471",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::19005861": {
 "se_queda": "place-menores::19014699",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
 },
 "place-menores::11983628": {
 "se_queda": "place-menores::11983581",
-"motivo": "mismo expediente"
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::9242080": {
+"se_queda": "place-menores::9307447",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::9694082": {
+"se_queda": "place-menores::10857608",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::9754220": {
+"se_queda": "place-menores::12131599",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::9805414": {
+"se_queda": "place-menores::12131060",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::9805638": {
+"se_queda": "place-menores::12131074",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::9791873": {
+"se_queda": "place-menores::12131412",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::9805156": {
+"se_queda": "place-menores::12131620",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::10754519": {
+"se_queda": "place-menores::10754324",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11087689": {
+"se_queda": "place-menores::12147967",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::11087764": {
+"se_queda": "place-menores::12148045",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::11087790": {
+"se_queda": "place-menores::12187209",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::11087896": {
+"se_queda": "place-menores::12147933",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::11394349": {
+"se_queda": "place-menores::11394316",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11435822": {
+"se_queda": "place-menores::11536682",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11444120": {
+"se_queda": "place-menores::11536396",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11481066": {
+"se_queda": "place-menores::11527221",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11526524": {
+"se_queda": "place-menores::11940173",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11556765": {
+"se_queda": "place-menores::11565920",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11709570": {
+"se_queda": "place-menores::12139528",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11768479": {
+"se_queda": "place-menores::11768464",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11797117": {
+"se_queda": "place-menores::14300494",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11948307": {
+"se_queda": "place-menores::12168364",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::11998176": {
+"se_queda": "place-menores::12232701",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::12024851": {
+"se_queda": "place-menores::14254325",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12025039": {
+"se_queda": "place-menores::14255003",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12025399": {
+"se_queda": "place-menores::14255080",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12025482": {
+"se_queda": "place-menores::14255108",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12025575": {
+"se_queda": "place-menores::14255131",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12025761": {
+"se_queda": "place-menores::14255219",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12032084": {
+"se_queda": "place-menores::14254681",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12032215": {
+"se_queda": "place-menores::14254821",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12032581": {
+"se_queda": "place-menores::14254857",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12032613": {
+"se_queda": "place-menores::14254911",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12032689": {
+"se_queda": "place-menores::14254935",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12032716": {
+"se_queda": "place-menores::14254964",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12038733": {
+"se_queda": "place-menores::14254462",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12038823": {
+"se_queda": "place-menores::14254651",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12044836": {
+"se_queda": "place-menores::12055115",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12054408": {
+"se_queda": "place-menores::12067426",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12066659": {
+"se_queda": "place-menores::12078280",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12066732": {
+"se_queda": "place-menores::14254230",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12066858": {
+"se_queda": "place-menores::14254285",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12067132": {
+"se_queda": "place-menores::14254370",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12100735": {
+"se_queda": "place-menores::15115730",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::12100796": {
+"se_queda": "place-menores::15115730",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::12130649": {
+"se_queda": "place-menores::14254197",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12139689": {
+"se_queda": "place-menores::12139678",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12139851": {
+"se_queda": "place-menores::14254099",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12147881": {
+"se_queda": "place-menores::14254040",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12138797": {
+"se_queda": "place-menores::12149005",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12186984": {
+"se_queda": "place-menores::14832321",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::12196229": {
+"se_queda": "place-menores::12208525",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12207741": {
+"se_queda": "place-menores::14253882",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12208467": {
+"se_queda": "place-menores::14253911",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12208503": {
+"se_queda": "place-menores::14253939",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12208939": {
+"se_queda": "place-menores::14253991",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12219497": {
+"se_queda": "place-menores::12244962",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::12231696": {
+"se_queda": "place-menores::14253699",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12232126": {
+"se_queda": "place-menores::14253789",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12232921": {
+"se_queda": "place-menores::14253847",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12244706": {
+"se_queda": "place-menores::14262815",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12244733": {
+"se_queda": "place-menores::14262827",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12244755": {
+"se_queda": "place-menores::14262847",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12244791": {
+"se_queda": "place-menores::14262914",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12244827": {
+"se_queda": "place-menores::14161749",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12245610": {
+"se_queda": "place-menores::13084269",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::12245907": {
+"se_queda": "place-menores::14262984",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12245955": {
+"se_queda": "place-menores::14263013",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12246003": {
+"se_queda": "place-menores::14263032",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12246044": {
+"se_queda": "place-menores::14263044",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12246093": {
+"se_queda": "place-menores::14263057",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12246098": {
+"se_queda": "place-menores::14127010",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12300312": {
+"se_queda": "place-menores::12410507",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12328472": {
+"se_queda": "place-menores::12341933",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12419654": {
+"se_queda": "place-menores::12576767",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12465650": {
+"se_queda": "place-menores::12509148",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::12495826": {
+"se_queda": "place-menores::13971447",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12516097": {
+"se_queda": "place-menores::12522511",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12530151": {
+"se_queda": "place-menores::14161877",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12547649": {
+"se_queda": "place-menores::12699216",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12553656": {
+"se_queda": "place-menores::14253739",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12553658": {
+"se_queda": "place-menores::14254170",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12557169": {
+"se_queda": "place-menores::12567603",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12670238": {
+"se_queda": "place-menores::13271257",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12677388": {
+"se_queda": "place-menores::12685932",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::12685794": {
+"se_queda": "place-menores::12937776",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12961851": {
+"se_queda": "place-menores::13013380",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::12961948": {
+"se_queda": "place-menores::13013418",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12948508": {
+"se_queda": "place-menores::12967445",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12961299": {
+"se_queda": "place-menores::13030879",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12953754": {
+"se_queda": "place-menores::13013531",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12991836": {
+"se_queda": "place-menores::14016993",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::12992324": {
+"se_queda": "place-menores::12992169",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13007099": {
+"se_queda": "place-menores::14002934",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13163744": {
+"se_queda": "place-menores::13163725",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13022750": {
+"se_queda": "place-menores::13038038",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13076956": {
+"se_queda": "place-menores::13454304",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13084305": {
+"se_queda": "place-menores::13314632",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13084322": {
+"se_queda": "place-menores::13314758",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13083455": {
+"se_queda": "place-menores::14482317",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::13083538": {
+"se_queda": "place-menores::13649601",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13099744": {
+"se_queda": "place-menores::13509382",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13123940": {
+"se_queda": "place-menores::13131829",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::13177969": {
+"se_queda": "place-menores::13185511",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13184481": {
+"se_queda": "place-menores::13527921",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13222757": {
+"se_queda": "place-menores::13222519",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13314179": {
+"se_queda": "place-menores::13319875",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13319540": {
+"se_queda": "place-menores::14193460",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13319547": {
+"se_queda": "place-menores::14193457",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13324707": {
+"se_queda": "place-menores::13387697",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13324734": {
+"se_queda": "place-menores::13387776",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13381320": {
+"se_queda": "place-menores::14239368",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13394630": {
+"se_queda": "place-menores::14550718",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13433619": {
+"se_queda": "place-menores::13433542",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13502832": {
+"se_queda": "place-menores::13534572",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13566700": {
+"se_queda": "place-menores::13566648",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13581101": {
+"se_queda": "place-menores::13601904",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13588710": {
+"se_queda": "place-menores::16250225",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13580005": {
+"se_queda": "place-menores::13601968",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13625284": {
+"se_queda": "place-menores::13801831",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13642543": {
+"se_queda": "place-menores::13785741",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::13649538": {
+"se_queda": "place-menores::13801876",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13641682": {
+"se_queda": "place-menores::13802582",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::13649087": {
+"se_queda": "place-menores::13802465",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::13649101": {
+"se_queda": "place-menores::13802304",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13649115": {
+"se_queda": "place-menores::13801925",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::13708369": {
+"se_queda": "place-menores::14173289",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13740043": {
+"se_queda": "place-menores::14161125",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13732795": {
+"se_queda": "place-menores::13732438",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13768606": {
+"se_queda": "place-menores::14075643",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13832043": {
+"se_queda": "place-menores::14753237",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13822017": {
+"se_queda": "place-menores::14161203",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::13980383": {
+"se_queda": "place-menores::14229476",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14044686": {
+"se_queda": "place-menores::14060595",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14059671": {
+"se_queda": "place-menores::14793030",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14060068": {
+"se_queda": "place-menores::14141441",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14060107": {
+"se_queda": "place-menores::14793289",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14060344": {
+"se_queda": "place-menores::14141288",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14066084": {
+"se_queda": "place-menores::14792332",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14066558": {
+"se_queda": "place-menores::14792260",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14066653": {
+"se_queda": "place-menores::14792531",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14066749": {
+"se_queda": "place-menores::14792693",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14066891": {
+"se_queda": "place-menores::14792724",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14104634": {
+"se_queda": "place-menores::14112850",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14104672": {
+"se_queda": "place-menores::14113576",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14121617": {
+"se_queda": "place-menores::14746452",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14161157": {
+"se_queda": "place-menores::14619851",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14173018": {
+"se_queda": "place-menores::14602544",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14173347": {
+"se_queda": "place-menores::14927099",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14202002": {
+"se_queda": "place-menores::14246582",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14202093": {
+"se_queda": "place-menores::14246614",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14202188": {
+"se_queda": "place-menores::14246661",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14202403": {
+"se_queda": "place-menores::14246782",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213029": {
+"se_queda": "place-menores::14245808",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213085": {
+"se_queda": "place-menores::14245849",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213124": {
+"se_queda": "place-menores::14245893",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213196": {
+"se_queda": "place-menores::14245977",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213246": {
+"se_queda": "place-menores::14246038",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213292": {
+"se_queda": "place-menores::14246144",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213324": {
+"se_queda": "place-menores::14246195",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213453": {
+"se_queda": "place-menores::14246350",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213568": {
+"se_queda": "place-menores::14246427",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213689": {
+"se_queda": "place-menores::14246468",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213730": {
+"se_queda": "place-menores::14246487",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213801": {
+"se_queda": "place-menores::14246511",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213821": {
+"se_queda": "place-menores::16652068",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14213848": {
+"se_queda": "place-menores::14246559",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14271293": {
+"se_queda": "place-menores::14283536",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14290700": {
+"se_queda": "place-menores::14645949",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14300067": {
+"se_queda": "place-menores::14490350",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14309525": {
+"se_queda": "place-menores::14645554",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14363146": {
+"se_queda": "place-menores::14769819",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14390214": {
+"se_queda": "place-menores::17198067",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14408323": {
+"se_queda": "place-menores::14431469",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14415351": {
+"se_queda": "place-menores::14461910",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14433062": {
+"se_queda": "place-menores::14461289",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14433175": {
+"se_queda": "place-menores::14461660",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14469399": {
+"se_queda": "place-menores::14482554",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::14499032": {
+"se_queda": "place-menores::16156989",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::14533870": {
+"se_queda": "place-menores::14533475",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14533844": {
+"se_queda": "place-menores::14542245",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14541081": {
+"se_queda": "place-menores::14746432",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::14585160": {
+"se_queda": "place-menores::16801429",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14655818": {
+"se_queda": "place-menores::15479948",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::14678026": {
+"se_queda": "place-menores::16590267",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14687743": {
+"se_queda": "place-menores::14696333",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14687700": {
+"se_queda": "place-menores::14696303",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14730889": {
+"se_queda": "place-menores::19168918",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::14731006": {
+"se_queda": "place-menores::14841004",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::14813136": {
+"se_queda": "place-menores::14938079",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14832354": {
+"se_queda": "place-menores::15036019",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14912571": {
+"se_queda": "place-menores::14969995",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14948774": {
+"se_queda": "place-menores::15021492",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14948868": {
+"se_queda": "place-menores::15021464",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14949059": {
+"se_queda": "place-menores::15021325",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14949164": {
+"se_queda": "place-menores::15021345",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14949241": {
+"se_queda": "place-menores::15029480",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14949304": {
+"se_queda": "place-menores::15021397",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960562": {
+"se_queda": "place-menores::15003959",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960607": {
+"se_queda": "place-menores::15003956",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960626": {
+"se_queda": "place-menores::15003952",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960659": {
+"se_queda": "place-menores::15021126",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960680": {
+"se_queda": "place-menores::15021136",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960709": {
+"se_queda": "place-menores::15021148",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960735": {
+"se_queda": "place-menores::15021229",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960773": {
+"se_queda": "place-menores::15021182",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14960890": {
+"se_queda": "place-menores::15021203",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961088": {
+"se_queda": "place-menores::15021049",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961123": {
+"se_queda": "place-menores::15021040",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961148": {
+"se_queda": "place-menores::15021029",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961263": {
+"se_queda": "place-menores::15029545",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961284": {
+"se_queda": "place-menores::15029554",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961306": {
+"se_queda": "place-menores::15029576",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961348": {
+"se_queda": "place-menores::15021020",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961537": {
+"se_queda": "place-menores::15021628",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961601": {
+"se_queda": "place-menores::15021570",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961659": {
+"se_queda": "place-menores::15021563",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961743": {
+"se_queda": "place-menores::15021536",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14961776": {
+"se_queda": "place-menores::15021515",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14970207": {
+"se_queda": "place-menores::14994878",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14970232": {
+"se_queda": "place-menores::15005055",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14970480": {
+"se_queda": "place-menores::15005072",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14970536": {
+"se_queda": "place-menores::15005014",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14970592": {
+"se_queda": "place-menores::15005001",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14970699": {
+"se_queda": "place-menores::14994892",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::14970718": {
+"se_queda": "place-menores::14994908",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15029360": {
+"se_queda": "place-menores::15945554",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15020968": {
+"se_queda": "place-menores::15187004",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15020969": {
+"se_queda": "place-menores::15187222",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15020970": {
+"se_queda": "place-menores::15153695",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15020973": {
+"se_queda": "place-menores::15153728",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15043996": {
+"se_queda": "place-menores::16628637",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15044111": {
+"se_queda": "place-menores::16628732",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15064192": {
+"se_queda": "place-menores::15075281",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15064210": {
+"se_queda": "place-menores::15075338",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15064539": {
+"se_queda": "place-menores::15091809",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::15087818": {
+"se_queda": "place-menores::16171848",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15186833": {
+"se_queda": "place-menores::15298148",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15211925": {
+"se_queda": "place-menores::15211099",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15211752": {
+"se_queda": "place-menores::16628387",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15307278": {
+"se_queda": "place-menores::16102146",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::15373194": {
+"se_queda": "place-menores::15399371",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15453044": {
+"se_queda": "place-menores::16773122",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15453290": {
+"se_queda": "place-menores::16773308",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15453462": {
+"se_queda": "place-menores::15459747",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15453920": {
+"se_queda": "place-menores::15460089",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15547257": {
+"se_queda": "place-menores::15603025",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::15597360": {
+"se_queda": "place-menores::16774019",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15609334": {
+"se_queda": "place-menores::16770572",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15720691": {
+"se_queda": "place-menores::15720430",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::15728417": {
+"se_queda": "place-menores::16047127",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::15757813": {
+"se_queda": "place-menores::16057083",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::15816655": {
+"se_queda": "place-menores::15945157",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15816818": {
+"se_queda": "place-menores::15945497",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15925969": {
+"se_queda": "place-menores::16533947",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15931696": {
+"se_queda": "place-menores::16485856",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15951056": {
+"se_queda": "place-menores::16486786",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15951097": {
+"se_queda": "place-menores::16486915",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15951554": {
+"se_queda": "place-menores::16269717",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15951590": {
+"se_queda": "place-menores::16486200",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15960575": {
+"se_queda": "place-menores::16454412",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15960637": {
+"se_queda": "place-menores::16454163",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15960670": {
+"se_queda": "place-menores::16454213",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15990901": {
+"se_queda": "place-menores::16219871",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15990939": {
+"se_queda": "place-menores::16231626",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::15998781": {
+"se_queda": "place-menores::16534840",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16011154": {
+"se_queda": "place-menores::16629838",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16022611": {
+"se_queda": "place-menores::16212866",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16038228": {
+"se_queda": "place-menores::16121431",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16038254": {
+"se_queda": "place-menores::16130301",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16038288": {
+"se_queda": "place-menores::16130326",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16039344": {
+"se_queda": "place-menores::16213347",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16039398": {
+"se_queda": "place-menores::16159004",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16039557": {
+"se_queda": "place-menores::16212851",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16039721": {
+"se_queda": "place-menores::16213241",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16039795": {
+"se_queda": "place-menores::16213198",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16039922": {
+"se_queda": "place-menores::16203237",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16040017": {
+"se_queda": "place-menores::16212844",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16101474": {
+"se_queda": "place-menores::16121744",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16146755": {
+"se_queda": "place-menores::16629490",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16146780": {
+"se_queda": "place-menores::16629730",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16212535": {
+"se_queda": "place-menores::16335622",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16310277": {
+"se_queda": "place-menores::16542155",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::16310379": {
+"se_queda": "place-menores::16336227",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16310643": {
+"se_queda": "place-menores::16336411",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16310977": {
+"se_queda": "place-menores::16336600",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16311117": {
+"se_queda": "place-menores::16336506",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16311189": {
+"se_queda": "place-menores::16336664",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16311193": {
+"se_queda": "place-menores::16336625",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16311201": {
+"se_queda": "place-menores::16321926",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16323134": {
+"se_queda": "place-menores::16590004",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16392310": {
+"se_queda": "place-menores::16413173",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16399897": {
+"se_queda": "place-menores::16413193",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16399901": {
+"se_queda": "place-menores::16413132",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16399907": {
+"se_queda": "place-menores::16413031",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16399910": {
+"se_queda": "place-menores::16413043",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16476525": {
+"se_queda": "place-menores::17252318",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16486590": {
+"se_queda": "place-menores::16749945",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::16486845": {
+"se_queda": "place-menores::16750191",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16509684": {
+"se_queda": "place-menores::16749720",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16534504": {
+"se_queda": "place-menores::16533563",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::16548714": {
+"se_queda": "place-menores::16728036",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16555774": {
+"se_queda": "place-menores::16671465",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16563770": {
+"se_queda": "place-menores::16640270",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::16572637": {
+"se_queda": "place-menores::16737810",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16612746": {
+"se_queda": "place-menores::17649848",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16629608": {
+"se_queda": "place-menores::16671855",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16652297": {
+"se_queda": "place-menores::17798758",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16662010": {
+"se_queda": "place-menores::16662194",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16651924": {
+"se_queda": "place-menores::20082621",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16651967": {
+"se_queda": "place-menores::16773104",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16651977": {
+"se_queda": "place-menores::16773506",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16651991": {
+"se_queda": "place-menores::16773047",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16672109": {
+"se_queda": "place-menores::16706852",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::16672126": {
+"se_queda": "place-menores::16706866",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::16672134": {
+"se_queda": "place-menores::16706880",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::16672208": {
+"se_queda": "place-menores::16706900",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16672217": {
+"se_queda": "place-menores::16706930",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16672231": {
+"se_queda": "place-menores::16706944",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16672242": {
+"se_queda": "place-menores::16707844",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16672250": {
+"se_queda": "place-menores::16707850",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16672263": {
+"se_queda": "place-menores::16707851",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16672287": {
+"se_queda": "place-menores::16707852",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16661106": {
+"se_queda": "place-menores::16707853",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16661135": {
+"se_queda": "place-menores::16707854",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16661177": {
+"se_queda": "place-menores::16683447",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16692499": {
+"se_queda": "place-menores::16692482",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::16750417": {
+"se_queda": "place-menores::17099433",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16781953": {
+"se_queda": "place-menores::16801725",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::16800891": {
+"se_queda": "place-menores::16851561",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16800942": {
+"se_queda": "place-menores::16851544",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16801150": {
+"se_queda": "place-menores::16851510",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::16801872": {
+"se_queda": "place-menores::16850984",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16801917": {
+"se_queda": "place-menores::16850963",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::16917067": {
+"se_queda": "place-menores::19811949",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::16931997": {
+"se_queda": "place-menores::16948739",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::16964564": {
+"se_queda": "place-menores::17228937",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17030305": {
+"se_queda": "place-menores::20125433",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17030657": {
+"se_queda": "place-menores::17182109",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17031575": {
+"se_queda": "place-menores::17040237",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::17031584": {
+"se_queda": "place-menores::17040213",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::17080057": {
+"se_queda": "place-menores::17888031",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17090460": {
+"se_queda": "place-menores::19223608",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17090735": {
+"se_queda": "place-menores::19213311",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17090809": {
+"se_queda": "place-menores::19205167",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17129578": {
+"se_queda": "place-menores::19222639",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17198102": {
+"se_queda": "place-menores::17514528",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17205600": {
+"se_queda": "place-menores::17287852",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17219719": {
+"se_queda": "place-menores::17287836",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17220562": {
+"se_queda": "place-menores::17287846",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17236090": {
+"se_queda": "place-menores::17287727",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17244970": {
+"se_queda": "place-menores::19222672",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17235890": {
+"se_queda": "place-menores::17287703",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17316635": {
+"se_queda": "place-menores::17806533",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17446209": {
+"se_queda": "place-menores::17454753",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17478514": {
+"se_queda": "place-menores::17446962",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::17445792": {
+"se_queda": "place-menores::17454299",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17462184": {
+"se_queda": "place-menores::18576228",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17462242": {
+"se_queda": "place-menores::18522551",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17462698": {
+"se_queda": "place-menores::17727891",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17545130": {
+"se_queda": "place-menores::19106427",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17552551": {
+"se_queda": "place-menores::17576687",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17632056": {
+"se_queda": "place-menores::18586549",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17632096": {
+"se_queda": "place-menores::18576119",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17640880": {
+"se_queda": "place-menores::18586252",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17640903": {
+"se_queda": "place-menores::18586393",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17640921": {
+"se_queda": "place-menores::18576324",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17648615": {
+"se_queda": "place-menores::18586155",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17656829": {
+"se_queda": "place-menores::18512409",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17668169": {
+"se_queda": "place-menores::18586079",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17676131": {
+"se_queda": "place-menores::17712709",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17676140": {
+"se_queda": "place-menores::17712785",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17676153": {
+"se_queda": "place-menores::17713000",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17676177": {
+"se_queda": "place-menores::17728533",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17691514": {
+"se_queda": "place-menores::17736568",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17691538": {
+"se_queda": "place-menores::17728507",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17699628": {
+"se_queda": "place-menores::17798541",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17699708": {
+"se_queda": "place-menores::17799915",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17699796": {
+"se_queda": "place-menores::17800025",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17699847": {
+"se_queda": "place-menores::17792396",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17691453": {
+"se_queda": "place-menores::17792419",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17691465": {
+"se_queda": "place-menores::17736170",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17691472": {
+"se_queda": "place-menores::17736414",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17691492": {
+"se_queda": "place-menores::17736502",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17712421": {
+"se_queda": "place-menores::17832359",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17712454": {
+"se_queda": "place-menores::17821147",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17712485": {
+"se_queda": "place-menores::17822264",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17712509": {
+"se_queda": "place-menores::17814983",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17825461": {
+"se_queda": "place-menores::17828243",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17869465": {
+"se_queda": "place-menores::17920123",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17887646": {
+"se_queda": "place-menores::17893290",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17887573": {
+"se_queda": "place-menores::17893238",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::17887606": {
+"se_queda": "place-menores::17893270",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18016821": {
+"se_queda": "place-menores::18030004",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18016863": {
+"se_queda": "place-menores::18029975",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18017485": {
+"se_queda": "place-menores::18029897",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18030087": {
+"se_queda": "place-menores::18727557",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::18030220": {
+"se_queda": "place-menores::18800293",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::18070544": {
+"se_queda": "place-menores::18078196",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18071593": {
+"se_queda": "place-menores::18071564",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::18114327": {
+"se_queda": "place-menores::18464882",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18114377": {
+"se_queda": "place-menores::18464824",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18132335": {
+"se_queda": "place-menores::18139849",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18140157": {
+"se_queda": "place-menores::18139710",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18200167": {
+"se_queda": "place-menores::18196079",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18237250": {
+"se_queda": "place-menores::19223750",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18237643": {
+"se_queda": "place-menores::19224024",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18248888": {
+"se_queda": "place-menores::18264574",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18344215": {
+"se_queda": "place-menores::18472643",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18344380": {
+"se_queda": "place-menores::18567873",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18463150": {
+"se_queda": "place-menores::18481707",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18531679": {
+"se_queda": "place-menores::18544699",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18531819": {
+"se_queda": "place-menores::18544836",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18531950": {
+"se_queda": "place-menores::18544747",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18694678": {
+"se_queda": "place-menores::20086174",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18694921": {
+"se_queda": "place-menores::20086263",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18708906": {
+"se_queda": "place-menores::20086112",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18708966": {
+"se_queda": "place-menores::20086141",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18709027": {
+"se_queda": "place-menores::20086183",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18717487": {
+"se_queda": "place-menores::18717394",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18717580": {
+"se_queda": "place-menores::18727502",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18749118": {
+"se_queda": "place-menores::18778668",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18749435": {
+"se_queda": "place-menores::18791917",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18749720": {
+"se_queda": "place-menores::18778696",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18779057": {
+"se_queda": "place-menores::20998386",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18873648": {
+"se_queda": "place-menores::19492575",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18873703": {
+"se_queda": "place-menores::19492628",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18873790": {
+"se_queda": "place-menores::19492665",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18873897": {
+"se_queda": "place-menores::19492777",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::18874003": {
+"se_queda": "place-menores::19492840",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18901288": {
+"se_queda": "place-menores::19283538",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18901294": {
+"se_queda": "place-menores::19283532",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18901302": {
+"se_queda": "place-menores::19283517",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18901314": {
+"se_queda": "place-menores::19283491",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18901318": {
+"se_queda": "place-menores::19283500",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18901321": {
+"se_queda": "place-menores::19283460",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18901359": {
+"se_queda": "place-menores::19777251",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18946868": {
+"se_queda": "place-menores::19107336",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961055": {
+"se_queda": "place-menores::19125992",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961076": {
+"se_queda": "place-menores::19126116",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961098": {
+"se_queda": "place-menores::19126127",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961117": {
+"se_queda": "place-menores::19126159",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961132": {
+"se_queda": "place-menores::19126230",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961147": {
+"se_queda": "place-menores::19126250",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961172": {
+"se_queda": "place-menores::19126269",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18961193": {
+"se_queda": "place-menores::19126284",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18969320": {
+"se_queda": "place-menores::19106451",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18969341": {
+"se_queda": "place-menores::19106524",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18969430": {
+"se_queda": "place-menores::19107007",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18969583": {
+"se_queda": "place-menores::19107116",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977537": {
+"se_queda": "place-menores::19022779",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977538": {
+"se_queda": "place-menores::19023054",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977540": {
+"se_queda": "place-menores::19023068",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977543": {
+"se_queda": "place-menores::19023087",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977545": {
+"se_queda": "place-menores::19023102",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977547": {
+"se_queda": "place-menores::19023112",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977552": {
+"se_queda": "place-menores::19023123",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977554": {
+"se_queda": "place-menores::19023152",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977556": {
+"se_queda": "place-menores::19023177",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977561": {
+"se_queda": "place-menores::19023185",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977565": {
+"se_queda": "place-menores::19023191",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977567": {
+"se_queda": "place-menores::19023231",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977571": {
+"se_queda": "place-menores::19023195",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977572": {
+"se_queda": "place-menores::19023205",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977575": {
+"se_queda": "place-menores::19023247",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977577": {
+"se_queda": "place-menores::19023253",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977582": {
+"se_queda": "place-menores::19023261",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977618": {
+"se_queda": "place-menores::19023266",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977715": {
+"se_queda": "place-menores::19023272",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977729": {
+"se_queda": "place-menores::19023279",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::18977740": {
+"se_queda": "place-menores::19023307",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977749": {
+"se_queda": "place-menores::19023311",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18977759": {
+"se_queda": "place-menores::19023323",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::18993824": {
+"se_queda": "place-menores::19039472",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19006050": {
+"se_queda": "place-menores::19063382",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::19006167": {
+"se_queda": "place-menores::19063450",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::19023652": {
+"se_queda": "place-menores::20086076",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19055398": {
+"se_queda": "place-menores::19107411",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19055570": {
+"se_queda": "place-menores::19107603",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19159389": {
+"se_queda": "place-menores::19169339",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19213273": {
+"se_queda": "place-menores::19212642",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19262866": {
+"se_queda": "place-menores::19284431",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19538875": {
+"se_queda": "place-menores::19408153",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::19453469": {
+"se_queda": "place-menores::19473325",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19508646": {
+"se_queda": "place-menores::21048868",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::19623499": {
+"se_queda": "place-menores::20735323",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::19719536": {
+"se_queda": "place-menores::19796777",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19789450": {
+"se_queda": "place-menores::20314449",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::19969767": {
+"se_queda": "place-menores::20667613",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20135341": {
+"se_queda": "place-menores::20423976",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20245004": {
+"se_queda": "place-menores::20873793",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::20283987": {
+"se_queda": "place-menores::20391013",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::20294976": {
+"se_queda": "place-menores::21000716",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::20402205": {
+"se_queda": "place-menores::20402098",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::20509326": {
+"se_queda": "place-menores::20951550",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509346": {
+"se_queda": "place-menores::20951596",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509383": {
+"se_queda": "place-menores::20951562",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509423": {
+"se_queda": "place-menores::20951973",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509471": {
+"se_queda": "place-menores::20952050",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509163": {
+"se_queda": "place-menores::20951482",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509183": {
+"se_queda": "place-menores::20951484",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509197": {
+"se_queda": "place-menores::20951490",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509210": {
+"se_queda": "place-menores::20951495",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509234": {
+"se_queda": "place-menores::20951507",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509247": {
+"se_queda": "place-menores::20951518",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509258": {
+"se_queda": "place-menores::20951523",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20509301": {
+"se_queda": "place-menores::20951542",
+"motivo": "mismo número de expediente escrito de otra forma"
+},
+"place-menores::20560032": {
+"se_queda": "place-menores::20793066",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560044": {
+"se_queda": "place-menores::20793070",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560053": {
+"se_queda": "place-menores::20793072",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560058": {
+"se_queda": "place-menores::20793082",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560091": {
+"se_queda": "place-menores::20793090",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560129": {
+"se_queda": "place-menores::20793096",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560142": {
+"se_queda": "place-menores::20793104",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560149": {
+"se_queda": "place-menores::20793106",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560153": {
+"se_queda": "place-menores::20793109",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560155": {
+"se_queda": "place-menores::20793114",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560158": {
+"se_queda": "place-menores::20803354",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560170": {
+"se_queda": "place-menores::20793122",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560188": {
+"se_queda": "place-menores::20793126",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560195": {
+"se_queda": "place-menores::20793129",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560201": {
+"se_queda": "place-menores::20793131",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560208": {
+"se_queda": "place-menores::20793134",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560266": {
+"se_queda": "place-menores::20793210",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560272": {
+"se_queda": "place-menores::20793216",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560288": {
+"se_queda": "place-menores::20793220",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560300": {
+"se_queda": "place-menores::20793229",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560307": {
+"se_queda": "place-menores::20793238",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560320": {
+"se_queda": "place-menores::20793243",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560366": {
+"se_queda": "place-menores::20793255",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560381": {
+"se_queda": "place-menores::20793262",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560402": {
+"se_queda": "place-menores::20793272",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560427": {
+"se_queda": "place-menores::20793280",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560435": {
+"se_queda": "place-menores::20784032",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560446": {
+"se_queda": "place-menores::20784047",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560456": {
+"se_queda": "place-menores::20784060",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560465": {
+"se_queda": "place-menores::20784068",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560468": {
+"se_queda": "place-menores::20784079",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560489": {
+"se_queda": "place-menores::20784088",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560499": {
+"se_queda": "place-menores::20784095",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560507": {
+"se_queda": "place-menores::20784100",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560513": {
+"se_queda": "place-menores::20784107",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560523": {
+"se_queda": "place-menores::20784113",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560555": {
+"se_queda": "place-menores::20784122",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560563": {
+"se_queda": "place-menores::20784119",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560566": {
+"se_queda": "place-menores::20784123",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560580": {
+"se_queda": "place-menores::20784137",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560624": {
+"se_queda": "place-menores::20784141",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560632": {
+"se_queda": "place-menores::20784144",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560655": {
+"se_queda": "place-menores::20784149",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20560851": {
+"se_queda": "place-menores::20784157",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20561142": {
+"se_queda": "place-menores::20784164",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20561151": {
+"se_queda": "place-menores::20784175",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20561198": {
+"se_queda": "place-menores::20784201",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20561210": {
+"se_queda": "place-menores::20784197",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20561213": {
+"se_queda": "place-menores::20784190",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20562299": {
+"se_queda": "place-menores::20784130",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582512": {
+"se_queda": "place-menores::20793039",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582518": {
+"se_queda": "place-menores::20793040",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582520": {
+"se_queda": "place-menores::20793046",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582524": {
+"se_queda": "place-menores::20784029",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582527": {
+"se_queda": "place-menores::20784033",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582536": {
+"se_queda": "place-menores::20784048",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582539": {
+"se_queda": "place-menores::20784052",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582546": {
+"se_queda": "place-menores::20784056",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582549": {
+"se_queda": "place-menores::20784061",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582568": {
+"se_queda": "place-menores::20784114",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582569": {
+"se_queda": "place-menores::20784118",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582571": {
+"se_queda": "place-menores::20793058",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20582573": {
+"se_queda": "place-menores::20793060",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20598716": {
+"se_queda": "place-menores::20784159",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20694163": {
+"se_queda": "place-menores::20802847",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::20762556": {
+"se_queda": "place-menores::20998202",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::20762574": {
+"se_queda": "place-menores::21022715",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::20812521": {
+"se_queda": "place-menores::20902037",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::20964287": {
+"se_queda": "place-menores::20973709",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::21000399": {
+"se_queda": "place-menores::21031048",
+"motivo": "mismo objeto y expediente"
+},
+"place-menores::21049496": {
+"se_queda": "place-menores::21057310",
+"motivo": "mismo expediente, objeto parecido"
+},
+"place-menores::21126854": {
+"se_queda": "place-menores::21126614",
+"motivo": "mismo objeto y expediente"
 }
+},
+"revisados": {
+"place-menores::16874854": {
+"se_queda": "place-menores::16955334",
+"motivo": "misma obra, mismo día e importe; el expediente está escrito de otra forma",
+"municipio": "Majadahonda"
+},
+"place-menores::14160555": {
+"se_queda": "place-menores::14308922",
+"motivo": "misma obra publicada por dos áreas del Ayuntamiento",
+"municipio": "Majadahonda"
+},
+"place-menores::16750026": {
+"se_queda": "place-menores::16486700",
+"motivo": "contrato y su factura, publicados como dos contratos",
+"municipio": "Majadahonda"
+},
+"place-menores::12139098": {
+"se_queda": "place-menores::13517378",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::12139055": {
+"se_queda": "place-menores::13366798",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::12139043": {
+"se_queda": "place-menores::13366698",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::12148738": {
+"se_queda": "place-menores::13336068",
+"motivo": "mismo espectáculo, mismo día e importe",
+"municipio": "Majadahonda"
+},
+"place-menores::12138967": {
+"se_queda": "place-menores::13366755",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::12139070": {
+"se_queda": "place-menores::13217090",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::12139065": {
+"se_queda": "place-menores::13366715",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::12139087": {
+"se_queda": "place-menores::13517561",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::12138982": {
+"se_queda": "place-menores::13366745",
+"motivo": "misma actuación navideña de 2022, publicada en febrero y otra vez en septiembre u octubre de 2023",
+"municipio": "Majadahonda"
+},
+"place-menores::16887684": {
+"se_queda": "place-menores::17911115",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::17137345": {
+"se_queda": "place-menores::17668199",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::16310648": {
+"se_queda": "place-menores::16363618",
+"motivo": "contrato y su factura, publicados como dos contratos",
+"municipio": "Majadahonda"
+},
+"place-menores::11814568": {
+"se_queda": "place-menores::11851876",
+"motivo": "mismo objeto, empresa e importe con dos expedientes",
+"municipio": "Majadahonda"
+},
+"place-menores::19728552": {
+"se_queda": "place-menores::20952920",
+"motivo": "mismo objeto, empresa e importe con dos expedientes",
+"municipio": "Majadahonda"
+},
+"place-menores::19728497": {
+"se_queda": "place-menores::20952858",
+"motivo": "mismo objeto, empresa e importe con dos expedientes",
+"municipio": "Majadahonda"
+},
+"place-menores::19728580": {
+"se_queda": "place-menores::20952975",
+"motivo": "mismo objeto, empresa e importe con dos expedientes",
+"municipio": "Majadahonda"
+},
+"place-menores::15998768": {
+"se_queda": "place-menores::16485542",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::15970360": {
+"se_queda": "place-menores::16433592",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::15927007": {
+"se_queda": "place-menores::16750445",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::15926836": {
+"se_queda": "place-menores::16750534",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::15951294": {
+"se_queda": "place-menores::16452677",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::15782757": {
+"se_queda": "place-menores::15951409",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::19031728": {
+"se_queda": "place-menores::19032810",
+"motivo": "mismo número de expediente y mismo importe; cambia la fecha o el objeto",
+"municipio": "Majadahonda"
+},
+"place-menores::15998285": {
+"se_queda": "place-menores::16534666",
+"motivo": "mismo expediente y mismo total con IVA; cambia la base",
+"municipio": "Majadahonda"
 }
+},
+"regla_revisados": "parejas comprobadas a mano el 19-12-2026 en los ficheros oficiales (Majadahonda): contrato y factura, o contrato publicado dos veces, con expedientes o fechas distintos. La regla automática nunca junta expedientes distintos."
 }

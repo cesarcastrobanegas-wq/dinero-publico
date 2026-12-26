@@ -12,7 +12,8 @@ Decisiones (propuestas el 2026-09-29 y aplicadas al conectar el feed el 2026-09-
   DIR3 del órgano (L01<INE><dígito>) o de su NIF (P<INE>00<letra>), aprendido de los contratos que sí se asignaron
   por nombre. Las entidades locales menores (DIR3 L04..., NIF propio) NO se asignan al municipio: son otra entidad.
 - Importe: el SIN IVA del feed (TaxExclusiveAmount del adjudicado, 99,4 % de cobertura). Se guarda también el
-  importe con IVA en `import_con_iva`, solo para emparejar duplicados con fuentes propias (ver app.py).
+  importe con IVA en `import_con_iva`, para emparejar duplicados con fuentes propias (ver app.py), y desde el
+  19-12-2026 el presupuesto de licitación (`presupuesto_sin_iva`, `presupuesto_con_iva`). Se guardan, no se enseñan.
 - Duplicados con fuentes propias: los resuelve app.py al cargar (_cargar_contratos_menores_place: manda la fuente
   propia), no este script.
 - Ventana: adjudicación desde MENORES_DESDE_FECHA (2021-09-01). Cada ZIP mensual trae los contratos ACTUALIZADOS ese
@@ -157,10 +158,13 @@ def parsear(e):
     wp = _g(r"<cac:WinningParty>(.*?)</cac:WinningParty>", e)
     alt = _g(r"<cac:AwardedTenderedProject>(.*?)</cac:AwardedTenderedProject>", e)
     pp = _g(r"<cac:ProcurementProject>(.*?)</cac:ProcurementProject>", e)
+    presupuesto = _g(r"<cac:BudgetAmount>(.*?)</cac:BudgetAmount>", pp)
     return {
         "id": _g(r"<id>[^<]*/(\d+)</id>", e) or _g(r"<id>([^<]+)</id>", e),
         "updated": _g(r"<updated>([^<]+)</updated>", e),
-        "titulo": _g(r"<title>([^<]*)</title>", e),
+        # 15-12-2026: sin los saltos de línea codificados («...municipal.&#xD;»), como app.sin_saltos_codificados
+        "titulo": re.sub(r"\s{2,}", " ", re.sub(r"(?:&amp;|&)#(?:[xX]0*[dDaA9]|0*1[03]|0*9);", " ",
+                                                 _g(r"<title>([^<]*)</title>", e))).strip(),
         "organo": _g(r"<cac:PartyName>\s*<cbc:Name>([^<]+)</cbc:Name>", propio),
         "dir3": _g(r'<cbc:ID schemeName="DIR3">([^<]+)</cbc:ID>', propio),
         "nif_org": _g(r'<cbc:ID schemeName="NIF">([^<]+)</cbc:ID>', propio),
@@ -169,6 +173,9 @@ def parsear(e):
         "fecha": _g(r"<cbc:AwardDate>([^<]+)</cbc:AwardDate>", e)[:10],
         "sin_iva": _num(_g(r'<cbc:TaxExclusiveAmount currencyID="EUR">([^<]+)<', alt)),
         "con_iva": _num(_g(r'<cbc:PayableAmount currencyID="EUR">([^<]+)<', alt)),
+        # 19-12-2026 (encargo de César): presupuesto de licitación, sin y con IVA. Solo se guarda; no se enseña.
+        "pres_sin_iva": _num(_g(r'<cbc:TaxExclusiveAmount currencyID="EUR">([^<]+)<', presupuesto)),
+        "pres_con_iva": _num(_g(r'<cbc:TotalAmount currencyID="EUR">([^<]+)<', presupuesto)),
         "adj": _g(r"<cac:PartyName>\s*<cbc:Name>([^<]+)</cbc:Name>", wp),
         "nif_adj": _g(r"<cac:PartyIdentification>\s*<cbc:ID[^>]*>([^<]+)</cbc:ID>", wp),
         "tipo": TIPOS.get(_g(r"<cbc:TypeCode[^>]*>([^<]+)</cbc:TypeCode>", pp), ""),
@@ -239,9 +246,38 @@ def _termina_en(x, par):
                           (x or "").strip()))
 
 
+# 19-12-2026 (Majadahonda): hay ayuntamientos que escriben el nombre de la empresa detrás del número de expediente, y al
+# volver a publicar el contrato lo escriben de otra forma («PO-2024/18 DYSEGNA» / «PO-2024/18 DYSEGNA 1983 S.A.»).
+_EXP_CON_COLA = re.compile(rf"^(.*?(?<!\d)(?:{_ANIO_EXP}\s*[/\-]\s*\d+|\d+\s*[/\-]\s*{_ANIO_EXP}))\s+(\S.*)$", re.S)
+
+
+def _palabras_nombre(x):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (x or "").upper())
+    return {w[:5] for w in re.findall(r"[A-Z0-9]{3,}", "".join(c for c in t if not unicodedata.combining(c)))
+            if w not in ("SLU", "SAU", "SLL", "SLP", "UTE", "SOCIEDAD", "LIMITADA", "ANONIMA")}
+
+
+def exp_sin_empresa(exp, adj):
+    """El expediente sin el nombre de la adjudicataria, si lo lleva detrás del número y el año. Solo se quita cuando la
+    mayoría de las palabras de detrás son de ese nombre: «729/2024 lote B» o «37/2024 bis» se quedan como están."""
+    m = _EXP_CON_COLA.match((exp or "").strip())
+    if not m:
+        return exp or ""
+    cola, nombre = _palabras_nombre(m.group(2)), _palabras_nombre(adj)
+    return m.group(1) if cola and 2 * len(cola & nombre) > len(cola) else exp
+
+
+def nif_clave(nif):
+    """NIF para agrupar: sin signos y sin el «ES» del NIF-IVA («ESA28152767» = «A28152767»)."""
+    return re.sub(r"^ES(?=[A-Z0-9]\d{7}[A-Z0-9]$)", "", re.sub(r"[^A-Z0-9]", "", (nif or "").upper()))
+
+
 def mismo_contrato_repetido(a, b):
     """Motivo (texto) si a y b son el mismo contrato publicado dos veces; None si no. a y b llevan "exp" y "titulo"
-    (y "sin_iva" si se conoce)."""
+    (y "sin_iva" y "adj" si se conocen)."""
+    a = dict(a, exp=exp_sin_empresa(a.get("exp"), a.get("adj")))
+    b = dict(b, exp=exp_sin_empresa(b.get("exp"), b.get("adj")))
     ea, eb = _nexp(a.get("exp")), _nexp(b.get("exp"))
     if not ea or not eb:
         return None
@@ -389,6 +425,29 @@ class Asignador:
         return (self.nombre_a_municipio(r["ciudad"], prov) if prov and r["ciudad"] else None), prov
 
 
+# Repetidos ya decididos (14-10-2026; desde el 19-12-2026 lo actualiza este script en cada generación). Solo lleva
+# identificadores de PLACE. La web (app._archivar_duplicados_feed_place) archiva esas filas: la carga del feed solo añade
+# y actualiza, así que sin esta lista un repetido que ya estaba en la base seguía contando aunque aquí se descartara.
+#   "sobrantes": los que encuentra la regla automática (mismo_contrato_repetido);
+#   "revisados": parejas comprobadas a mano (contrato y su factura con expedientes distintos). No se tocan solas.
+DUPLICADOS_FILE = os.path.join(BASE_DIR, "place_menores_duplicados.json")
+
+
+def leer_duplicados():
+    try:
+        with open(DUPLICADOS_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"sobrantes": {}}
+
+
+def actualizar_duplicados(d, nuevos, se_publican):
+    """Añade a la lista `nuevos` ({id: {"se_queda", "motivo"}}) y quita de "sobrantes" los que ahora sí se publican (al
+    actualizarse en PLACE, el que sobraba puede pasar a ser el que se queda: sin esto se archivarían los dos)."""
+    s = {**d.get("sobrantes", {}), **nuevos}
+    return {**d, "sobrantes": {k: v for k, v in s.items() if k not in se_publican}}
+
+
 def fase_generar(meses, zips, A):
     asg = Asignador(A)
     faltan = [m for m in meses if not ruta_zip(zips, m)]
@@ -468,20 +527,39 @@ def fase_generar(meses, zips, A):
     racimos = collections.defaultdict(list)
     for k, (m, prov) in asignado.items():
         r = ultimo[k]
-        racimos[(m, prov, re.sub(r"[^A-Z0-9]", "", (r["nif_adj"] or "").upper()), r["sin_iva"], r["fecha"])].append(k)
+        racimos[(m, prov, nif_clave(r["nif_adj"]), r["sin_iva"], r["fecha"])].append(k)
     repetidos = collections.Counter()
+    lista = leer_duplicados()
+    encontrados = {}
+    for clave_id, v in lista.get("revisados", {}).items():
+        k, q = clave_id.split("::")[-1], v["se_queda"].split("::")[-1]
+        if k in asignado and q in asignado:
+            asignado.pop(k)
+            repetidos["revisado a mano"] += 1
+            for ks in racimos.values():
+                if k in ks:
+                    ks.remove(k)
     for clave, ks in racimos.items():
         if len(ks) < 2 or not clave[2]:
             continue
         quedan = []
         for k in sorted(ks, key=lambda k: ultimo[k]["updated"], reverse=True):
-            motivo = next((mm for mm in (mismo_contrato_repetido(ultimo[k], ultimo[q]) for q in quedan) if mm), None)
+            motivo, q = next(((mm, q) for q in quedan for mm in [mismo_contrato_repetido(ultimo[k], ultimo[q])] if mm),
+                             (None, None))
             if motivo:
                 asignado.pop(k, None)
                 repetidos[motivo] += 1
+                encontrados[f"{FUENTE}::{k}"] = {"se_queda": f"{FUENTE}::{q}", "motivo": motivo}
             else:
                 quedan.append(k)
     log(f"repetidos dentro del feed: {sum(repetidos.values())} descartados {dict(repetidos)}")
+    nueva = actualizar_duplicados(lista, encontrados, {f"{FUENTE}::{k}" for k in asignado})
+    if nueva["sobrantes"] != lista.get("sobrantes"):
+        nueva["generado"] = time.strftime("%Y-%m-%d")
+        with open(DUPLICADOS_FILE + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+            json.dump(nueva, f, ensure_ascii=False, indent=0)
+        os.replace(DUPLICADOS_FILE + ".tmp", DUPLICADOS_FILE)
+        log(f"lista de repetidos: {len(lista.get('sobrantes', {}))} -> {len(nueva['sobrantes'])}")
 
     por_anio = collections.defaultdict(list)
     fuera = collections.Counter()
@@ -493,7 +571,9 @@ def fase_generar(meses, zips, A):
         por_anio[r["fecha"][:7]].append({
             "id": f"{FUENTE}::{k}", "municipio": m, "provincia": prov, "fuente": FUENTE,
             "organisme": r["organo"], "adjudicatari": r["adj"], "nif": r["nif_adj"],
-            "import_num": r["sin_iva"], "import_con_iva": r["con_iva"], "data_adjudicacio": r["fecha"],
+            "import_num": r["sin_iva"], "import_con_iva": r["con_iva"],
+            "presupuesto_sin_iva": r["pres_sin_iva"], "presupuesto_con_iva": r["pres_con_iva"],
+            "data_adjudicacio": r["fecha"],
             "tipus_contracte": r["tipo"], "descripcio": r["titulo"], "codi_cpv": r["cpv"],
             "exercici": r["fecha"][:4]})
     log(f"fuera de alcance (agregador regional propio): {dict(fuera)}")

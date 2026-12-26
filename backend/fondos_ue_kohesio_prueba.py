@@ -18,6 +18,7 @@ import os
 import socket
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -107,7 +108,7 @@ def main():
     ok(F._k_importe(["239977467,04"]) == F._k_importe("+239977467.04"), "importe de la lista y de la ficha, igual")
 
     # 3) generar con Kohesio bloqueado: sale con las demás y la marca dice por qué
-    d = tempfile.mkdtemp(prefix="fondos_ue_prueba_")
+    d = temporal_pruebas.mkdtemp(prefix="fondos_ue_prueba_")
     ruta = os.path.join(d, "fondos_ue.ndjson.gz")
     reales = F.descargar_cohesion, F.descargar_cordis, F.descargar_kohesio, F.descargar_mrr100
     fila = lambda i, fuente: {"id": f"{fuente}-{i}", "fuente": fuente, "importe_num": 1000.0, "ambito": "provincia",

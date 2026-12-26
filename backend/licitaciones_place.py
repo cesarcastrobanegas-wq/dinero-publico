@@ -242,6 +242,61 @@ def _requisitos(tt):
     return r
 
 
+# Garantías y criterios de adjudicación (21-12-2026, informe para empresas: lo que una empresa mira antes de decidir si
+# se presenta). Medido el 21-12 en una página del Atom en vivo: garantías en TenderingTerms (nunca en los lotes),
+# criterios en TenderingTerms/AwardingTerms y, a veces, solo en los lotes. GuaranteeTypeCode: 1 provisional,
+# 2 definitiva, 3 complementaria. El peso (WeightNumeric) lo escribe cada órgano: unos en porcentaje y otros en puntos,
+# así que el informe solo da porcentajes cuando los pesos suman 100.
+TIPOS_GARANTIA = {"1": "provisional", "2": "definitiva", "3": "complementaria"}
+_RE_GARANTIA = re.compile(r"<cac:RequiredFinancialGuarantee>(.*?)</cac:RequiredFinancialGuarantee>", re.S)
+_RE_CRITERIO = re.compile(r"<cac:AwardingCriteria>(.*?)</cac:AwardingCriteria>", re.S)
+_RE_FONDO = re.compile(r"<(?:[\w-]+:)?FundingProgramCode\b[^>]*>\s*([^<\s]+)\s*<")
+FONDOS_UE = ("PRTR", "FEDER", "FSE+", "FEADER", "FEMP", "REU", "OFE", "EU")     # = FONDOS_UE_CODIGOS de app.py
+_RE_SDA = re.compile(r"^\s*SDA\b|sistema\s+din[aá]mico\s+de\s+adquisici", re.I)
+
+
+def _num(txt):
+    try:
+        v = float((txt or "").replace(",", "."))
+        return v if v >= 0 else None
+    except ValueError:
+        return None
+
+
+def _garantias(tt):
+    """[[tipo, porcentaje o None, importe o None], ...] de un bloque TenderingTerms."""
+    res = []
+    for g in _RE_GARANTIA.findall(tt):
+        tipo = _tag("GuaranteeTypeCode", g)
+        if tipo not in TIPOS_GARANTIA:
+            continue
+        pct = _num(_tag("AmountRate", g))
+        imp = _importe(_tag("LiabilityAmount", g))
+        if pct is None and imp is None:
+            continue
+        res.append([tipo, pct, imp])
+    return res
+
+
+def _criterios(x):
+    """[[OBJ|SUBJ, peso o None, descripción corta], ...] de los AwardingCriteria de un bloque (como mucho 15)."""
+    res = []
+    for c in _RE_CRITERIO.findall(x)[:15]:
+        tipo = _tag("AwardingCriteriaTypeCode", c).upper()
+        if tipo not in ("OBJ", "SUBJ"):
+            continue
+        res.append([tipo, _num(_tag("WeightNumeric", c)), " ".join(_tag("Description", c).split())[:90]])
+    return res
+
+
+def _fondos(e, titulo):
+    """Fondos europeos declarados en la licitación, como en /fondos-ue (las invitaciones de un SDA no cuentan)."""
+    if _RE_SDA.search(titulo or ""):
+        return []
+    vistos = {c.strip().upper() for c in _RE_FONDO.findall(e)}
+    return [c for c in FONDOS_UE if c in vistos]
+
+
 def _lote(lo):
     pp = _bloque("ProcurementProject", lo)
     nuts = _tag("CountrySubentityCode", _bloque("RealizedLocation", pp))
@@ -311,6 +366,12 @@ def analizar_entrada(e):
         "sara": {"true": True, "false": False}.get(_tag("OverThresholdIndicator", tp).lower()),
         "pliegos": pliegos(e),
     })
+    tt = _bloque("TenderingTerms", sin_lotes)
+    crit = _criterios(tt)
+    if not crit:                 # criterios solo en los lotes: los del primero que los traiga
+        crit = next((c for c in (_criterios(_bloque("TenderingTerms", lo)) for lo in _RE_LOTE.findall(e)) if c), [])
+        r["crit_lote"] = bool(crit)
+    r.update({"gar": _garantias(tt), "crit": crit, "fondos": _fondos(e, r["titulo"])})
     return r
 
 
@@ -333,7 +394,7 @@ def pliegos(e):
 def requisitos_json(r):
     """Lo que el filtro por empresa necesita y la tabla no tiene en columnas propias, en JSON compacto."""
     d = {k: r[k] for k in ("nuts", "cp_organo", "cpvs", "duracion_meses", "prorrogas", "req", "lotes_detalle",
-                           "pliegos", "plazo_sin_hora")
+                           "pliegos", "plazo_sin_hora", "gar", "crit", "crit_lote", "fondos")
          if r.get(k)}
     if r.get("sara") is not None:       # False también cuenta: es el caso de la exención de nueva creación
         d["sara"] = r["sara"]

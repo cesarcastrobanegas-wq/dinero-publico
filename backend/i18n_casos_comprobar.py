@@ -17,12 +17,13 @@ import os
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main():
-    tmp = tempfile.mkdtemp(prefix="casos_i18n_")
+    tmp = temporal_pruebas.mkdtemp(prefix="casos_i18n_")
     sqlite3.connect(os.path.join(tmp, "cache.db")).close()      # base vacía: las piezas no dependen de los datos
     os.environ["DATA_DIR"] = tmp
     os.environ["HTTP_PROXY"] = os.environ["HTTPS_PROXY"] = "http://127.0.0.1:9"    # sin red
