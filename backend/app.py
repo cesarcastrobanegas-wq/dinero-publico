@@ -33434,6 +33434,14 @@ def _informe_gratis_textos():
     return privacidad_html, privacidad_txt + sufijo, aviso_txt, aviso_txt + sufijo
 
 
+_IG_CONTACTO = '<a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>'
+
+
+def _informe_gratis_saludo(sol):
+    """El nombre es opcional desde el 26-12-2026: sin él, «Hola:»."""
+    return _t("Hola, {nombre}:").format(nombre=sol["nombre"]) if sol["nombre"] else _t("Hola:")
+
+
 def _informe_gratis_sector_txt(sol):
     partes = []
     if sol.get("sector"):
@@ -33448,51 +33456,105 @@ _INFORME_GRATIS_CSS = """<style>
 .lesp-form textarea{font:inherit;padding:9px 10px;border:1px solid var(--border);border-radius:6px;background:var(--card-bg,#fff);color:inherit;min-height:84px;resize:vertical}
 .lesp-form .ig-ayuda{font-weight:400;font-size:13px;opacity:.8}
 .ig-opc{font-weight:400;opacity:.75}
+.lesp-form input[type=text],.lesp-form input[type=email],.lesp-form select,.lesp-form textarea{font-size:16px;width:100%;box-sizing:border-box;min-height:46px}
+.lesp-form [aria-invalid=true]{border:2px solid #b42318}
+.ig-aviso{border:1px solid #b42318;border-left-width:4px;border-radius:6px;padding:9px 12px;margin:14px 0;max-width:560px}
+.ig-recibes{margin:6px 0 12px;padding-left:22px;line-height:1.5}
+.ig-mas{border:1px solid var(--border);border-radius:6px;padding:10px 12px}
+.ig-mas summary{cursor:pointer;font-weight:600}.ig-mas[open] summary{margin-bottom:12px}
+.ig-mas label+label{margin-top:14px}
+.lesp-form button.ig-sugerencia{align-self:flex-start;background:none;color:#1b2f5c;text-decoration:underline;padding:4px 0;font-weight:400;font-size:14px}
+.lesp-form button.ig-sugerencia[hidden]{display:none}
+@media (max-width:640px){.lesp-form button[type=submit]{width:100%;min-height:50px;font-size:17px}}
 </style>"""
+
+# 26-12-2026: errores frecuentes al escribir el correo. Solo SUGIERE (un botón debajo del campo); no cambia nada solo. Un
+# correo mal escrito es una solicitud perdida: nunca llega el enlace de confirmación. Todo pasa en el navegador.
+_INFORME_GRATIS_JS = """<script>(function(){
+  var f = document.querySelector('form.lesp-form'); if (!f) return;
+  var c = f.elements.correo, b = document.getElementById('ig-sugerencia'), s = f.elements.sector, v = f.elements.cpv,
+      m = document.getElementById('ig-mas');
+  var mal = {'gmial.com':'gmail.com','gmai.com':'gmail.com','gamil.com':'gmail.com','gmal.com':'gmail.com','gmail.es':'gmail.com',
+             'gmail.co':'gmail.com','hotmial.com':'hotmail.com','hotmai.com':'hotmail.com','hotmal.com':'hotmail.com',
+             'outlok.com':'outlook.com','outlook.co':'outlook.com','yaho.es':'yahoo.es','yaho.com':'yahoo.com'};
+  function revisa() {
+    var t = c.value.trim(), i = t.lastIndexOf('@'), d = t.slice(i + 1).toLowerCase(), n = d.slice(-4) === '.con' ? d.slice(0, -1) + 'm' : d;
+    n = mal.hasOwnProperty(n) ? mal[n] : n;
+    b.hidden = i < 1 || n === d;
+    if (!b.hidden) { b.dataset.correo = t.slice(0, i + 1) + n; b.textContent = b.dataset.txt.replace('{correo}', b.dataset.correo); }
+  }
+  c.addEventListener('change', revisa);
+  b.addEventListener('click', function() { c.value = b.dataset.correo; b.hidden = true; });
+  function sector() { s.required = !v.value.trim(); if (s.value === 'otros') m.open = true; }
+  s.addEventListener('change', sector); v.addEventListener('input', sector); sector();
+})();</script>"""
 
 
 def _informe_gratis_form_html(datos=None, errores=()):
+    """26-12-2026 (encargo de César: que convierta): cuatro datos a la vista (empresa, correo, provincia y sector) y lo
+    demás, opcional, plegado; qué se recibe y cuándo, antes del formulario; cada error, junto a su campo."""
     datos = datos or {}
-    err = lambda k, txt: f'<span class="lesp-error" role="alert">{txt}</span>' if k in errores else ""
+    err = lambda k, txt: f'<span class="lesp-error" role="alert" id="ig-e-{k}">{txt}</span>' if k in errores else ""
+    primero = next((k for k in ("empresa", "correo", "provincia", "sector", "cpv", "privacidad") if k in errores), "")
+    mal = lambda k: ((f' aria-invalid="true" aria-describedby="ig-e-{k}"' if k in errores else "")
+                     + (" autofocus" if k == primero else ""))
     sel = lambda v, actual: " selected" if v == actual else ""
     sectores = "".join(f'<option value="{esc(c)}"{sel(c, datos.get("sector"))}>{esc(_t(e))}</option>'
                        for c, e, _p in IGRA.SECTORES)
     provincias = "".join(f'<option value="{esc(p)}"{sel(p, datos.get("provincia"))}>{esc(_t(p))}</option>'
                          for p in IGRA.PROVINCIAS)
     privacidad_html, _, aviso_txt, _ = _informe_gratis_textos()
-    aviso = (f'<p class="lesp-error" role="alert">{_t("Revisa los campos marcados.")}</p>' if errores else "")
+    aviso = ""
+    if "tope" in errores:
+        aviso = (f'<p class="lesp-error ig-aviso" role="alert">'
+                 f'{_t("Ahora mismo no podemos recoger tu solicitud porque han llegado muchas seguidas. Prueba dentro de una hora o escríbenos a {correo}.").format(correo=_IG_CONTACTO)}</p>')
+    elif errores:
+        aviso = f'<p class="lesp-error ig-aviso" role="alert">{_t("Revisa los campos marcados.")}</p>'
     opcional = f'<span class="ig-opc">({_t("opcional")})</span>'
+    # al volver con errores, lo que la persona ya había marcado sigue marcado; al entrar, las dos casillas van vacías
+    marca = lambda k: " checked" if errores and datos.get(k) else ""
+    abierto = " open" if "cpv" in errores or any(datos.get(k) for k in ("nombre", "cpv", "comentario")) else ""
     body = f"""{_LISTA_ESPERA_CSS}{_INFORME_GRATIS_CSS}<div class="static-page">
   <h1>{_t("Informe gratis de contratación pública para tu empresa")}</h1>
-  <p><b>{_t("¿Tu empresa trabaja o quiere trabajar con la Administración? Pide gratis un informe de contratación pública de tu sector y provincia.")}</b></p>
-  <p>{_t("El informe recoge las licitaciones abiertas de tu sector en tu provincia, qué empresas han ganado los últimos contratos y por cuánto, y qué administraciones contratan más. Hecho a la medida de tu sector y tu provincia, y te llega a tu correo en pocos días. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos.")}</p>
-  <p>{_t("Es gratis. El servicio de alertas e informes para empresas está en preparación.")}</p>
   {aviso}
+  <p><b>{_t("Qué recibes: un PDF de tu sector en tu provincia con")}</b></p>
+  <ul class="ig-recibes">
+    <li>{_t("las licitaciones abiertas y, de las que cierran antes, el plazo y los requisitos;")}</li>
+    <li>{_t("qué empresas ganan los contratos y por cuánto;")}</li>
+    <li>{_t("cuánto se baja la oferta, cuando hay datos suficientes;")}</li>
+    <li>{_t("qué administraciones contratan más.")}</li>
+  </ul>
+  <p><b>{_t("Cuándo: en 2 o 3 días laborables desde que confirmas tu correo.")}</b> {_t("Lo revisamos antes de enviarlo. Si eliges «Toda España» o una provincia del País Vasco, puede tardar algo más.")}</p>
   <form class="lesp-form" method="post" action="{IGRA.RUTA}">
-    <label>{_t("Tu nombre")} {err("nombre", _t("Escribe tu nombre."))}
-      <input type="text" name="nombre" maxlength="{IGRA.MAX_NOMBRE}" required autocomplete="name" value="{esc(datos.get("nombre", ""))}"></label>
     <label>{_t("Empresa")} {err("empresa", _t("Escribe el nombre de la empresa."))}
-      <input type="text" name="empresa" maxlength="{IGRA.MAX_EMPRESA}" required autocomplete="organization" value="{esc(datos.get("empresa", ""))}"></label>
-    <label>{_t("Correo electrónico")} {err("correo", _t("Escribe un correo válido."))}
-      <input type="email" name="correo" maxlength="120" required autocomplete="email" value="{esc(datos.get("correo", ""))}"></label>
+      <input type="text" name="empresa" maxlength="{IGRA.MAX_EMPRESA}" required autocomplete="organization"{mal("empresa")} value="{esc(datos.get("empresa", ""))}"></label>
+    <label>{_t("Correo electrónico")} {err("correo", _t("Escribe el correo completo, por ejemplo nombre@ejemplo.com."))}
+      <input type="email" name="correo" maxlength="120" required autocomplete="email" autocapitalize="none" spellcheck="false"{mal("correo")} value="{esc(datos.get("correo", ""))}">
+      <button type="button" class="ig-sugerencia" id="ig-sugerencia" hidden data-txt="{esc(_t("¿Querías escribir {correo}? Pulsa para cambiarlo."))}"></button></label>
     <label>{_t("Provincia")} {err("provincia", _t("Elige una provincia."))}
-      <select name="provincia" required><option value="">{_t("Elige una provincia")}</option>{provincias}</select></label>
+      <select name="provincia" required{mal("provincia")}><option value="">{_t("Elige una provincia")}</option>{provincias}</select></label>
     <label>{_t("Sector")} {err("sector", _t("Elige un sector o escribe un código CPV."))}
-      <select name="sector"><option value="">{_t("Elige un sector")}</option>{sectores}</select></label>
-    <label>{_t("Código CPV principal")} {opcional} {err("cpv", _t("El código CPV tiene de 2 a 8 cifras (por ejemplo, 45233000)."))}
-      <input type="text" name="cpv" maxlength="10" inputmode="numeric" pattern="[0-9]{{2,8}}(-[0-9])?" value="{esc(datos.get("cpv", ""))}">
-      <span class="ig-ayuda">{_t("Si lo conoces. Basta con el sector o con el CPV.")}</span></label>
-    <label>{_t("Comentario")} {opcional}
-      <textarea name="comentario" maxlength="{IGRA.MAX_COMENTARIO}" placeholder="{esc(_t("Por ejemplo, el tipo de contratos que te interesan."))}">{esc(datos.get("comentario", ""))}</textarea></label>
+      <select name="sector"{mal("sector")}><option value="">{_t("Elige un sector")}</option>{sectores}</select></label>
+    <details class="ig-mas" id="ig-mas"{abierto}><summary>{_t("Añadir más detalles")} {opcional}</summary>
+      <label>{_t("Tu nombre")} {opcional}
+        <input type="text" name="nombre" maxlength="{IGRA.MAX_NOMBRE}" autocomplete="name" value="{esc(datos.get("nombre", ""))}"></label>
+      <label>{_t("Código CPV principal")} {opcional} {err("cpv", _t("El código CPV tiene de 2 a 8 cifras (por ejemplo, 45233000)."))}
+        <input type="text" name="cpv" maxlength="10" inputmode="numeric" pattern="[0-9]{{2,8}}(-[0-9])?" title="{esc(_t("El código CPV tiene de 2 a 8 cifras (por ejemplo, 45233000)."))}"{mal("cpv")} value="{esc(datos.get("cpv", ""))}">
+        <span class="ig-ayuda">{_t("Si lo conoces. Basta con el sector o con el CPV.")}</span></label>
+      <label>{_t("Comentario")} {opcional}
+        <textarea name="comentario" maxlength="{IGRA.MAX_COMENTARIO}" placeholder="{esc(_t("Por ejemplo, el tipo de contratos que te interesan."))}">{esc(datos.get("comentario", ""))}</textarea></label>
+    </details>
     <div class="lesp-trampa" aria-hidden="true"><label>Web <input type="text" name="web" tabindex="-1" autocomplete="off"></label></div>
-    <p class="lesp-info">{_t("Responsable: César Castro Banegas. Usaremos tus datos solo para enviarte el informe y, si marcas la segunda casilla, para avisarte cuando el servicio esté disponible. Te pediremos que confirmes tu correo, y en cada mensaje podrás darte de baja con un clic.")}</p>
-    <label class="lesp-casilla"><input type="checkbox" name="privacidad" value="si" required>
+    <label class="lesp-casilla"><input type="checkbox" name="privacidad" value="si" required{mal("privacidad")}{marca("privacidad")}>
       <span>{privacidad_html} {err("privacidad", _t("Para pedir el informe tienes que aceptar la política de privacidad."))}</span></label>
-    <label class="lesp-casilla"><input type="checkbox" name="aviso_servicio" value="si">
+    <label class="lesp-casilla"><input type="checkbox" name="aviso_servicio" value="si"{marca("aviso_servicio")}>
       <span>{esc(aviso_txt)} {opcional}</span></label>
     <button type="submit">{_t("Pedir el informe gratis")}</button>
+    <p class="lesp-info">{_t("Responsable: César Castro Banegas. Usaremos tus datos solo para enviarte el informe y, si marcas la segunda casilla, para avisarte cuando el servicio esté disponible. Te pediremos que confirmes tu correo, y en cada mensaje podrás darte de baja con un clic.")}</p>
   </form>
-</div>"""
+  <p>{_t("Hecho a la medida de tu sector y tu provincia. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos.")}</p>
+  <p>{_t("Es gratis. El servicio de alertas e informes para empresas está en preparación.")}</p>
+</div>{_INFORME_GRATIS_JS}"""
     return _page_shell(_t("Informe gratis de contratación pública para empresas"), body,
                        description=_t("Pide gratis un informe de contratación pública de tu sector y provincia."),
                        og_path=IGRA.RUTA)
@@ -33503,6 +33565,7 @@ def _informe_gratis_revisa_html():
   <h1>{_t("Revisa tu correo")}</h1>
   <p>{_t("Si la dirección es correcta, te acabamos de enviar un mensaje con un enlace. Púlsalo para confirmar tu correo y te prepararemos el informe.")}</p>
   <p>{_t("Si no lo ves en unos minutos, mira en la carpeta de correo no deseado. Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días.")}</p>
+  <p>{_t("¿Te has equivocado al escribir el correo? {enlace}. ¿Sigue sin llegar? Escríbenos a {correo}.").format(enlace=f'<a href="{IGRA.RUTA}">' + _t("Pide el informe otra vez") + "</a>", correo=_IG_CONTACTO)}</p>
   <p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")} →</a></p>
 </div>"""
     return _page_shell(_t("Revisa tu correo"), body, og_path=IGRA.RUTA)
@@ -33535,7 +33598,7 @@ def _informe_gratis_payload(alm, sol, asunto, parrafos, boton=None):
 def _informe_gratis_correo_confirmacion(alm, sol):
     datos = _t("{empresa} ({sector}, {provincia})").format(empresa=sol["empresa"], sector=_informe_gratis_sector_txt(sol),
                                                            provincia=_t(sol["provincia"]))
-    parrafos = [_t("Hola, {nombre}:").format(nombre=sol["nombre"]),
+    parrafos = [_informe_gratis_saludo(sol),
                 _t("Has pedido en Dinero Público un informe gratis de contratación pública para {datos}.").format(datos=datos),
                 _t("Para confirmar tu dirección de correo, pulsa el botón. Sin confirmarla no haremos nada más y la solicitud se borrará sola en 7 días."),
                 _t("Si no lo has pedido tú, no hagas nada.")]
@@ -33546,8 +33609,8 @@ def _informe_gratis_correo_confirmacion(alm, sol):
 def _informe_gratis_correo_recibido(alm, sol):
     datos = _t("{empresa} ({sector}, {provincia})").format(empresa=sol["empresa"], sector=_informe_gratis_sector_txt(sol),
                                                            provincia=_t(sol["provincia"]))
-    parrafos = [_t("Hola, {nombre}:").format(nombre=sol["nombre"]),
-                _t("Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en unos días.").format(datos=datos)]
+    parrafos = [_informe_gratis_saludo(sol),
+                _t("Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en 2 o 3 días laborables.").format(datos=datos)]
     if sol["aviso_servicio"]:
         parrafos.append(_t("Como nos lo has pedido, también te avisaremos cuando el servicio de alertas e informes esté disponible."))
     parrafos.append(_t("Gracias por tu interés."))
@@ -33559,7 +33622,7 @@ def _informe_gratis_correo_aviso(sol):
     f = lambda ts: _ahora_madrid(ts).strftime("%d/%m/%Y %H:%M") if ts else "—"
     sector = IGRA.SECTOR_ETIQUETA.get(sol["sector"], sol["sector"]) or "—"
     cuerpo = (f"Nueva solicitud CONFIRMADA de informe gratis de contratación pública\n\n"
-              f"Nombre: {sol['nombre']}\nEmpresa: {sol['empresa']}\nCorreo: {sol['correo']}\n"
+              f"Nombre: {sol['nombre'] or '—'}\nEmpresa: {sol['empresa']}\nCorreo: {sol['correo']}\n"
               f"Provincia: {sol['provincia']}\nSector: {sector}\nCPV principal: {sol['cpv'] or '—'}\n"
               f"Comentario: {sol['comentario'] or '—'}\nIdioma: {sol['idioma']}\n\n"
               f"Alta: {f(sol['creado'])} · confirmada: {f(sol['confirmado'])} (hora peninsular)\n"
@@ -33690,7 +33753,7 @@ def _informe_gratis_correo_informe(alm, sol, pdf):
     """El correo con el informe (en el idioma de la persona), con el PDF adjunto y la baja de un clic."""
     datos = _t("{empresa} ({sector}, {provincia})").format(empresa=sol["empresa"], sector=_informe_gratis_sector_txt(sol),
                                                            provincia=_t(sol["provincia"]))
-    parrafos = [_t("Hola, {nombre}:").format(nombre=sol["nombre"]),
+    parrafos = [_informe_gratis_saludo(sol),
                 _t("Te enviamos adjunto el informe de contratación pública que pediste para {datos}.").format(datos=datos),
                 _t("Está hecho con datos públicos de la Plataforma de Contratación del Sector Público, los boletines oficiales y los contratos menores que publican los ayuntamientos. Comprueba siempre los pliegos en el anuncio oficial antes de presentarte a una licitación."),
                 _t("Si tienes cualquier duda, responde a este correo.")]
@@ -33781,6 +33844,8 @@ def _informe_gratis_post(path, params):
                                    _alertas_en_idioma(sol["idioma"], _informe_gratis_correo_confirmacion, alm, sol))
         elif motivo in ("tope", "tope_ip"):
             print(f"[informe-gratis] {motivo}: no se guarda", flush=True)
+            _code, h, b = _filtro_html(_informe_gratis_form_html(datos, ("tope",)))
+            return 429, h, b                         # 26-12-2026: antes decía «revisa tu correo» sin enviar nada
         return _redirect_resp(IGRA.RUTA + "/revisa")
     if path == IGRA.RUTA + "/confirmar":
         alm = _informe_gratis_almacen()
@@ -33793,7 +33858,7 @@ def _informe_gratis_post(path, params):
             _informe_gratis_enviar("recibido", sol["id"],
                                    _alertas_en_idioma(sol["idioma"], _informe_gratis_correo_recibido, alm, sol))
             _informe_gratis_encolar(sol["id"])          # 10-12-2026: se genera solo; NO se envía hasta el panel
-        return _alertas_pagina_simple(_t("Correo confirmado"), f'<div class="caja"><p>{_t("Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en unos días.")}</p><p class="sub">{_t("En cada correo tendrás un enlace para darte de baja con un clic.")}</p></div><p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")}</a></p>')
+        return _alertas_pagina_simple(_t("Correo confirmado"), f'<div class="caja"><p>{_t("Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en 2 o 3 días laborables.")}</p><p class="sub">{_t("En cada correo tendrás un enlace para darte de baja con un clic.")}</p></div><p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")}</a></p>')
     if path == IGRA.RUTA + "/baja":
         alm = _informe_gratis_almacen()
         if p("s").isdigit() and alm.firma_valida("baja", p("s"), p("k")):

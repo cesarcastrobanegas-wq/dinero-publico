@@ -135,6 +135,16 @@ def main():
                     "ca": "Fet a la mida del teu sector", "eu": "probintziaren neurrira egina"}[lang]
         comprobar(a_medida in b and ("¿Buscas algo más concreto?" in b) == (lang == "es"),
                   f"{lang}: texto nuevo «a medida»")
+        # 26-12-2026: pocos campos a la vista, qué se recibe y cuándo
+        a_la_vista = re.sub(r"(?s)<details.*?</details>", "", b.split('<form class="lesp-form"', 1)[1].split("</form>")[0])
+        a_la_vista = re.sub(r'(?s)<div class="lesp-trampa".*?</div>', "", a_la_vista)
+        comprobar(re.findall(r'<(?:input type="(?:text|email)"|select) name="(\w+)"', a_la_vista) ==
+                  ["empresa", "correo", "provincia", "sector"], f"{lang}: solo cuatro campos a la vista")
+        comprobar('id="ig-mas"><summary>' in b, f"{lang}: lo opcional, plegado al entrar")
+        cuando = {"es": "en 2 o 3 días laborables", "gl": "en 2 ou 3 días laborables", "ca": "en 2 o 3 dies laborables",
+                  "eu": "2 edo 3 laneguneko epean"}[lang]
+        comprobar(b.index(cuando) < b.index('<form class="lesp-form"'), f"{lang}: cuándo llega, antes del formulario")
+        comprobar("autofocus" not in b and "aria-invalid" not in b.split("</style>")[-1], f"{lang}: sin errores al entrar")
         for mano in ("a mano", "a man ", "a mà", "Eskuz", "Preparámolo", "preparamos a"):
             comprobar(mano not in b, f"{lang}: sin «{mano}»")
     _c, _h, b = get("/ca/informe-gratis")
@@ -179,14 +189,28 @@ def main():
     for cambio, que in ((dict(privacidad=""), "sin la casilla de privacidad"), (dict(correo="no-es-correo"), "correo"),
                         (dict(cpv="12ab"), "CPV mal escrito"), (dict(sector="", cpv=""), "ni sector ni CPV"),
                         (dict(sector="inventado"), "sector que no existe"), (dict(provincia="Narnia"), "provincia"),
-                        (dict(nombre=""), "sin nombre")):
+                        (dict(empresa=""), "sin empresa")):
         code, _h, b = post("/informe-gratis", ip="192.0.2.99", **dict(validos, **cambio))
         comprobar(code == 400 and "lesp-error" in b, f"error ({que}): 400 con el aviso ({code})")
+        comprobar(b.count(' autofocus') == 1 and b.count('aria-invalid="true"') == 1 and b.count('id="ig-e-') == 1,
+                  f"error ({que}): marcado y con el foco solo el campo que falla")
+        # lo que la persona ya había escrito o marcado no se pierde
+        if "correo" not in cambio:
+            comprobar('value="Contacto@Example.com"' in b or 'value="contacto@example.com"' in b, f"error ({que}): el correo sigue puesto")
+        casilla = re.search(r'<input type="checkbox" name="privacidad"[^>]*>', b).group(0)
+        comprobar(("checked" in casilla) == ("privacidad" not in cambio), f"error ({que}): la casilla como la dejó")
     n = sqlite3.connect(db_ruta).execute("SELECT count(*) FROM solicitudes").fetchone()[0] if os.path.exists(db_ruta) else 0
     comprobar(n == 0 and not enviados, f"errores: nada guardado ni enviado ({n})")
     code, _h, b = post("/informe-gratis", ip="192.0.2.99", **dict(validos, sector="", cpv="45233000"))
     comprobar(code == 303, f"solo con CPV vale ({code})")
     esperar_envios(1)
+    # 26-12-2026: el nombre es opcional; el correo saluda sin él y el aviso a César pone un guion
+    code, _h, b = post("/informe-gratis", ip="192.0.2.98", **dict(validos, nombre="", correo="sin-nombre@example.com"))
+    comprobar(code == 303, f"sin nombre vale ({code})")
+    esperar_envios(2)
+    comprobar(len(enviados) == 2 and enviados[-1][0]["text"].startswith("Hola:"), "sin nombre: el correo empieza por «Hola:»")
+    sol = app._informe_gratis_almacen()._solicitud(sqlite3.connect(db_ruta).execute("SELECT max(id) FROM solicitudes").fetchone()[0])
+    comprobar("Nombre: —" in app._informe_gratis_correo_aviso(dict(sol, confirmado=time.time()))["text"], "sin nombre: aviso con guion")
     sqlite3.connect(db_ruta).execute("DELETE FROM solicitudes").connection.commit()
     enviados.clear()
 
@@ -239,7 +263,9 @@ def main():
     # límite por IP: la sexta de la misma IP en una hora no se guarda
     antes = con.execute("SELECT count(*) FROM solicitudes").fetchone()[0]
     for i in range(IGRA.ALTAS_MAX_IP_HORA + 1):
-        post("/informe-gratis", ip="198.51.100.7", **dict(validos, correo=f"ip{i}@example.com"))
+        code, _h, b = post("/informe-gratis", ip="198.51.100.7", **dict(validos, correo=f"ip{i}@example.com"))
+    comprobar(code == 429 and "Prueba dentro de una hora" in b and 'value="Construcciones de Prueba SL"' in b,
+              f"límite por IP: se dice que no se ha recogido, sin perder lo escrito ({code})")
     despues = con.execute("SELECT count(*) FROM solicitudes").fetchone()[0]
     comprobar(despues - antes == IGRA.ALTAS_MAX_IP_HORA, f"límite por IP: {despues - antes} guardadas de {IGRA.ALTAS_MAX_IP_HORA + 1}")
     esperar_envios(2 + IGRA.ALTAS_MAX_IP_HORA)
