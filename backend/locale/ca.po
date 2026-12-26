@@ -4391,3 +4391,54 @@ msgstr "Tens una empresa?"
 
 msgid "Pide gratis el informe de tu sector."
 msgstr "Demana gratis l'informe del teu sector."
+
+msgid "Hola:"
+msgstr "Hola:"
+
+msgid "Ahora mismo no podemos recoger tu solicitud porque han llegado muchas seguidas. Prueba dentro de una hora o escríbenos a {correo}."
+msgstr "Ara mateix no podem recollir la teva sol·licitud perquè n'han arribat moltes seguides. Prova-ho d'aquí a una hora o escriu-nos a {correo}."
+
+msgid "Qué recibes: un PDF de tu sector en tu provincia con"
+msgstr "Què reps: un PDF del teu sector a la teva província amb"
+
+msgid "las licitaciones abiertas y, de las que cierran antes, el plazo y los requisitos;"
+msgstr "les licitacions obertes i, de les que tanquen abans, el termini i els requisits;"
+
+msgid "qué empresas ganan los contratos y por cuánto;"
+msgstr "quines empreses guanyen els contractes i per quant;"
+
+msgid "cuánto se baja la oferta, cuando hay datos suficientes;"
+msgstr "quant es rebaixa l'oferta, quan hi ha prou dades;"
+
+msgid "qué administraciones contratan más."
+msgstr "quines administracions contracten més."
+
+msgid "Cuándo: en 2 o 3 días laborables desde que confirmas tu correo."
+msgstr "Quan: en 2 o 3 dies laborables des que confirmes el teu correu."
+
+msgid "Lo revisamos antes de enviarlo. Si eliges «Toda España» o una provincia del País Vasco, puede tardar algo más."
+msgstr "El revisem abans d'enviar-lo. Si tries «Tot Espanya» o una província del País Basc, pot trigar una mica més."
+
+msgid "Escribe el correo completo, por ejemplo nombre@ejemplo.com."
+msgstr "Escriu el correu complet, per exemple nom@example.com."
+
+msgid "¿Querías escribir {correo}? Pulsa para cambiarlo."
+msgstr "Volies escriure {correo}? Prem per canviar-lo."
+
+msgid "Añadir más detalles"
+msgstr "Afegir més detalls"
+
+msgid "Hecho a la medida de tu sector y tu provincia. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos."
+msgstr "Fet a la mida del teu sector i la teva província. Busques alguna cosa més concreta? Explica-ho al comentari i ens hi adaptem."
+
+msgid "¿Te has equivocado al escribir el correo? {enlace}. ¿Sigue sin llegar? Escríbenos a {correo}."
+msgstr "T'has equivocat en escriure el correu? {enlace}. Continua sense arribar? Escriu-nos a {correo}."
+
+msgid "Pide el informe otra vez"
+msgstr "Demana l'informe una altra vegada"
+
+msgid "Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en 2 o 3 días laborables."
+msgstr "Hem rebut la teva sol·licitud d'informe de contractació pública per a {datos}. Te l'enviarem a aquest correu en 2 o 3 dies laborables."
+
+msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en 2 o 3 días laborables."
+msgstr "Gràcies. Hem rebut la teva sol·licitud i t'enviarem l'informe al teu correu en 2 o 3 dies laborables."

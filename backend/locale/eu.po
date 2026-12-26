@@ -4372,3 +4372,54 @@ msgstr "Enpresa bat duzu?"
 
 msgid "Pide gratis el informe de tu sector."
 msgstr "Eskatu doan zure sektoreko txostena."
+
+msgid "Hola:"
+msgstr "Kaixo:"
+
+msgid "Ahora mismo no podemos recoger tu solicitud porque han llegado muchas seguidas. Prueba dentro de una hora o escríbenos a {correo}."
+msgstr "Une honetan ezin dugu zure eskaera jaso, asko iritsi baitira jarraian. Saiatu ordubete barru edo idatzi helbide honetara: {correo}."
+
+msgid "Qué recibes: un PDF de tu sector en tu provincia con"
+msgstr "Zer jasoko duzun: zure sektoreari eta probintziari buruzko PDF bat, honekin:"
+
+msgid "las licitaciones abiertas y, de las que cierran antes, el plazo y los requisitos;"
+msgstr "lizitazio irekiak eta, lehenen ixten direnenak, epea eta baldintzak;"
+
+msgid "qué empresas ganan los contratos y por cuánto;"
+msgstr "zein enpresak irabazten dituzten kontratuak eta zenbatean;"
+
+msgid "cuánto se baja la oferta, cuando hay datos suficientes;"
+msgstr "zenbat jaisten den eskaintza, datu nahikorik dagoenean;"
+
+msgid "qué administraciones contratan más."
+msgstr "zein administraziok kontratatzen duten gehien."
+
+msgid "Cuándo: en 2 o 3 días laborables desde que confirmas tu correo."
+msgstr "Noiz: zure helbide elektronikoa berresten duzunetik 2 edo 3 laneguneko epean."
+
+msgid "Lo revisamos antes de enviarlo. Si eliges «Toda España» o una provincia del País Vasco, puede tardar algo más."
+msgstr "Bidali aurretik berrikusten dugu. «Espainia osoa» edo Euskadiko probintzia bat aukeratzen baduzu, pixka bat gehiago luza daiteke."
+
+msgid "Escribe el correo completo, por ejemplo nombre@ejemplo.com."
+msgstr "Idatzi helbide elektroniko osoa, adibidez izena@example.com."
+
+msgid "¿Querías escribir {correo}? Pulsa para cambiarlo."
+msgstr "{correo} idatzi nahi zenuen? Sakatu aldatzeko."
+
+msgid "Añadir más detalles"
+msgstr "Gehitu xehetasun gehiago"
+
+msgid "Hecho a la medida de tu sector y tu provincia. ¿Buscas algo más concreto? Cuéntanoslo en el comentario y nos adaptamos."
+msgstr "Zure sektorearen eta probintziaren neurrira egina dago. Zerbait zehatzagoa bilatzen duzu? Kontaiguzu iruzkinean eta egokituko gara."
+
+msgid "¿Te has equivocado al escribir el correo? {enlace}. ¿Sigue sin llegar? Escríbenos a {correo}."
+msgstr "Oker idatzi duzu helbide elektronikoa? {enlace}. Oraindik ez da iritsi? Idatzi helbide honetara: {correo}."
+
+msgid "Pide el informe otra vez"
+msgstr "Eskatu txostena berriro"
+
+msgid "Hemos recibido tu solicitud de informe de contratación pública para {datos}. Te lo enviaremos a este correo en 2 o 3 días laborables."
+msgstr "Kontratazio publikoaren txosten-eskaera jaso dugu. Datuak: {datos}. 2 edo 3 laneguneko epean bidaliko dizugu helbide honetara."
+
+msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en 2 o 3 días laborables."
+msgstr "Eskerrik asko. Zure eskaera jaso dugu, eta 2 edo 3 laneguneko epean bidaliko dizugu txostena posta elektronikoz."
