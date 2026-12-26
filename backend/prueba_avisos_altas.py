@@ -13,6 +13,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +34,7 @@ PERFIL = {"descripcion": "Pyme de limpieza inventada", "sector_texto": "Limpieza
 
 
 def main():
-    data_dir = tempfile.mkdtemp(prefix="avisos_altas_")
+    data_dir = temporal_pruebas.mkdtemp(prefix="avisos_altas_")
     os.environ.update(DATA_DIR=data_dir, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                       ALERTAS_ACTIVAS="1", FILTRO_FORMULARIO="1", RESEND_API_KEY="re_prueba_sin_red",
                       AVISO_COMENTARIOS_EMAIL="avisos@example.com")

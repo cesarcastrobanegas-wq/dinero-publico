@@ -22,6 +22,7 @@ import random
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 import tracemalloc
 
@@ -39,7 +40,7 @@ def rss_mb():
 
 def main():
     real = len(sys.argv) > 1
-    os.environ.update(DATA_DIR=sys.argv[1] if real else tempfile.mkdtemp(prefix="buscar_indice_"),
+    os.environ.update(DATA_DIR=sys.argv[1] if real else temporal_pruebas.mkdtemp(prefix="buscar_indice_"),
                       HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")
     os.environ.pop("BUSCAR_INDICE_MEMORIA", None)
     salida = sys.stdout
@@ -126,7 +127,7 @@ def main():
         for tipo, q in consultas:
             comparar(tipo, q)
             comparar(tipo, q, provs[1], f"{tipo} por provincia")
-        # una ficha que cambia: hasta reconstruir, el camino de siempre (y el mismo resultado)
+        # una ficha que cambia
         muni0 = list(app.MUNICIPIOS_POR_PROVINCIA[provs[0]])[0]
         with app._db_lock:
             fila = app._db.execute("SELECT data FROM municipios WHERE municipio=?",
@@ -138,18 +139,109 @@ def main():
             app._db.execute("UPDATE municipios SET data=? WHERE municipio=?",
                             (json.dumps(d, ensure_ascii=False), app.clave_municipio(muni0, provs[0])))
             app._db.commit()
+        # 16-12-2026: tras cambiar una ficha, el índice sigue sirviendo con el «parche» (esa ficha se lee en directo)
+        parches = app._buscar_indice_estado["con_parche"]
         r, usado = con_indice("empresa", "construcciones")
-        comprobar(not usado, "tras cambiar una ficha se siguió usando el índice viejo")
+        comprobar(usado and app._buscar_indice_estado["con_parche"] == parches + 1,
+                  "tras cambiar una ficha no se usó el índice con el parche")
         comprobar(json.dumps(r) == json.dumps(de_siempre("empresa", "construcciones")), "resultado tras el cambio")
         comprobar(r["resultados"][0]["empresa"] == "CONSTRUCCIONES NUEVAS SL", "no se ve el cambio de la ficha")
+        for tipo, q in consultas:
+            comparar(tipo, q, etiqueta=f"{tipo} con parche")
+            comparar(tipo, q, provs[0], f"{tipo} con parche por provincia")
+        # ficha borrada y ficha nueva (otro rowid, al final del recorrido)
+        muni1 = list(app.MUNICIPIOS_POR_PROVINCIA[provs[1]])[0]
+        with app._db_lock:
+            app._db.execute("DELETE FROM municipios WHERE municipio=?", (app.clave_municipio(muni1, provs[1]),))
+            app._db.commit()
+        muni_n = list(app.MUNICIPIOS_POR_PROVINCIA[provs[2]])[-1]
+        app._db_set_municipio(muni_n, {"municipio": muni_n, "total_contratos": 2, "contratos": [
+            {"empresa": "CONSTRUCCIONES FÍCTICAS SL", "nif": "B00000099", "titulo": "Nueva", "importe": "1.000,00 €",
+             "importe_num": 1000.0, "estado": "ADJ", "url": "https://x/n", "licitacion_id": "LN1",
+             "directivo": "Ánxel Fíctor Ñéqua", "cargo": "Administrador único"},
+            {"empresa": "Obras y Viales SAU", "nif": "", "titulo": "Nueva 2", "importe": "3,00 €", "importe_num": 3,
+             "estado": "ADJ", "url": "https://x/n2", "licitacion_id": "LN2"}]}, provs[2])
+        for tipo, q in consultas:
+            comparar(tipo, q, etiqueta=f"{tipo} con ficha borrada y nueva")
+            comparar(tipo, q, provs[2], f"{tipo} con ficha nueva por provincia")
+        comprobar(app._buscar_indice_estado["parche_fichas"] == 3,
+                  f"fichas en el parche: {app._buscar_indice_estado['parche_fichas']} (deberían ser 3)")
+        # 17-12-2026: volver a guardar una ficha que YA existe por el camino del refresco (_db_set_municipio, que es
+        # un INSERT ... ON CONFLICT DO UPDATE), dos veces seguidas. Con los triggers del 16-12 fallaba con «UNIQUE
+        # constraint failed: buscar_indice_cambiadas.rid» y el refresco nocturno no guardaba ninguna ficha.
+        for vez in (1, 2):
+            try:
+                app._db_set_municipio(muni_n, {"municipio": muni_n, "total_contratos": 1, "contratos": [
+                    {"empresa": "CONSTRUCCIONES REGUARDADAS SL", "nif": "B00000098", "titulo": f"Otra vez {vez}",
+                     "importe": "7,00 €", "importe_num": 7.0, "estado": "ADJ", "url": "https://x/r",
+                     "licitacion_id": f"LR{vez}"}]}, provs[2])
+                guardada = True
+            except Exception as e:
+                print(f"  error al volver a guardar: {type(e).__name__}: {e}")
+                guardada = False
+            comprobar(guardada, f"no se pudo volver a guardar una ficha que ya existía (vez {vez})")
+        with app._db_lock:
+            comprobar(not app._db.in_transaction, "quedó una transacción abierta tras volver a guardar")
+        r, usado = con_indice("empresa", "reguardadas")
+        comprobar(usado and json.dumps(r) == json.dumps(de_siempre("empresa", "reguardadas")),
+                  "tras volver a guardar una ficha, el índice con parche no da lo mismo que el camino de siempre")
+        comprobar(bool(r.get("resultados")) and r["resultados"][0]["empresa"] == "CONSTRUCCIONES REGUARDADAS SL",
+                  "no se ve la ficha vuelta a guardar")
+        for tipo, q in consultas:
+            comparar(tipo, q, etiqueta=f"{tipo} con ficha vuelta a guardar")
+        # con más cambios que BUSCAR_INDICE_PARCHE_MAX: el camino de siempre
+        guardado_max = app.BUSCAR_INDICE_PARCHE_MAX
+        app.BUSCAR_INDICE_PARCHE_MAX = 2
+        with app._db_lock:                      # otra ficha cambiada: la firma ya no es la del parche guardado
+            app._db.execute("UPDATE municipios SET ts=ts WHERE rowid=(SELECT max(rowid) FROM municipios)")
+            app._db.commit()
+        r, usado = con_indice("empresa", "construcciones")
+        comprobar(not usado and json.dumps(r) == json.dumps(de_siempre("empresa", "construcciones")),
+                  "con demasiadas fichas cambiadas debería ir por el camino de siempre")
+        # 17-12-2026: el diagnóstico dice por qué no se usó el índice
+        comprobar(app._buscar_indice_estado["descartes"].get("demasiadas_fichas", 0) >= 1
+                  and app._buscar_indice_estado["descarte_max_fichas"] > 2,
+                  f"descarte por demasiadas fichas sin contar: {app._buscar_indice_estado['descartes']}")
+        # 17-12-2026: con el parche desbordado, el hilo lo rehace sin esperar los 10 min
+        ix_ahora = app._buscar_indice
+        comprobar(app._buscar_indice_desbordado(ix_ahora), "no se ve el parche desbordado")
+        comprobar(app._buscar_indice_espera_rehacer(ix_ahora) == app.BUSCAR_INDICE_DESBORDE_MIN_S,
+                  "con el parche desbordado debería rehacerse antes")
+        app.BUSCAR_INDICE_PARCHE_MAX = guardado_max
+        comprobar(not app._buscar_indice_desbordado(ix_ahora), "con pocas fichas cambiadas no está desbordado")
+        comprobar(app._buscar_indice_espera_rehacer(ix_ahora) == app.BUSCAR_INDICE_MIN_ENTRE_S,
+                  "con pocas fichas cambiadas, la espera de siempre")
         app._buscar_indice_construir()
+        comprobar(not app._buscar_indice_desbordado(app._buscar_indice), "recién construido no está desbordado")
         comparar("empresa", "construcciones", etiqueta="empresa tras reconstruir")
+        # 17-12-2026: una ficha que se guarda mientras dura la búsqueda: se descarta y se cuenta
+        antes = app._buscar_indice_estado["descartes"].get("cambio_durante_busqueda", 0)
+        original = app._buscar_indice_contratos
+
+        def contratos_y_guardar(ix, pos):
+            r = original(ix, pos)
+            with app._db_lock:
+                app._db.execute("UPDATE municipios SET ts=ts WHERE rowid=(SELECT min(rowid) FROM municipios)")
+                app._db.commit()
+            return r
+        app._buscar_indice_contratos = contratos_y_guardar
+        try:
+            r, usado = con_indice("empresa", "construcciones")
+        finally:
+            app._buscar_indice_contratos = original
+        comprobar(not usado and app._buscar_indice_estado["descartes"].get("cambio_durante_busqueda", 0) == antes + 1,
+                  f"cambio durante la búsqueda sin contar: {app._buscar_indice_estado['descartes']}")
+        comprobar(json.dumps(r) == json.dumps(de_siempre("empresa", "construcciones")),
+                  "tras descartar por un cambio durante la búsqueda, el resultado no es el de siempre")
+        app._buscar_indice_construir()
         # el BORME que cambia (se sustituye el diccionario entero, como al subirlo)
         viejo = app.ADMINISTRADORES_BORME
         app.ADMINISTRADORES_BORME = dict(viejo, **{"B00000001": {"nombre": "Nadie Inventado", "cargo": "Adm. único",
                                                                  "desde": "20200101", "fuente": "BORME-A-2020-1-30"}})
         r, usado = con_indice("directivo", "inventado")
         comprobar(not usado, "tras cambiar el BORME se siguió usando el índice viejo")
+        comprobar(app._buscar_indice_estado["descartes"].get("borme_o_conexion", 0) >= 1,
+                  f"descarte por el BORME sin contar: {app._buscar_indice_estado['descartes']}")
         app._buscar_indice_construir()
         comparar("directivo", "inventado", etiqueta="directivo con el BORME nuevo")
         app.ADMINISTRADORES_BORME = viejo

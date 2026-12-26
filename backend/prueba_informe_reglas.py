@@ -16,6 +16,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -87,7 +88,7 @@ def texto_pdf(ruta):
 
 
 def main():
-    d = tempfile.mkdtemp(prefix="informe_reglas_")
+    d = temporal_pruebas.mkdtemp(prefix="informe_reglas_")
     ruta_db = os.path.join(d, "copia.db")
     base(ruta_db)
 

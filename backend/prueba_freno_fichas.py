@@ -37,6 +37,7 @@ def _directo(nombre):
 def main():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="freno_d_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
+    os.environ["FRENO_AUTOMATICOS"] = "0"      # estas peticiones simuladas no llevan las cabeceras de un Chrome (freno E)
     for v in ("FRENO_FICHAS_HORA", "FRENO_FICHAS_MODO", "FRENO_PAGINAS_HORA_RED"):
         os.environ.pop(v, None)
     import app
@@ -141,6 +142,9 @@ def main():
     freno("/static/style.css?v=abc", "203.0.113.8")
     comprobar(freno("/ca/?muni=X&provincia=y", "203.0.113.8") is None, "frenar: IP con style.css frenada")
     # IPv6: la misma /64 es el mismo cliente
+    for n, ruta in enumerate(("/sw.js", "/api/evento")):       # con la hoja de estilos ya guardada (caché de un año)
+        freno(ruta, f"203.0.113.{60 + n}")
+        comprobar(freno("/ca/?muni=X&provincia=y", f"203.0.113.{60 + n}") is None, f"frenar: IP con {ruta} frenada")
     freno("/static/style.css?v=abc", "2001:db8:1:2::10")
     comprobar(freno("/?muni=X", "2001:db8:1:2:aaaa::99") is None, "frenar: IPv6 de la misma /64 frenada")
     comprobar(freno("/?muni=X", "2001:db8:1:3::10") is not None, "frenar: IPv6 de otra /64 no frenada")

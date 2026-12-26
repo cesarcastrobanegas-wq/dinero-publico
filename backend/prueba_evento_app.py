@@ -9,6 +9,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -19,7 +20,7 @@ IP_A, IP_B, IP_6 = "192.0.2.10", "198.51.100.20", "2001:db8::7"
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="evento_app_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="evento_app_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     import app
     for hilo in threading.enumerate():
@@ -40,9 +41,10 @@ def main():
             return sum(v[0] for (d, c, n), v in app._visitas_pend.items() if c == "evento" and n == nombre)
 
     cupo = app._EVENTO_CUPO_HORA
-    # 08-11: 120 por hora y conexión (con datos móviles mucha gente comparte IP; 30 se quedaba corto).
-    if cupo != 120:
-        mal.append(f"_EVENTO_CUPO_HORA es {cupo}, esperaba 120")
+    # 08-11: 120 por hora y conexión (con datos móviles mucha gente comparte IP; 30 se quedaba corto); 18-12: 600, porque
+    # cada página con JavaScript manda además el aviso «vista».
+    if cupo != 600:
+        mal.append(f"_EVENTO_CUPO_HORA es {cupo}, esperaba 600")
     # 1. Hasta el límite cuenta; a partir de ahí no, y la respuesta es siempre la misma (204).
     codigos = {evento("instalacion", IP_A) for _ in range(cupo + 5)}
     if codigos != {"204"}:

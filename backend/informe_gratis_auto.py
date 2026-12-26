@@ -168,9 +168,11 @@ def licitaciones_de(abiertas, provincia, ahora, margen_dias=MARGEN_DIAS):
     return [x for x in abiertas if x.get("provincia") == provincia and (x.get("fin_plazo") or "") >= corte]
 
 
-def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hasta=None, contacto=None):
+def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hasta=None, contacto=None,
+            subvenciones=False):
     """Genera el informe de una solicitud. Devuelve {estado, nota, sector, provincia, contratos, sociedades,
-    abiertas, pdf}. Si no se puede hacer solo, estado A_MANO, la nota dice por qué y no se escribe ningún PDF; con
+    abiertas, pdf}. Con `subvenciones` (21-12-2026), el PDF lleva las subvenciones abiertas de la provincia y el sector
+    para pymes y autónomos, de la tabla de la base (las mismas que /convocatorias). Si no se puede hacer solo, estado A_MANO, la nota dice por qué y no se escribe ningún PDF; con
     pocos datos el PDF SÍ se escribe (César puede mirarlo y decidir) pero el estado es A_MANO."""
     out = dict(estado=A_MANO, nota="", sector="", provincia="", contratos=0, sociedades=0, abiertas=0, pdf="")
     provincia, motivo = provincia_clave(sol.get("provincia"), provincias_validas)
@@ -194,6 +196,9 @@ def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hast
     contratos = IM.cargar_contratos(ruta_db, provincia, desde, hasta, reglas=True)
     lic = licitaciones_de(abiertas, provincia, ahora)
     A = IM.analizar(contratos, lic, sector=sectores, a_medida=a_medida)
+    if subvenciones:
+        A["subvenciones"] = IM.cargar_subvenciones_db(ruta_db, provincia, IM.division_de(sectores),
+                                                      ahora.date().isoformat())
     out.update(contratos=len(A["contratos"]), sociedades=len(A["ranking"]), abiertas=len(A["abiertas"]))
     os.makedirs(os.path.dirname(os.path.abspath(salida)) or ".", exist_ok=True)
     tmp = salida + ".tmp"

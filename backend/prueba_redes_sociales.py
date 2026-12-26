@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import threading
 import time
 from datetime import date, timedelta
@@ -84,7 +85,7 @@ class RedesFalsas:
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="redes_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="redes_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
     for k in list(CLAVES) + ["REDES_ACTIVAS", "REDES_ENSAYO", "REDES_SOLO"]:
         os.environ.pop(k, None)

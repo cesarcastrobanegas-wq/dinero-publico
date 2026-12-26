@@ -226,7 +226,8 @@ class P5PortadaIgualEnTodosLosIdiomas(unittest.TestCase):
         res = {}
         for lang in ("es", "gl", "ca", "eu"):
             h = en_idioma(lang, app.render_landing_nacional_html, datos)
-            stats = re.search(r'<div class="stats-bar">(.*?)</div>\s*(?:<div class="portada-actualizado">([^<]*)|<)',
+            # 16-12-2026: entre las cifras y la fecha puede ir la nota de qué son (otra línea portada-actualizado)
+            stats = re.search(r'<div class="stats-bar">(.*?)</div>\s*((?:<div class="portada-actualizado">[^<]*</div>\s*)*)',
                               h, re.S)
             res[lang] = (re.findall(r"<span>([^<]+)</span>", stats.group(1)), re.findall(r"\d{2}-\d{2}-\d{4}",
                                                                                           stats.group(2) or ""))

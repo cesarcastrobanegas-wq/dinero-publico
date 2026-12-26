@@ -82,6 +82,7 @@ def rutas_rel():
 def restaurar_todo(antes):
     for rel in set(rutas_rel()) | set(antes):
         restaurar(rel, rel in antes)
+    restaurar("backend/place_menores_duplicados.json", True)     # 19-12-2026: la lista va con los ficheros generados
 
 
 def terminar(cambios, problema, lineas):

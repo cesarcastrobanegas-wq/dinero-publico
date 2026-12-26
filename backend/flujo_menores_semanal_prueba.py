@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import unittest
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -74,7 +75,7 @@ with gzip.open("contratos_menores_igual.json.gz", "wt", encoding="utf-8") as f:
 class Flujo(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.mkdtemp(prefix="flujo_menores_")
+        cls.tmp = temporal_pruebas.mkdtemp(prefix="flujo_menores_")
         back = os.path.join(cls.tmp, "backend")
         os.makedirs(back)
         for f in ("flujo_menores_semanal.py", "alcance.py"):

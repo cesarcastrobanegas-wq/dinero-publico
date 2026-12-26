@@ -20,6 +20,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 from datetime import datetime
 
@@ -147,7 +148,7 @@ def parte_1():
         comprobar(all(x in IM.NOMBRES_SECTOR for x in ss) and len(set(ss)) == len(ss) and
                   (bool(ss) or codigo == "otros"), f"{etiqueta}: sectores del informe válidos ({ss})")
 
-    d = tempfile.mkdtemp(prefix="ig_auto_solo_")
+    d = temporal_pruebas.mkdtemp(prefix="ig_auto_solo_")
     ruta = os.path.join(d, "copia.db")
     base_sola(ruta)
     ahora = datetime(2026, 12, 10, 10, 0)
@@ -205,7 +206,7 @@ def parte_1():
 
 
 def parte_2():
-    data_dir = tempfile.mkdtemp(prefix="ig_auto_web_")
+    data_dir = temporal_pruebas.mkdtemp(prefix="ig_auto_web_")
     os.environ.update(DATA_DIR=data_dir, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                       RESEND_API_KEY="re_prueba_sin_red", AVISO_COMENTARIOS_EMAIL="avisos@example.com",
                       ADMIN_TOKEN="clave-de-prueba-ig-auto", I18N_PUBLICADOS="gl,ca,eu",

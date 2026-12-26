@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +35,7 @@ FICHAS = {"Villaprueba del Vacío": 0, "Villaprueba de Pocos": 3, "Villaprueba d
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="adsense_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="adsense_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", I18N_PUBLICADOS="gl,ca,eu")
     import app
 

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import ctypes, gc, sys as _sys
 import hmac
 from email.utils import parsedate_to_datetime
-from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urljoin
+from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urljoin, unquote
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -69,6 +69,18 @@ try:
 except ImportError:
     import informe_gratis_auto as IGAUTO
 try:
+    from . import licito as LICITO
+except ImportError:
+    import licito as LICITO
+try:
+    from . import licitaciones_sector as LSEC
+except ImportError:
+    import licitaciones_sector as LSEC
+try:
+    from . import municipios_parecidos as MPAR
+except ImportError:
+    import municipios_parecidos as MPAR
+try:
     from . import licitaciones_guia as _LIC_GUIA
 except ImportError:
     import licitaciones_guia as _LIC_GUIA
@@ -106,7 +118,7 @@ _I18N_RUTA = contextvars.ContextVar("i18n_ruta", default=("/", ""))   # (ruta si
 # que esas versiones NO son una traducción: canonical a la página en castellano, noindex y sin hreflang, para que
 # Google no las trate como duplicados. Tampoco van al sitemap por idioma.
 # "Quién soy" y "Aviso legal" salieron de esta lista el 2026-10-07: ya se traducen (ver render_quienes_somos_html).
-_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial", "/guias")
+_I18N_RUTAS_EDITORIALES = ("/casos", "/metodologia", "/politica-editorial", "/guias", "/preguntas-frecuentes")
 
 
 # Guía «Cómo presentarse a una licitación» (12-11-2026): las traducciones (backend/guia_licitaciones/gl|ca|eu.html)
@@ -126,6 +138,11 @@ def _i18n_ruta_editorial(ruta):
         publicados = _guia_licitaciones_publicados()
         lang = _I18N_IDIOMA.get()
         return lang not in publicados if lang != "es" else not set(I18N_IDIOMAS) <= set(publicados)
+    # 21-12-2026: las páginas por sector y provincia, solo en castellano por ahora (canonical al castellano y noindex
+    # en /gl/, /ca/ y /eu/, como las editoriales), hasta que se traduzcan sus textos
+    partes = ruta.strip("/").split("/")
+    if len(partes) == 3 and "/" + partes[0] == LSEC.RUTA and LSEC.sector_de_slug(partes[1]):
+        return True
     return any(ruta == r or ruta.startswith(r + "/") for r in _I18N_RUTAS_EDITORIALES)
 
 
@@ -2390,6 +2407,7 @@ _COOKIE_PETICION = contextvars.ContextVar("cookie_peticion", default="")  # cabe
 # 09-12-2026: IP del cliente de la petición en curso, SOLO para el límite por IP del formulario de /informe-gratis (ver
 # informe_gratis.py: va en memoria, con una huella que cambia en cada arranque; nunca se guarda).
 _IP_PETICION = contextvars.ContextVar("ip_peticion", default="")
+_UA_PETICION = contextvars.ContextVar("ua_peticion", default="")       # User-Agent (ruta diferida de nombres, 18-12)
 
 
 def _token_admin_valido(token):
@@ -2660,7 +2678,9 @@ def _db_init():
             except sqlite3.OperationalError:
                 pass  # ya existe
         # (2026-10-13) importe de la fuente que no se da por bueno: ver _menor_importe_fiable.
-        for _col, _tipo in (("import_fuente", "REAL"), ("import_aviso", "TEXT")):
+        # (2026-12-19) lo que publica PLACE además del importe sin IVA; solo se guarda, ninguna página lo lee.
+        for _col, _tipo in (("import_fuente", "REAL"), ("import_aviso", "TEXT"), ("import_con_iva", "REAL"),
+                            ("presupuesto_sin_iva", "REAL"), ("presupuesto_con_iva", "REAL")):
             try:
                 _db.execute(f"ALTER TABLE contratos_menors_locales ADD COLUMN {_col} {_tipo}")
             except sqlite3.OperationalError:
@@ -2898,6 +2918,11 @@ except ImportError:
     import limitaciones_rgpd as _limitaciones_rgpd
 LIMITACIONES_RGPD = _limitaciones_rgpd.cargar()
 _ETAG_SAL_LIMITACIONES = ("|".join(sorted(LIMITACIONES_RGPD)).encode() if LIMITACIONES_RGPD else b"")
+# Oposición estimada en parte (18-12-2026): huellas de los contextos (ficha de un municipio + sociedad) donde el nombre
+# limitado sí se enseña, cargado desde el navegador. Ver _adm_parcial_registro y limitaciones_rgpd.py.
+LIMITACIONES_RGPD_PARCIALES = _limitaciones_rgpd.cargar_contextos()
+if LIMITACIONES_RGPD_PARCIALES:
+    _ETAG_SAL_LIMITACIONES += ("|parcial|" + "|".join(sorted(LIMITACIONES_RGPD_PARCIALES))).encode()
 
 
 def _cargar_alcaldes_concejales():
@@ -3376,8 +3401,18 @@ def _db_municipios_ligeros(provincia=None):
     out = []
     for d in _db_iter_municipios(provincia, sin_fallidas=True):     # 06-12-2026: solo para enseñar
         contratos = d.get("contratos", [])
+        # 17-12-2026: para la nota de la portada, cuántos formales tienen fecha y cuántos son del corte del archivado
+        # en adelante. Como dos números de la ficha y no como la fecha de cada contrato: las demás páginas que usan
+        # estas fichas (rankings, mapa...) no cambian y la memoria tampoco.
+        con_fecha = desde = 0
+        for c in contratos:
+            f = str(c.get("fecha") or "")[:10]
+            if f:
+                con_fecha += 1
+                desde += f >= ARCHIVO_HASTA
         out.append({"municipio": d.get("municipio", ""), "provincia": d.get("provincia", "murcia"),
                     "total_contratos": d.get("total_contratos", len(contratos)),
+                    "fechas_formales": [con_fecha, desde],
                     "contratos": [{k: c[k] for k in _CAMPOS_CONTRATO_LIGERO if k in c} for c in contratos]})
         del d, contratos
     return out
@@ -3682,12 +3717,81 @@ def _tapar_nombres_limitados(crudo, ruta):
     est = _lim_rgpd_estado()
     if est["rx"] is None:
         return crudo, 0
+    if ruta.split("?", 1)[0] == _limitaciones_rgpd.RUTA_DIFERIDA:
+        return crudo, 0          # la única ruta que da el nombre, y solo en sus contextos (_adm_parcial_resp)
     texto = crudo.decode("utf-8", "surrogateescape")
     if not est["rapida"].search(texto):
         return crudo, 0
     lang = next((l for l in ("ca", "gl", "eu") if ruta == f"/{l}" or ruta.startswith(f"/{l}/")), "es")
     texto, n = _limitaciones_rgpd.tapar(texto, est["rx"], lang)
     return (texto.encode("utf-8", "surrogateescape"), n) if n else (crudo, 0)
+
+
+# ─── Oposición estimada en parte (18-12-2026) ─────────────────────────────────────────────────────────────────────
+# Una persona con limitación (arriba) cuyo nombre SÍ debe verse en un sitio concreto: la ficha de un municipio, junto a
+# los contratos de una sociedad. El resto sigue igual (tapado en cualquier otra página, JSON, buscador, Índice...).
+#   - La ficha no lleva el nombre en el HTML: lleva un hueco (data-nosnippet) que el navegador rellena pidiéndolo a
+#     RUTA_DIFERIDA. Esa ruta está bloqueada en robots.txt, así que Google y Bing no la piden al representar la
+#     página y el nombre no llega a su índice; responde además con X-Robots-Tag noindex, sin caché, y nada a los
+#     robots. data-nosnippet es la segunda barrera (si algún día se leyera, no saldría en el resultado).
+#   - La ruta solo da el nombre si el contexto (persona + municipio + provincia + sociedad) está en la lista y el
+#     BORME de hoy sigue dando a esa persona como administrador de esa sociedad: si cesa, se apaga sola.
+#   - El buscador interno no devuelve nada por su nombre (_buscar_sin_limitados) ni por administrador.
+def _adm_parcial_registro(empresa, nif, municipio, provincia, nombre=None):
+    """El registro del BORME de la sociedad si su administrador vigente tiene la excepción en (municipio, provincia);
+    si no, None. `nombre`: el que enseña la fila (tiene que ser el mismo)."""
+    if not (LIMITACIONES_RGPD and LIMITACIONES_RGPD_PARCIALES and municipio and provincia and empresa):
+        return None
+    n = (nif or "").upper().strip()
+    b = _administrador_borme_info(empresa, "" if "*" in n else n)
+    if not b or not _lim_rgpd_es_limitado(b.get("nombre")):
+        return None
+    if nombre is not None and _cargos_suprimidos._norm(nombre) != _cargos_suprimidos._norm(b.get("nombre")):
+        return None
+    try:
+        h = _limitaciones_rgpd.huella_contexto(b["nombre"], municipio, provincia, b.get("sociedad_borme") or empresa)
+    except _cargos_suprimidos.SinClave:
+        return None
+    return b if h in LIMITACIONES_RGPD_PARCIALES else None
+
+
+def _adm_parcial_hueco(empresa, nif, municipio, provincia):
+    """El hueco de la ficha donde el navegador pone el nombre (ver _ADM_DIFERIDO_JS)."""
+    n = (nif or "").upper().strip()
+    return (f'<span class="adm-dif" data-nosnippet data-m="{esc(municipio)}" data-p="{esc(provincia)}" '
+            f'data-e="{esc(empresa)}" data-n="{esc("" if "*" in n else n)}">…</span>')
+
+
+_ADM_DIFERIDO_JS = (
+    "<script>(function(){var v={};document.querySelectorAll('.adm-dif').forEach(function(s){"
+    "var u='" + _limitaciones_rgpd.RUTA_DIFERIDA + "?'+new URLSearchParams({m:s.dataset.m,p:s.dataset.p,"
+    "e:s.dataset.e,n:s.dataset.n||''});"
+    "(v[u]=v[u]||fetch(u,{credentials:'omit'}).then(function(r){return r.ok?r.text():''})"
+    ".catch(function(){return ''})).then(function(t){if(t)s.textContent=t})})})();</script>")
+
+
+def _adm_parcial_resp(qs):
+    """GET RUTA_DIFERIDA?m=&p=&e=&n=: el nombre en texto, solo para un contexto con la excepción; 404 si no."""
+    cab = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet"}
+    if _RE_UA_BOT.search(_UA_PETICION.get() or ""):
+        return _resp("", code=403, content_type="text/plain; charset=utf-8", headers=cab)
+    g = lambda k: (qs.get(k) or [""])[0][:200]
+    b = _adm_parcial_registro(g("e"), g("n"), g("m"), g("p"))
+    if not b:
+        return _resp("", code=404, content_type="text/plain; charset=utf-8", headers=cab)
+    return _resp(b["nombre"], content_type="text/plain; charset=utf-8", headers=cab)
+
+
+def _q_es_nombre_limitado(q):
+    """¿La búsqueda es el nombre (o dos o más palabras del nombre) de una persona con limitación?"""
+    if not (LIMITACIONES_RGPD and q):
+        return False
+    est = _lim_rgpd_estado()
+    if est["rx"] is not None and est["rx"].search(q):
+        return True
+    qw = set(_cargos_suprimidos._norm(q).replace(",", " ").split())
+    return len(qw) >= 2 and any(qw <= set(n.replace(",", " ").split()) for n in est["nombres"])
+
 
 # ─── Solo el órgano de administración (decisiones de César, 2026-10-09) ───────────────────────────────────────────
 # 1. Apoderados y socios NO se muestran nunca: no son órgano de administración. Siguen en la tabla `directores` (no
@@ -7499,11 +7603,46 @@ def es_pseudo_municipio(municipio):
     return any(normalizar(m) == buscado for m in _todos_los_pseudo_nombres())
 
 
+# Revisión 16-12-2026 (cifras de la portada): la lista de la app guarda «Ezkio» e «Itsaso» (Gipuzkoa) como dos fichas,
+# de cuando Itsaso estuvo segregado (2016-2020). El Supremo anuló la segregación y desde 2021 es UN municipio,
+# Ezkio-Itsaso: la portada contaba 8.133 en lugar de 8.132. Para contar, las partes valen por uno. Las fichas siguen
+# como están (unirlas toca alcaldes, población y la fuente de Euskadi: es otra decisión).
+_MUNICIPIOS_PARTES_DE_UNO = ({"ezkio", "itsaso"},)
+
+
 def _n_municipios_reales(datos):
     """Cuántos municipios de verdad hay en `datos`: sin las fichas especiales (Región de Murcia, Provincia de Girona,
-    AGE, universidades...). Pulido 28-10: la portada decía 8.141 y rankings 8.131; ahora es el mismo recuento."""
+    AGE, universidades...). Pulido 28-10: la portada decía 8.141 y rankings 8.131; ahora es el mismo recuento.
+    16-12-2026: las partes de un mismo municipio (_MUNICIPIOS_PARTES_DE_UNO) cuentan una vez."""
     pseudo = {normalizar(m) for m in _todos_los_pseudo_nombres()}
-    return sum(1 for d in datos if normalizar(d.get("municipio", "")) not in pseudo)
+    nombres = [normalizar(d.get("municipio", "")) for d in datos]
+    n = sum(1 for m in nombres if m not in pseudo)
+    presentes = set(nombres)
+    for partes in _MUNICIPIOS_PARTES_DE_UNO:
+        n -= max(0, len(partes & presentes) - 1)
+    return n
+
+
+def _n_empresas_unicas(datos):
+    """Empresas adjudicatarias distintas de los contratos formales, con el MISMO criterio que el reparto de la ficha
+    («una misma empresa se cuenta junta por su NIF»): por NIF cuando lo hay (8+ caracteres) y, si no, por nombre; un
+    nombre sin NIF que en otro contrato sí lleva NIF cuenta en ese NIF. Revisión 16-12-2026: la portada contaba
+    nombres distintos (101.866 el 15-12): la misma empresa escrita de varias formas salía varias veces (medido en la
+    copia del 05-11: 110.508 por nombre frente a 73.456 con este criterio)."""
+    nifs, nombre_con_nif, sin_nif = set(), set(), set()
+    for d in datos:
+        for c in d.get("contratos", []):
+            emp = c.get("empresa", "")
+            if not emp or emp in _EMPRESA_NO_ATRIBUIBLE:
+                continue
+            n = re.sub(r"[^A-Z0-9]", "", (c.get("nif") or "").upper())
+            k = normalizar(emp)
+            if len(n) >= 8:
+                nifs.add(n)
+                nombre_con_nif.add(k)
+            else:
+                sin_nif.add(k)
+    return len(nifs) + len(sin_nif - nombre_con_nif)
 
 
 _RE_ORGANO_CCAA_MURCIA = re.compile(r"region(al)? de murcia")
@@ -8181,6 +8320,44 @@ def _ganador_tender_result(tr_block):
     return "", ""
 
 
+def _num_place(v):
+    """Importe de PLACE (texto) como número; None si no viene o no es un número."""
+    try:
+        return float((v or "").replace(",", "."))
+    except ValueError:
+        return None
+
+
+# ─── PRESUPUESTO E IMPORTE CON IVA (19-12-2026, encargo de César) ───────────────────────────────────────────────────
+# De cada contrato de PLACE se guarda lo que publica la fuente, sin y con IVA. SOLO SE GUARDA: ninguna página, regla,
+# suma ni ranking lee estos campos. Llevan nombre propio aunque el presupuesto sin IVA ya esté a veces en
+# `presupuesto_num` o `presupuesto_licitacion_num`: la regla R2 (reglas_importes.py) lee el segundo, y rellenarlo en
+# los contratos antiguos podría cambiar cifras de la web.
+#   presupuesto_sin_iva_num / presupuesto_con_iva_num   presupuesto base de licitación (de toda la licitación)
+#   adjudicado_sin_iva_num / adjudicado_con_iva_num     lo adjudicado a ESTA empresa (suma de sus lotes), aunque
+#                                                       importe_num sea otro porque lo adjudicado no sea fiable
+CAMPOS_IVA_PLACE = ("presupuesto_sin_iva_num", "presupuesto_con_iva_num", "adjudicado_sin_iva_num",
+                    "adjudicado_con_iva_num")
+
+
+def _presupuesto_iva_place(entry_xml):
+    """{"presupuesto_sin_iva_num", "presupuesto_con_iva_num"} de una licitación, solo con lo que trae (> 0)."""
+    pp_m = _RE_PROCUREMENT_PROJECT.search(entry_xml)
+    budget = _re_tag_block("BudgetAmount", pp_m.group(1)) if pp_m else ""
+    out = {}
+    for campo, tag in (("presupuesto_sin_iva_num", "TaxExclusiveAmount"), ("presupuesto_con_iva_num", "TotalAmount")):
+        v = _num_place(_re_tag(tag, budget)) if budget else None
+        if v and v > 0:
+            out[campo] = round(v, 2)
+    return out
+
+
+def _adjudicado_iva_place(a):
+    """{"adjudicado_sin_iva_num", "adjudicado_con_iva_num"} de un adjudicatario de _adjudicaciones_place (> 0)."""
+    return {campo: round(a[k], 2) for campo, k in (("adjudicado_sin_iva_num", "importe"),
+                                                   ("adjudicado_con_iva_num", "importe_con_iva")) if a.get(k) and a[k] > 0}
+
+
 def _adjudicaciones_place(entry_xml):
     """Adjudicatarios de una licitación de PLACE, agrupados por empresa en orden de aparición:
     [{"empresa", "nif", "importe" (float, suma sin impuestos de sus lotes; None si algún lote no lo trae),
@@ -8196,13 +8373,14 @@ def _adjudicaciones_place(entry_xml):
         empresa, nif = _ganador_tender_result(tr_block)
         if not empresa:
             continue
-        importes, lotes = [], []
+        importes, lotes, con_iva = [], [], []
         for atp_m in _RE_AWARDED_PROJECT.finditer(tr_block):
             atp = atp_m.group(1)
             lote = _re_tag("ProcurementProjectLotID", atp)
             if lote:
                 lotes.append(lote)
             lmt = _re_tag_block("LegalMonetaryTotal", atp)
+            con_iva.append(_num_place(_re_tag("PayableAmount", lmt)) if lmt else None)
             v = (_re_tag("TaxExclusiveAmount", lmt) or _re_tag("PayableAmount", lmt)) if lmt else ""
             try:
                 importes.append(float(v.replace(",", ".")))
@@ -8211,7 +8389,11 @@ def _adjudicaciones_place(entry_xml):
         if not importes:
             importes = [None]
         g = grupos.setdefault(nif or normalizar(empresa), {"empresa": empresa, "nif": nif, "importe": 0.0,
-                                                           "lotes": [], "resultado_code": rc})
+                                                           "importe_con_iva": 0.0, "lotes": [], "resultado_code": rc})
+        if g["importe_con_iva"] is not None and con_iva and None not in con_iva:
+            g["importe_con_iva"] += sum(con_iva)
+        else:
+            g["importe_con_iva"] = None
         if g["importe"] is not None and None not in importes:
             g["importe"] += sum(importes)
         else:
@@ -8455,6 +8637,7 @@ def _entry_to_contratos(entry_xml):
         base["resultado_code"] = adjs[0]["resultado_code"] or resultado_code
     # Reglas de importes (07-12-2026): tipo de contrato, sistema (acuerdo marco...), valor estimado y presupuesto
     base.update(_codigos_place(entry_xml))
+    base.update(_presupuesto_iva_place(entry_xml))       # 19-12-2026: solo se guarda (ver CAMPOS_IVA_PLACE)
     if len(adjs) > 1:
         base["n_adjudicatarios"] = len(adjs)
     if url and len(adjs) > 1 and not _adjudicado_fiable(adjs, presupuesto_num):
@@ -8467,17 +8650,21 @@ def _entry_to_contratos(entry_xml):
                 c = dict(base, empresa=a["empresa"], nif=a["nif"], importe=fmt_eur(f"{reparto[i]:.2f}"),
                          importe_num=reparto[i], importe_tipo="presupuesto_lotes", lotes=a["lotes"],
                          resultado_code=a["resultado_code"] or resultado_code)
+                c.update(_adjudicado_iva_place(a))
                 if i:
                     c["url"] = f"{url}#adj-{a['nif'] or i}"
                 filas.append(c)
             return filas
     if not url or not _adjudicado_fiable(adjs, presupuesto_num):
+        if len(adjs) == 1:
+            base.update(_adjudicado_iva_place(adjs[0]))
         return [base]
     filas = []
     for i, a in enumerate(adjs):
         c = dict(base, empresa=a["empresa"], nif=a["nif"], importe=fmt_eur(f"{a['importe']:.2f}"),
                  importe_num=round(a["importe"], 2), importe_tipo="adjudicado",
                  resultado_code=a["resultado_code"] or resultado_code)
+        c.update(_adjudicado_iva_place(a))
         if len(adjs) > 1 or len(a["lotes"]) > 1:
             c["lotes"] = a["lotes"]
         if i:
@@ -8620,6 +8807,7 @@ _CP_ESPERADO_ANCLAJE = {
     # (2026-10-01): guarda extra por si el \b del regex dejara pasar algo de Jerez de los Caballeros (Badajoz,
     # cp 06xxx), municipio real distinto con el mismo nombre corto.
     "jerez de la frontera": "11",
+    "las rozas de madrid": "28",      # firma «Ayuntamiento Las Rozas»; Las Rozas de Valdearroyo es de Cantabria (39)
 }
 
 
@@ -9128,6 +9316,11 @@ def _regex_anclado(municipio, excluir_otros_municipios=True):
         # Badajoz, municipio real distinto) por si \b dejara pasar el nombre corto seguido de esa continuación
         # -- además del cruce por código postal ya añadido en _CP_ESPERADO_ANCLAJE.
         return re.compile(r'\bayuntamiento de jerez(?: de la frontera)?(?! de los caballeros)\b')
+    if muni_norm == "zaragoza":
+        # 26-12-2026: la junta de gobierno firma como «Gobierno de Zaragoza», a secas (DIR3 L01502973, el del
+        # ayuntamiento), y ahí van sus contratos grandes. Solo el nombre entero: «Subdelegación del Gobierno en
+        # Zaragoza» o «Delegación ... del Gobierno de Zaragoza» son otra cosa.
+        return re.compile(r'^gobierno de zaragoza$|\bayuntamiento(?: del?)? ' + _INFIJO_HONORIFICO_RE + r'zaragoza\b')
     prefijo = _prefijo_anclaje(municipio)
     if prefijo == "ayuntamiento de" and _es_municipio_ajuntament(muni_norm):
         prefijo = "(?:ayuntamiento|ajuntament) de"
@@ -9153,6 +9346,10 @@ _ARTICULO_INVERTIDO_RE = re.compile(r"^(.+), (el|la|los|las|lo|l'|es|sa|ses|s'|e
 # Nombre corto o distinto con el que el propio ayuntamiento firma en PLACE (verificado en datos reales, no teórico).
 _ALIAS_ORGANO_MUNICIPIO = {
     "santa maria de guia de gran canaria": ("Santa María de Guía",),
+    # 26-12-2026: 0 contratos formales en la ficha con ~350 licitaciones cada uno en PLACE («Junta de Gobierno del
+    # Ayuntamiento Las Rozas», «... del Ayuntamiento de San Vicente Raspeig»)
+    "las rozas de madrid": ("Las Rozas",),
+    "san vicente del raspeig": ("San Vicente Raspeig",),
 }
 
 
@@ -12033,6 +12230,93 @@ def _aplicar_tipos_place():
         print(f"[startup] tipos_contrato_place: ERROR, no se aplico ({type(e).__name__}: {e})", flush=True)
 
 
+# ─── Presupuesto e importe con IVA del histórico de PLACE (19-12-2026) ─────────────────────────────────────────────
+# Rellena UNA VEZ los CAMPOS_IVA_PLACE de los contratos ya guardados con el fichero de generar_importes_iva_place.py
+# ({clave: [presupuesto sin IVA, con IVA, [[adjudicado sin IVA, con IVA], ...]]}, sin nombres ni NIF). La clave son los
+# primeros 12 caracteres del idEvl. Solo AÑADE esos campos: ningún otro cambia. Con varias adjudicatarias, la empresa se
+# reconoce por su importe adjudicado sin IVA; si no casa con una sola, ese contrato se queda sin los dos de adjudicado.
+IMPORTES_IVA_PLACE_FILE = os.path.join(BASE_DIR, "importes_iva_place.json.gz")
+_IMPORTES_IVA_PLACE_CLAVE = "importes_iva_place_sha"
+
+
+def _clave_idevl(url):
+    m = _RE_IDEVL.search(url or "")
+    return unquote(m.group(1))[:12] if m else ""
+
+
+def _rellenar_iva_place(contratos, lic):
+    """Añade los CAMPOS_IVA_PLACE a los contratos de PLACE que no los tienen. Devuelve cuántos ha tocado."""
+    tocados = 0
+    for c in contratos:
+        if c.get("fuente") != "PLACE" or any(k in c for k in CAMPOS_IVA_PLACE):
+            continue
+        reg = lic.get(_clave_idevl(c.get("url")))
+        if not reg:
+            continue
+        pres, pres_iva, adjs = reg
+        nuevos = {"presupuesto_sin_iva_num": pres, "presupuesto_con_iva_num": pres_iva}
+        if len(adjs) == 1 and "#adj-" not in (c.get("url") or ""):
+            cand = adjs
+        else:
+            cand = [a for a in adjs if a[0] and abs(a[0] - (c.get("importe_num") or 0)) < 0.01]
+            cand = cand if c.get("importe_tipo") == "adjudicado" and len({tuple(a) for a in cand}) == 1 else []
+        if cand:
+            nuevos["adjudicado_sin_iva_num"], nuevos["adjudicado_con_iva_num"] = cand[0]
+        nuevos = {k: v for k, v in nuevos.items() if v}
+        if nuevos:
+            c.update(nuevos)
+            tocados += 1
+    return tocados
+
+
+def _aplicar_importes_iva_place():
+    """Ver la cabecera. Idempotente por hash en `settings`, como _aplicar_tipos_place; una ficha cada vez."""
+    if not _DISCO_CONFIABLE or not os.path.exists(IMPORTES_IVA_PLACE_FILE):
+        return
+    try:
+        with open(IMPORTES_IVA_PLACE_FILE, "rb") as f:
+            crudo = f.read()
+        huella = hashlib.sha256(crudo).hexdigest()[:16]
+        with _db_lock:
+            fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (_IMPORTES_IVA_PLACE_CLAVE,)).fetchone()
+        if fila and fila[0] == huella:
+            return
+        lic = json.loads(_gzip.decompress(crudo).decode("utf-8"))["lic"]
+        del crudo
+        n_fichas = n_contratos = 0
+        for tabla, col in (("municipios", "municipio"), ("entidades_locales", "clave")):
+            try:
+                with _db_lock:
+                    claves = [k for (k,) in _db.execute(f"SELECT {col} FROM {tabla}")]
+            except sqlite3.OperationalError:
+                continue
+            for key in claves:
+                with _db_lock:
+                    row = _db.execute(f"SELECT data FROM {tabla} WHERE {col}=?", (key,)).fetchone()
+                if not row or "PLACE" not in row[0]:
+                    continue
+                try:
+                    d = json.loads(row[0])
+                except ValueError:
+                    continue
+                tocados = _rellenar_iva_place(d.get("contratos") or [], lic)
+                if not tocados:
+                    continue
+                with _db_lock:
+                    _db.execute(f"UPDATE {tabla} SET data=? WHERE {col}=?", (json.dumps(d, ensure_ascii=False), key))
+                    _db.commit()
+                n_fichas += 1
+                n_contratos += tocados
+        with _db_lock:
+            _db.execute("INSERT INTO settings (clave, valor) VALUES (?, ?) "
+                        "ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor", (_IMPORTES_IVA_PLACE_CLAVE, huella))
+            _db.commit()
+        print(f"[startup] importes_iva_place: presupuesto e importe con IVA añadidos a {n_contratos} contratos en "
+              f"{n_fichas} fichas ({len(lic)} licitaciones en el fichero)", flush=True)
+    except Exception as e:
+        print(f"[startup] importes_iva_place: ERROR, no se aplicó ({type(e).__name__}: {e})", flush=True)
+
+
 # ─── Contratos de PLACE con fondos europeos (2026-10-17, encargo de César) ──────────────────────────────────────────
 # PLACE publica en cada licitación los programas que la financian (cbc:FundingProgramCode, lista FundingProgramCode-2.08).
 # El analizador lo guarda desde hoy en lo nuevo (campo `fondos_ue`); lo ya guardado se marca con el fichero de
@@ -12818,21 +13102,26 @@ def _guardar_contratos_menors_locales(registros):
                 """INSERT INTO contratos_menors_locales
                    (id, municipio, provincia, fuente, organisme, adjudicatari, nif,
                     import_num, data_adjudicacio, tipus_contracte, descripcio, codi_cpv,
-                    exercici, ts, import_fuente, import_aviso)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    exercici, ts, import_fuente, import_aviso, import_con_iva, presupuesto_sin_iva,
+                    presupuesto_con_iva)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(id) DO UPDATE SET
                      municipio=excluded.municipio, provincia=excluded.provincia,
                      fuente=excluded.fuente, organisme=excluded.organisme,
                      adjudicatari=excluded.adjudicatari, nif=excluded.nif,
                      import_num=excluded.import_num,
                      import_fuente=excluded.import_fuente, import_aviso=excluded.import_aviso,
+                     import_con_iva=COALESCE(excluded.import_con_iva, import_con_iva),
+                     presupuesto_sin_iva=COALESCE(excluded.presupuesto_sin_iva, presupuesto_sin_iva),
+                     presupuesto_con_iva=COALESCE(excluded.presupuesto_con_iva, presupuesto_con_iva),
                      data_adjudicacio=excluded.data_adjudicacio,
                      tipus_contracte=excluded.tipus_contracte, descripcio=excluded.descripcio,
                      codi_cpv=excluded.codi_cpv, exercici=excluded.exercici, ts=excluded.ts""",
                 (r["id"], r["municipio"], r.get("provincia", ""), r.get("fuente", ""),
                  r["organisme"], r["adjudicatari"], r.get("nif", ""), _menor_importe_fiable(r)[0],
                  r["data_adjudicacio"], r["tipus_contracte"], r["descripcio"], r["codi_cpv"],
-                 r["exercici"], ahora, *_menor_importe_fiable(r)[1:]),
+                 r["exercici"], ahora, *_menor_importe_fiable(r)[1:], r.get("import_con_iva"),
+                 r.get("presupuesto_sin_iva"), r.get("presupuesto_con_iva")),
             )
         _db.commit()
     propios = [r for r in registros if r.get("fuente") != FUENTE_CM_PLACE]
@@ -13591,7 +13880,9 @@ def _archivar_duplicados_feed_place():
     if not _DISCO_CONFIABLE or not os.path.exists(PLACE_MENORES_DUPLICADOS_FILE):
         return 0
     with open(PLACE_MENORES_DUPLICADOS_FILE, encoding="utf-8") as f:
-        sobrantes = json.load(f).get("sobrantes", {})
+        lista = json.load(f)
+    # 19-12-2026: "sobrantes" la actualiza el generador en cada pasada; "revisados", a mano (contrato y su factura)
+    sobrantes = {**lista.get("sobrantes", {}), **lista.get("revisados", {})}
     if not sobrantes:
         return 0
     with _db_lock:
@@ -15721,7 +16012,7 @@ def _concentracion_html(contratos_formales, menores):
     pares_m, anios = [], []
     for r in menores or []:
         adj = (r.get("adjudicatari") or "").strip()
-        f = (r.get("data_adjudicacio") or "")[:4]
+        f = _fecha_valida_ficha(r.get("data_adjudicacio"))[:4]   # 16-12-2026: sin años imposibles (2926)
         if f.isdigit():
             anios.append(int(f))
         if adj and adj not in ("No localizada", "Desierto"):
@@ -16375,7 +16666,8 @@ LIC_CICLO_S = 3 * 3600
 LIC_MAX_PAGINAS_ATOM = 40
 # Versión del lector: al subirla, los ZIP de los últimos LIC_MESES_RELEER meses se vuelven a leer una vez para rellenar
 # lo nuevo (":req" = columna requisitos del filtro por empresa, 2026-10-27). Los más antiguos ya no tienen abiertas.
-LIC_VERSION_LECTOR = ":req:pliegos"      # 12-11-2026: + enlaces al PCAP y al PPT (lista de comprobación)
+LIC_VERSION_LECTOR = ":req:pliegos:adj"  # 12-11-2026: + enlaces al PCAP y al PPT (lista de comprobación); 21-12-2026:
+#                                          + garantías, criterios de adjudicación y fondos UE (informe para empresas)
 LIC_MESES_RELEER = 4
 LIC_ZIPS_POR_CICLO = 1          # 12-11-2026: ZIP leídos como mucho por ciclo (ver _licitaciones_desde_zips)
 # Feed 1044 de PLACSP (12-11-2026): «PlataformasAgregadasSinMenores», las licitaciones de los órganos con plataforma
@@ -17166,7 +17458,9 @@ _REVISION_EXCESO = "(suma / max(1.0, coalesce(json_extract(datos, '$.umbral'), 1
 _REVISION_ERROR = ("(datos LIKE '%probable error de la fuente%' OR datos LIKE '%probable error de clasificación%' "
                    "OR datos LIKE '%dato mal leído%')")
 _REVISION_DUDOSO = (f"({_REVISION_ERROR} OR datos LIKE '%fuentes distintas%' "
-                    "OR datos LIKE '%publicación duplicada%')")
+                    "OR datos LIKE '%publicación duplicada%' "
+                    # 18-12-2026: servicio o suministro que cabría como obra menor (ver indicios_contratos.py)
+                    "OR datos LIKE '%posible obra mal clasificada%')")
 # Persona física por el NIF que enseña la cola: DNI/NIE ya enmascarado ("***4567**", "****4567*") o enmascarado por la
 # fuente ("XXXXX364F"; Euskadi enmascara también CIF, que terminan en cifra). Vale también para los candidatos
 # guardados antes de que el bot trajera el aviso.
@@ -17183,6 +17477,9 @@ def _revision_persona_fisica(c):
 REVISION_ORDENES = {"exceso": ("Más veces por encima del umbral", f"{_REVISION_ERROR} ASC, {_REVISION_EXCESO} DESC, puntuacion DESC"),
                     "importe": ("Mayor importe", f"{_REVISION_ERROR} ASC, suma DESC"),
                     "puntuacion": ("Mayor puntuación del bot", "puntuacion DESC, suma DESC")}
+# Tramos de puntuación (19-12-2026, encargo de César: ver toda la cola y cuántos quedan con 80 o más)
+REVISION_TRAMOS = {"80": ("80 o más", "puntuacion >= 80"), "70": ("De 70 a 79", "puntuacion >= 70 AND puntuacion < 80"),
+                   "0": ("Menos de 70", "puntuacion < 70")}
 _REVISION_SEMANA_POR_REGLA = 5
 _revision_fallos = collections.deque()          # intentos de acceso fallidos (marca de tiempo), para frenar ataques
 _revision_fallos_lock = threading.Lock()
@@ -17220,6 +17517,55 @@ def _revision_registrar(huella, accion, detalle=""):
         _db.execute("INSERT INTO revision_registro VALUES (?, ?, ?, ?)",
                     (time.strftime("%Y-%m-%d %H:%M:%S"), huella, accion, detalle[:500]))
         _db.commit()
+
+
+def _revision_caso_de(c, publicados=None):
+    """El slug del caso publicado que cubre este candidato (ver _CASOS_COLA), o ""."""
+    casos = globals().get("_CASOS_COLA") or {}
+    if publicados is None:
+        publicados = {x["slug"] for x in globals().get("_CASOS", [])}
+    muni = normalizar(c.get("municipio", ""))
+    adj = normalizar(c.get("adjudicatario", ""))
+    objetos = normalizar(" ".join(k.get("descripcion", "") for k in c.get("contratos", [])))
+    for slug, regla in casos.items():
+        if slug not in publicados or normalizar(regla["municipio"]) != muni:
+            continue
+        if (any(normalizar(e) in adj for e in regla.get("empresa", []))
+                or any(normalizar(o) in objetos for o in regla.get("objeto", []))):
+            return slug
+    return ""
+
+
+def _revision_marcar_casos_publicados():
+    """Pendientes y en seguimiento que ya son un caso publicado -> «Convertido en caso», con la dirección del caso en
+    la nota. Al arrancar (la primera vez que se abre la cola) y después de cada pasada semanal. Devuelve cuántos."""
+    publicados = {x["slug"] for x in globals().get("_CASOS", [])}
+    with _db_lock:
+        filas = _db.execute("SELECT huella, datos, nota FROM revision_candidatos WHERE estado IN ('pendiente', "
+                            "'seguimiento')").fetchall()
+    marcar = []
+    for huella, datos, nota in filas:
+        try:
+            slug = _revision_caso_de(json.loads(datos), publicados)
+        except (ValueError, TypeError):
+            continue
+        if slug:
+            marcar.append((huella, slug, nota or ""))
+    if not marcar:
+        return 0
+    hoy = time.strftime("%Y-%m-%d %H:%M:%S")
+    with _db_lock:
+        _db.executemany("UPDATE revision_candidatos SET estado='caso', motivo='', revisado=?, nota=? WHERE huella=?",
+                        [(hoy, ((nota + " · ") if nota else "") + f"Publicado: /casos/{slug}", huella)
+                         for huella, slug, nota in marcar])
+        _db.commit()
+    for huella, slug, _nota in marcar:
+        _revision_registrar(huella, "caso", f"publicado: {slug}")
+    print(f"[revision] {len(marcar)} candidato(s) marcados como caso publicado", flush=True)
+    return len(marcar)
+
+
+_revision_casos_marcados = [False]
 
 
 def _revision_clave_candidato(c):
@@ -17335,7 +17681,9 @@ def _subir_revision_candidatos(crudo, forzar=False):
     por_regla = collections.Counter(f[1] for f in lote_ins)
     nuevos_90 = sum(1 for f in lote_ins if f[3] >= 90)
     aviso = _aviso_revision_por_correo(por_regla, nuevos_90) if nuevos else "sin novedades: no se envía"
+    casos = _revision_marcar_casos_publicados()
     return 200, {"nuevos": nuevos, "actualizados": actualizados, "retirados": len(retirados),
+                 "marcados_caso_publicado": casos,
                  "ya_descartados": saltados, "descartes_borrados": borrados, "lineas_con_error": malas,
                  "decisiones_trasladadas": len(trasladadas),
                  "aviso_correo": aviso}
@@ -17448,17 +17796,44 @@ def _revision_login_html(error=""):
  placeholder="Clave" style="padding:6px;border:1px solid #cfd4dd;border-radius:5px"><button type="submit">Entrar</button></form>""")
 
 
+def _revision_paginador(base_q, pag, paginas, total):
+    """Primera, última, las de alrededor y «ir a la página»: con solo Anterior y Siguiente no se llegaba al final de una
+    cola de 169 páginas (19-12-2026)."""
+    enlace = lambda n, txt: f'<a href="/admin/revision?{esc(urlencode(dict(base_q, pag=n)))}">{txt}</a>'
+    cerca = sorted({1, paginas} | set(range(max(1, pag - 3), min(paginas, pag + 3) + 1)))
+    numeros, antes = [], 0
+    for n in cerca:
+        if n - antes > 1:
+            numeros.append("… ")
+        numeros.append(f"<b>{n}</b> " if n == pag else enlace(n, n))
+        antes = n
+    ir = ('<form class="f" method="get" action="/admin/revision" style="display:inline-flex;margin:0 0 0 8px">'
+          + "".join(f'<input type="hidden" name="{esc(k)}" value="{esc(str(v))}">' for k, v in base_q.items())
+          + f'<input type="number" name="pag" min="1" max="{paginas}" value="{pag}" aria-label="Página" style="width:70px">'
+            '<button type="submit" class="sec">Ir</button></form>') if paginas > 1 else ""
+    return ('<div class="pag">' + (enlace(pag - 1, "← Anterior") if pag > 1 else "")
+            + f'Página {pag} de {paginas} · {total} candidatos · ' + "".join(numeros)
+            + (enlace(pag + 1, "Siguiente →") if pag < paginas else "") + ir + "</div>")
+
+
 def _revision_cola_html(qs, cookie):
     g = lambda k, d="": (qs.get(k, [d])[0] or d)
     estado = g("estado", "pendiente") if g("estado", "pendiente") in REVISION_ESTADOS else "pendiente"
     regla = g("regla") if g("regla") in REVISION_REGLAS else ""
-    categoria = g("categoria") if g("categoria") in ("general", "espectaculos", "emergencia") else ""
+    categoria = g("categoria") if g("categoria") in ("general", "espectaculos", "emergencia", "periodica") else ""
+    if not _revision_casos_marcados[0]:
+        _revision_casos_marcados[0] = True
+        try:
+            _revision_marcar_casos_publicados()
+        except Exception as e:                  # nunca deja el panel sin abrir
+            print(f"[revision] no se pudieron marcar los casos publicados: {type(e).__name__}: {e}", flush=True)
     comunidad = g("comunidad") if g("comunidad") in COMUNIDAD_AUTONOMA_LABEL else ""
     tipo = g("tipo") if g("tipo") in ("obras", "servicios", "suministros") else ""
     orden = g("orden", "exceso") if g("orden", "exceso") in REVISION_ORDENES else "exceso"
+    tramo = g("tramo") if g("tramo") in REVISION_TRAMOS else ""
     semana = g("vista") == "semana"
     if semana:
-        estado = "pendiente"
+        estado, tramo = "pendiente", ""
     try:
         pag = max(1, int(g("pag", "1")))
     except ValueError:
@@ -17472,23 +17847,33 @@ def _revision_cola_html(qs, cookie):
         where.append("comunidad = ?"); args.append(comunidad)
     if tipo:
         where.append("tipo = ?"); args.append(tipo)
+    if tramo:
+        where.append(REVISION_TRAMOS[tramo][1])
     w = " AND ".join(where)
     campos = "huella, datos, estado, motivo, nota, detectado, revisado, vigente"
     def _consultar(exceso, orden_sql):
         if semana:
+            # 18-12-2026 (César): dentro de cada regla, las sociedades antes que las personas físicas (cuyo nombre no
+            # se puede publicar). Se leen más de los que se enseñan y se ordenan aquí, sin cambiar el orden de la SQL.
             filas = []
             for r in ([regla] if regla else list(REVISION_REGLAS)):
                 extra = "" if regla else " AND regla = ?"
-                filas += _db.execute(
+                varias = _db.execute(
                     f"SELECT {campos} FROM revision_candidatos WHERE {w}{extra} AND vigente = 1 AND categoria = '' "
                     f"AND NOT {_REVISION_DUDOSO} ORDER BY puntuacion DESC, {exceso} DESC LIMIT ?",
-                    args + ([] if regla else [r]) + [_REVISION_SEMANA_POR_REGLA]).fetchall()
+                    args + ([] if regla else [r]) + [_REVISION_SEMANA_POR_REGLA * 20]).fetchall()
+                varias.sort(key=lambda f: bool(_revision_persona_fisica(json.loads(f[1]))))   # estable
+                filas += varias[:_REVISION_SEMANA_POR_REGLA]
             return filas
-        return _db.execute(f"SELECT {campos} FROM revision_candidatos WHERE {w} ORDER BY {orden_sql} "
+        return _db.execute(f"SELECT {campos} FROM revision_candidatos WHERE {w} ORDER BY {orden_sql}, huella "
                            f"LIMIT ? OFFSET ?", args + [REVISION_POR_PAGINA, (pag - 1) * REVISION_POR_PAGINA]).fetchall()
 
     with _db_lock:
         total = _db.execute(f"SELECT count(*) FROM revision_candidatos WHERE {w}", args).fetchone()[0]
+        paginas = max(1, (total + REVISION_POR_PAGINA - 1) // REVISION_POR_PAGINA)
+        pag = min(pag, paginas)      # al descartar los últimos de la cola, la página pedida puede haber desaparecido
+        por_tramo = {k: _db.execute("SELECT count(*) FROM revision_candidatos WHERE estado='pendiente' AND " + cond
+                                    ).fetchone()[0] for k, (_e, cond) in REVISION_TRAMOS.items()}
         try:
             filas = _consultar(_REVISION_EXCESO, REVISION_ORDENES[orden][1])
         except sqlite3.OperationalError:
@@ -17508,24 +17893,31 @@ def _revision_cola_html(qs, cookie):
                + sel("estado", estado, [(k, f"{v} ({recuento.get(k, 0)})") for k, v in REVISION_ESTADOS.items()], "Estado")
                + sel("regla", regla, REVISION_REGLAS.items(), "Todas las reglas")
                + sel("categoria", categoria, [("general", "General"), ("espectaculos", "Espectáculos y fiestas"),
-                                               ("emergencia", "Emergencias")], "Todas las categorías")
+                                               ("emergencia", "Emergencias"),
+                                               ("periodica", "Compras periódicas (prensa, luz, combustible, comida)")],
+                     "Todas las categorías")
                + sel("comunidad", comunidad, sorted(COMUNIDAD_AUTONOMA_LABEL.items(), key=lambda x: normalizar(x[1])),
                      "Todas las comunidades")
                + sel("tipo", tipo, [("obras", "Obras"), ("servicios", "Servicios"), ("suministros", "Suministros")],
                      "Todos los tipos")
+               + ("" if semana else sel("tramo", tramo, [(k, e) for k, (e, _c) in REVISION_TRAMOS.items()],
+                                        "Todas las puntuaciones"))
                + ('<input type="hidden" name="vista" value="semana">' if semana else
                   '<select name="orden">' + "".join(
                       f'<option value="{k}"{" selected" if k == orden else ""}>Orden: {esc(v[0])}</option>'
                       for k, v in REVISION_ORDENES.items()) + "</select>")
                + '<button type="submit">Filtrar</button></form>')
-    aqui_q = {k: v for k, v in (("regla", regla), ("categoria", categoria), ("comunidad", comunidad), ("tipo", tipo)) if v}
+    aqui_q = {k: v for k, v in (("regla", regla), ("categoria", categoria), ("comunidad", comunidad), ("tipo", tipo),
+                                  ("tramo", tramo)) if v}
     atajos = ('<div class="atajos">'
               + (f'<b>⭐ Para esta semana</b> · <a href="/admin/revision?{urlencode(dict(aqui_q, estado=estado, orden=orden))}">'
                  f'Toda la cola</a>' if semana else
-                 f'<a href="/admin/revision?{urlencode(dict({k: v for k, v in aqui_q.items() if k != "categoria"}, vista="semana"))}">'
+                 f'<a href="/admin/revision?{urlencode(dict({k: v for k, v in aqui_q.items() if k not in ("categoria", "tramo")}, vista="semana"))}">'
                  f'⭐ Para esta semana: los más claros</a> · <b>Toda la cola</b>')
               + f' · Pendientes: {recuento.get("pendiente", 0)} · ya decididos: '
-                f'{sum(v for k, v in recuento.items() if k != "pendiente")} (descartados {recuento.get("descartado", 0)})</div>')
+                f'{sum(v for k, v in recuento.items() if k != "pendiente")} (descartados {recuento.get("descartado", 0)})<br>Pendientes por puntuación: '
+              + " · ".join(f'<a href="/admin/revision?tramo={k}&amp;orden=puntuacion">{esc(e)}: <b>{por_tramo[k]}</b></a>'
+                           for k, (e, _c) in REVISION_TRAMOS.items()) + '</div>')
     volver = "/admin/revision?" + urlencode(dict(aqui_q, **({"vista": "semana"} if semana else
                                                             {"estado": estado, "orden": orden, "pag": pag})))
     bloques = []
@@ -17547,7 +17939,8 @@ def _revision_cola_html(qs, cookie):
         marcas = "".join(f' <span class="cat err">{txt}</span>' for clave, txt in (
             ("probable error de clasificación", "probable error de clasificación"),
             ("probable error de la fuente", "probable error de la fuente"),
-            ("dato mal leído", "dato mal leído")) if any(clave in a for a in c.get("avisos", [])))
+            ("dato mal leído", "dato mal leído"), ("posible obra mal clasificada", "¿obra o IVA?"),
+            ("compra periódica", "compra periódica")) if any(clave in a for a in c.get("avisos", [])))
         if not vigente:
             avisos += '<div class="av">⚠ En la última pasada semanal ya no se detecta (los datos han cambiado).</div>'
         muni_q = quote_plus(c.get("municipio", ""))
@@ -17578,17 +17971,14 @@ def _revision_cola_html(qs, cookie):
             + f'</summary><div class="det">{pf_caja}<table><tr><th>Fecha</th><th>Importe</th><th>Descripción</th><th>Fuente</th></tr>'
             f'{contratos}</table>{avisos}<div class="est">Puntos: {esc(json.dumps(c.get("puntos", {}), ensure_ascii=False))}</div>'
             f'{estado_txt}{acciones}</div></details>')
-    paginas = max(1, (total + REVISION_POR_PAGINA - 1) // REVISION_POR_PAGINA)
     base_q = {k: v for k, v in (("estado", estado), ("regla", regla), ("categoria", categoria), ("comunidad", comunidad),
-                                ("tipo", tipo), ("orden", orden)) if v}
+                                ("tipo", tipo), ("tramo", tramo), ("orden", orden)) if v}
     if semana:
         paginas = 1
     pag_html = ('<div class="pag">Los ' + str(len(filas)) + ' más claros ahora mismo (hasta '
                 + str(_REVISION_SEMANA_POR_REGLA) + ' por regla): pendientes, vigentes, categoría general y sin avisos de '
                 'probable error (de la fuente, de clasificación o dato mal leído) ni de posible duplicado; por puntuación y, a igualdad, por veces sobre el umbral. Al '
-                'decidir uno entra el siguiente.</div>') if semana else '<div class="pag">' + (f'<a href="/admin/revision?{urlencode(dict(base_q, pag=pag - 1))}">← Anterior</a>'
-                                      if pag > 1 else "") + f'Página {pag} de {paginas} · {total} candidatos ' + (
-        f'<a href="/admin/revision?{urlencode(dict(base_q, pag=pag + 1))}">Siguiente →</a>' if pag < paginas else "") + "</div>"
+                'decidir uno entra el siguiente.</div>') if semana else _revision_paginador(base_q, pag, paginas, total)
     with _db_lock:
         comentarios_pendientes = _db.execute("SELECT count(*) FROM comentarios WHERE estado='pendiente'").fetchone()[0]
         comentarios_spam = _db.execute("SELECT count(*) FROM comentarios WHERE estado='spam'").fetchone()[0]
@@ -17947,6 +18337,10 @@ def _revision_wsgi(method, path, qs, environ):
             hecho = ""
             if p("s").isdigit() and p("accion") in ("pago", "gratis"):
                 hecho = p("accion") if _alertas_almacen().cambiar_nivel(int(p("s")), p("accion")) else ""
+            elif p("accion") == "prueba_poner":
+                hecho = f"prueba_poner-{_alertas_almacen().prueba_poner(p('correos'))}"
+            elif p("accion") == "prueba_quitar":
+                hecho = "prueba_quitar" if _alertas_almacen().prueba_quitar(p("correo")) else ""
             elif p("s").isdigit() and p("accion") == "baja":
                 hecho = "baja" if _alertas_almacen().baja(int(p("s")), motivo="panel") else ""
             return 303, {"Location": f"/admin/revision/alertas?hecho={hecho}", "Content-Length": "0"}, b""
@@ -18994,6 +19388,7 @@ def _inicializar_datos():
     _aplicar_importe_adjudicado_place()
     _aplicar_fechas_formales()            # después de los backfills: rellena la fecha de lo que haya guardado
     _aplicar_tipos_place()                # códigos de PLACE para las reglas de importes R1-R6 (07-12-2026)
+    _aplicar_importes_iva_place()         # presupuesto e importe con IVA, solo guardados (19-12-2026)
     _aplicar_fondos_ue_place()            # marca de fondos europeos (PLACE) y resumen de /fondos-ue
     _depurar_asignacion_place_por_nombre()
     corte = time.time() - RESULT_CACHE_TTL
@@ -19310,6 +19705,7 @@ def _arrancar_hilos_de_fondo():
     atiende no tenía ninguno, sus cachés en memoria (Índice, nombres de personas físicas) no le servían y, si un hilo
     del maestro tenía _db_lock cogido al hacer la copia, el trabajador lo heredaba bloqueado. Por eso, bajo gunicorn,
     se lanzan desde el hook post_fork (gunicorn.conf.py -> _tras_fork), una vez en cada trabajador."""
+    _parecidos_cargar()
     _copia_arranque_cargar()                 # 16-11-2026: lo calculado antes del reinicio, mientras se calcula lo nuevo
     try:                                     # 17-11-2026: lo que el contador de visitas hacía en la primera petición
         _visitas_tabla()                     # (con la conexión compartida), ahora antes de lanzar los hilos y con ella
@@ -20680,6 +21076,14 @@ def _pwa_asset(path):
     return f"{path}?v={PWA_STATIC_VERSION}"
 
 
+def _cache_estatico(qs, version=None):
+    """Cache-Control de un estático (26-12-2026, ancho de banda): con la ?v= de AHORA, un año e «immutable» (si el
+    fichero cambia, cambia la ?v=: es otra dirección). Sin ?v= o con una vieja, un día, como siempre."""
+    if (qs or {}).get("v", [""])[0] == (version or PWA_STATIC_VERSION):
+        return "public, max-age=31536000, immutable"
+    return "public, max-age=86400"
+
+
 def spinner_page(job_id, municipio, provincia="murcia"):
     label = PROVINCIA_LABEL.get(provincia, PROVINCIA_LABEL["murcia"])
     if provincia in PROVINCIAS_CATALUNYA:
@@ -21373,6 +21777,109 @@ def _jsonld_organizacion():
     return f'<script type="application/ld+json">{texto}</script>'
 
 
+# ── Licito y Preguntas frecuentes (21-12-2026, ver backend/licito.py y static/licito.js) ───────────────────────────
+# Una burbuja abajo a la derecha en todas las páginas con pie (las públicas). SIN IA y sin API: el navegador elige la
+# respuesta fija por palabras clave. No guarda ni envía nada de lo que se escribe: solo descarga /licito.json al abrirse.
+LICITO_ACTIVO = os.environ.get("LICITO_ACTIVO", "1") != "0"
+LICITO_RUTA_FAQ = "/preguntas-frecuentes"
+_LICITO_JSON = json.dumps(LICITO.datos(), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "licito.js"), "rb") as _f:
+        _LICITO_JS = _f.read()
+except OSError:
+    _LICITO_JS = b""
+_LICITO_VERSION = hashlib.sha256(_LICITO_JS + _LICITO_JSON).hexdigest()[:10]
+_LICITO_CSS = """<style>
+#licito-boton{position:fixed;right:16px;bottom:16px;z-index:250;width:56px;height:56px;border-radius:50%;border:0;
+background:#1b2f5c;color:#fff;font-size:26px;line-height:56px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#licito-boton:focus-visible{outline:3px solid #f0b400;outline-offset:2px}
+#licito-ventana{position:fixed;right:16px;bottom:84px;z-index:260;width:360px;max-width:calc(100vw - 32px);
+height:520px;max-height:calc(100vh - 110px);display:flex;flex-direction:column;background:#fff;color:#1d2433;
+border:1px solid #c9d3e3;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:14px;line-height:1.45}
+#licito-ventana[hidden]{display:none}
+.licito-cab{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:10px 40px 10px 14px;background:#1b2f5c;
+color:#fff;border-radius:12px 12px 0 0;position:relative}.licito-cab span{font-size:11.5px;opacity:.85;width:100%}
+.licito-cerrar{position:absolute;right:8px;top:6px;background:none;border:0;color:#fff;font-size:24px;cursor:pointer}
+.licito-lista{flex:1;overflow-y:auto;padding:12px}
+.licito-msg{margin:0 0 10px;padding:8px 11px;border-radius:10px;background:#f1f4f9;max-width:92%}
+.licito-msg p{margin:0 0 6px}.licito-msg p:last-child{margin:0}.licito-msg b{display:block;margin-bottom:4px}
+.licito-msg.persona-msg{background:#1b2f5c;color:#fff;margin-left:auto}
+.licito-msg.botones{background:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.licito-btn{display:inline-block;border:1px solid #1b2f5c;background:#fff;color:#1b2f5c;border-radius:16px;
+padding:5px 11px;font-size:13px;cursor:pointer;text-decoration:none;text-align:left}
+.licito-btn:hover{background:#eef2f9}
+.licito-form{display:flex;gap:6px;padding:10px;border-top:1px solid #e3e8f0}
+.licito-form input{flex:1;min-width:0;padding:8px 10px;border:1px solid #c9d3e3;border-radius:8px;font-size:15px}
+.licito-form button{background:#1b2f5c;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
+@media (max-width:560px){#licito-boton{right:12px;bottom:12px;width:50px;height:50px;line-height:50px;font-size:23px}
+#licito-ventana{right:8px;left:8px;bottom:70px;width:auto;max-width:none;height:auto;max-height:calc(100vh - 90px)}}
+/* El aviso «sigue ›» de las tablas va pegado a la derecha: con Licito se aparta de la columna de la burbuja
+   (50 px + 12 px de margen), para que nunca quede debajo al bajar por la página (22-12). */
+@media (max-width:700px){.scroll-hint{right:70px}}
+</style>"""
+
+
+def _licito_html():
+    if not LICITO_ACTIVO or not _LICITO_JS:
+        return ""
+    return (f'{_LICITO_CSS}<button type="button" id="licito-boton" aria-expanded="false" '
+            f'aria-label="Licito, el ayudante: pregúntame" title="Licito, el ayudante de Dinero Público">💬</button>'
+            f'<script src="/static/licito.js?v={_LICITO_VERSION}" defer></script>')
+
+
+_LICITO_SECCIONES = [("Sobre Dinero Público", ("P-01", "P-08")), ("Los datos", ("P-10", "P-18")),
+                     ("El Índice de Transparencia y los sueldos", ("P-19", "P-19b")),
+                     ("Para empresas", ("P-20", "P-31")), ("Subvenciones y fondos europeos", ("P-35", "P-36")),
+                     ("Privacidad y datos personales", ("P-40", "P-46"))]
+
+
+def _licito_enlazar(linea):
+    """Los mismos enlaces que pone static/licito.js (correo, rutas entre paréntesis, /informe-gratis, aepd.es)."""
+    h = esc(linea)
+    h = h.replace("contacto@dinero-publico.com", '<a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>')
+    h = re.sub(r"\((/[a-z0-9\-#/]*)\)", lambda m: f'(<a href="{m.group(1)}">{m.group(1)}</a>)', h)
+    h = re.sub(r"(^|\s)(/informe-gratis|/alertas)(?=[\s:.,])", r'\1<a href="\2">\2</a>', h)
+    h = re.sub(r"\baepd\.es\b", '<a href="https://www.aepd.es" target="_blank" rel="noopener">aepd.es</a>', h)
+    return h
+
+
+def render_preguntas_frecuentes_html():
+    pr = {p["id"]: p for p in LICITO.preguntas()}
+    orden = list(pr)
+    bloques, faq = [], []
+    for titulo, (desde, hasta) in _LICITO_SECCIONES:
+        ids = orden[orden.index(desde):orden.index(hasta) + 1]
+        items = []
+        for pid in ids:
+            p = pr[pid]
+            cuerpo = "".join(f"<p>{_licito_enlazar(l)}</p>" for l in p["texto"])
+            items.append(f'<details class="faq-item" id="{esc(pid.lower())}"><summary>{esc(p["pregunta"])}</summary>'
+                         f'<div class="faq-resp">{cuerpo}</div></details>')
+            faq.append({"@type": "Question", "name": p["pregunta"],
+                        "acceptedAnswer": {"@type": "Answer", "text": " ".join(p["texto"])}})
+        bloques.append(f'<h2>{esc(titulo)}</h2>{"".join(items)}')
+    jsonld = ('<script type="application/ld+json">'
+              + json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": faq},
+                           ensure_ascii=False).replace("</", "<\\/") + "</script>")
+    css = """<style>.faq-item{border:1px solid #d6dde8;border-radius:8px;margin:0 0 8px;background:#fff}
+.faq-item summary{cursor:pointer;padding:11px 14px;font-weight:600}.faq-item[open] summary{border-bottom:1px solid #e3e8f0}
+.faq-resp{padding:10px 14px}.faq-resp p{margin:0 0 8px}#faq-buscar{width:100%;padding:10px 12px;font-size:15px;
+border:1px solid #c9d3e3;border-radius:8px;margin:6px 0 14px}</style>"""
+    buscador = """<input type="search" id="faq-buscar" placeholder="Buscar en las preguntas" aria-label="Buscar en las preguntas">
+<script>(function(){var c=document.getElementById('faq-buscar');if(!c)return;function n(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+c.addEventListener('input',function(){var q=n(c.value.trim());document.querySelectorAll('.faq-item').forEach(function(d){
+var ok=!q||n(d.textContent).indexOf(q)>=0;d.style.display=ok?'':'none';if(q&&ok)d.open=true;});});})();</script>"""
+    body = f"""{css}<div class="static-page">
+  <h1>Preguntas frecuentes</h1>
+  <p>Las dudas más comunes sobre Dinero Público, los datos, el informe gratis y las alertas. También puedes preguntárselas a Licito, el ayudante de la web (la burbuja de abajo a la derecha). ¿No está tu duda? Escribe a <a href="mailto:contacto@dinero-publico.com">contacto@dinero-publico.com</a>.</p>
+  {buscador}
+  {"".join(bloques)}
+</div>"""
+    return _page_shell("Preguntas frecuentes", body, extra_head=jsonld, og_path=LICITO_RUTA_FAQ,
+                       description="Preguntas frecuentes sobre Dinero Público: de dónde salen los datos, el informe "
+                                   "gratis para empresas, las alertas por correo y la privacidad.")
+
+
 def _footer_html(provincia="todas"):
     es_murcia = provincia == "murcia"
     _link_place = '<a href="https://contrataciondelsectorpublico.gob.es/" target="_blank" rel="noopener">PLACE</a>'
@@ -21426,6 +21933,7 @@ def _footer_html(provincia="todas"):
     <a href="/entidades">{_t("Entidades locales")}</a>
     <a href="/mapa-cobertura">{_t("Mapa de cobertura")}</a>
     <a href="/metodologia">{_t("Metodología")}</a>
+    {f'<a href="{LICITO_RUTA_FAQ}">{_t("Preguntas frecuentes")}</a>' if LICITO_ACTIVO else ""}
     <span class="ft-sep">|</span>
     {_siguenos_pie_html()}
     <span class="ft-sep">|</span>
@@ -21435,7 +21943,8 @@ def _footer_html(provincia="todas"):
     <a href="https://www.hayderecho.com" target="_blank" rel="noopener">Fundación Hay Derecho</a>
     <a href="https://www.datadista.com" target="_blank" rel="noopener">Datadista</a>
   </div>
-</footer>"""
+</footer>
+{_licito_html()}"""
 
 
 def _page_shell(title, body_html, description="", extra_head="", provincia="todas", show_ad_banner=False,
@@ -21618,7 +22127,22 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
       pwaAjustarOffset();
     }}
 
-    if (window.matchMedia('(display-mode: standalone)').matches) {{
+    // Contador propio (sin cookies ni identificadores ni nada guardado en el dispositivo): cada página vista con
+    // JavaScript avisa una vez («vista»: así se distinguen las personas de los programas que piden páginas sin
+    // ejecutarlas, 18-12-2026) y, desde la app instalada, también «app». Ver _visitas_evento.
+    // 18-12-2026: el aviso «app» iba DESPUÉS de la salida de abajo (app ya instalada) y nunca se enviaba: el panel
+    // daba 0 páginas vistas desde la app con 17 instalaciones en 30 días.
+    function dpEvento(tipo) {{
+      try {{ if (navigator.sendBeacon) navigator.sendBeacon('/api/evento', tipo); }} catch (e) {{}}
+    }}
+    // 19-12-2026: un navegador que se declara automático (webdriver o «Headless») no es una persona: va aparte.
+    var dpMarcas = (navigator.userAgentData && navigator.userAgentData.brands) || [];
+    var dpAuto = navigator.webdriver === true || /headless/i.test(navigator.userAgent || '')
+      || Array.prototype.some.call(dpMarcas, function(m) {{ return /headless/i.test(m.brand || ''); }});
+    dpEvento(dpAuto ? 'vista_auto' : 'vista');
+    var dpEnApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    if (dpEnApp) {{
+      dpEvento('app');
       return;  // ya instalada, no hace falta ofrecer ni botón ni banner
     }}
 
@@ -21680,14 +22204,6 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
         deferredPrompt.prompt();
         deferredPrompt.userChoice.then(function() {{ deferredPrompt = null; }});
       }});
-    }}
-    // Contador propio (sin cookies ni identificadores): avisa de la instalación y de las páginas vistas desde la
-    // app ya instalada. Ver _visitas_evento.
-    function dpEvento(tipo) {{
-      try {{ if (navigator.sendBeacon) navigator.sendBeacon('/api/evento', tipo); }} catch (e) {{}}
-    }}
-    if ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true) {{
-      dpEvento('app');
     }}
     window.addEventListener('appinstalled', function() {{
       dpEvento('instalacion');
@@ -21970,7 +22486,7 @@ def _adjudicatarias_repetidas(contratos):
             for c in cs}
 
 
-def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=None, repetida=False):
+def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=None, repetida=False, ficha=False):
     """Genera la fila <tr> de un contrato. Reutilizada por la vista de
     municipio y por los resultados de búsqueda global. `repetida`: nº de adjudicatarias con el mismo importe en su
     licitación (0 si no), ver _adjudicatarias_repetidas."""
@@ -22045,7 +22561,12 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
                 )
         else:
             match_html = ""
-        dir_html = (f'<div class="directivo">{esc(directivo)}</div>'
+        nombre_div = f'<div class="directivo">{esc(directivo)}</div>'
+        if (ficha and _lim_rgpd_es_limitado(directivo)    # oposición estimada en parte: el navegador pone el nombre
+                and _adm_parcial_registro(c.get("empresa", ""), c.get("nif", ""), municipio, provincia, directivo)):
+            hueco = _adm_parcial_hueco(c.get("empresa", ""), c.get("nif", ""), municipio, provincia)
+            nombre_div = f'<div class="directivo" data-nosnippet>{hueco}</div>'
+        dir_html = (f'{nombre_div}'
                      f'<div class="cargo">{esc(_cargo_txt(cargo_dir))}</div>'
                      f'{_borme_fuente_html(c.get("empresa", ""), c.get("nif", ""))}{match_html}')
     else:
@@ -22515,7 +23036,7 @@ def _calcular_indice_transparencia():
 
     # Una pasada por cache.db, ficha a ficha (_db_iter_municipios), guardando de cada una solo los recuentos que usan
     # "adjudicatario", "directivo" y "actividad" -- nunca las fichas enteras (2026-10-03, ver _db_iter_municipios).
-    formales_res = {}
+    formales_res, gasto_res = {}, {}
     # Alcance de 5 años (2026-10-10, decisión de César): el Índice solo cuenta contratos DENTRO de la ventana. Un
     # contrato guardado de fecha anterior se sigue mostrando en la ficha, pero no puntúa. Los que no tienen fecha
     # (hasta hoy, todos los de PLACE) cuentan: no se puede descartar lo que no se sabe cuándo fue.
@@ -22524,6 +23045,11 @@ def _calcular_indice_transparencia():
     # ventas, techos, concesiones y adhesiones son contratos publicados y R4 no borra la empresa (RIMP.contratos_indice).
     for d in _db_iter_municipios(sin_fallidas=True):
         n_total, n_adj, n_dir, n_pend = 0, 0, 0, 0
+        # 26-12-2026: lo que suma como gasto (con todas las reglas de importes), para la caja de municipios parecidos.
+        # Aquí para no leer todas las fichas otra vez; al Índice no le afecta.
+        gasto = [float(c.get("importe_num") or 0) for c in d.get("contratos") or [] if dentro_del_alcance(c.get("fecha"))
+                 and c.get("licitacion_id") not in _CONTRATOS_IMPORTE_EN_REVISION]
+        gasto_res[clave_municipio(d.get("municipio", ""), d.get("provincia"))] = (len(gasto), round(sum(gasto), 2))
         for c in RIMP.contratos_indice(d):
             if not dentro_del_alcance(c.get("fecha")):
                 continue
@@ -22697,6 +23223,7 @@ def _calcular_indice_transparencia():
             # v2.1: evidencia del municipio (umbral de ranking) y recuento en bruto para el suavizado
             "n_contratos": denom_adj + (det["total"] if det else 0),
             "n_formales": denom_adj,
+            "gasto_formales": gasto_res.get(clave, (0, 0.0)),     # (contratos, importe): ver _parecidos_calcular
             "_adj": (num_adj, denom_adj),
         })
 
@@ -22936,6 +23463,7 @@ def _precalcular_indice_bg(esperar=None):
                     _INDICE_TRANSPARENCIA_CACHE["filas"] = filas
                     _INDICE_TRANSPARENCIA_CACHE["ts"] = time.time()
             print(f"[indice] precalculado en {time.time() - t0:.0f} s ({len(filas)} municipios)", flush=True)
+            _parecidos_si_toca(filas)            # 26-12-2026: una vez por noche
             del filas
             with _rk_empresas_lock:              # rendimiento (2026-10-28): que ninguna visita lo calcule
                 _rk_empresas_calcular()
@@ -22947,6 +23475,132 @@ def _precalcular_indice_bg(esperar=None):
         except Exception as e:
             print(f"[indice] precálculo: ERROR ({type(e).__name__}: {e})", flush=True)
         time.sleep(INDICE_TRANSPARENCIA_CACHE_TTL * 0.75)
+
+
+# ─── COMPARADO CON MUNICIPIOS DE TAMAÑO PARECIDO (26-12-2026, encargo de César) ───
+# El cálculo está en municipios_parecidos.py. Se hace una vez por noche, con las filas que el Índice acaba de calcular
+# (menos de un segundo: no vuelve a leer la base), y queda en DATA_DIR, así que un reinicio no lo repite. La ficha solo
+# lee su entrada: sin consultas, sin JavaScript, sin peticiones nuevas y sin tocar style.css (cambiarlo obligaría a
+# todos los visitantes a bajarlo otra vez). En memoria cada entrada es su texto JSON, que ocupa mucho menos que un dict.
+PARECIDOS_FILE = os.path.join(DATA_DIR, "municipios_parecidos.json.gz")
+PARECIDOS_INCOMPLETOS_FILE = os.path.join(BASE_DIR, "municipios_incompletos.json")
+_PARECIDOS_HORA = 4          # la «noche» empieza a esta hora (Madrid): el primer Índice a partir de ella lo rehace
+_PARECIDOS = {"datos": {}, "ts": 0.0, "error": ""}
+
+
+def _parecidos_noche(ts):
+    """Noche a la que pertenece un instante: la fecha de Madrid, contando desde las _PARECIDOS_HORA."""
+    return (_ahora_madrid(ts) - timedelta(hours=_PARECIDOS_HORA)).strftime("%Y-%m-%d") if ts else ""
+
+
+def _parecidos_cargar():
+    """Al arrancar: lo calculado la última noche. Sin fichero (o de otra versión), la ficha sale sin la caja."""
+    try:
+        with _gzip.open(PARECIDOS_FILE, "rt", encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("version") == MPAR.VERSION:
+            _PARECIDOS.update(datos=d["datos"], ts=d["ts"])
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        _PARECIDOS["error"] = f"{type(e).__name__}: {e}"[:200]
+        print(f"[parecidos] no se pudo cargar: {_PARECIDOS['error']}", flush=True)
+
+
+def _parecidos_calcular(filas):
+    """Recalcula la comparación de todos los municipios con las filas del Índice y la guarda."""
+    with open(PARECIDOS_INCOMPLETOS_FILE, encoding="utf-8") as fich:
+        faltan = json.load(fich)["municipios"]
+    entrada = []
+    for f in filas:
+        clave = clave_municipio(f["municipio"], f["provincia"])
+        n_gasto, importe = f["gasto_formales"]
+        entrada.append({"clave": clave, "comunidad": f["comunidad_autonoma"], "habitantes": f["habitantes"],
+                        "n_gasto": n_gasto, "importe_formales": importe, "n_menores": f["n_contratos"] - f["n_formales"],
+                        "faltan": faltan.get(clave, 0),
+                        "deuda": (DEUDA_VIVA.get(clave) or {}).get("deuda_eur"),
+                        "indice": f["indice"], "en_ranking": f["en_ranking"]})
+    datos = {k: json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in MPAR.calcular(entrada).items()}
+    ts = time.time()
+    if _DISCO_CONFIABLE:
+        tmp = PARECIDOS_FILE + ".tmp"
+        with _gzip.open(tmp, "wt", encoding="utf-8", compresslevel=5) as f:
+            json.dump({"version": MPAR.VERSION, "ts": ts, "datos": datos}, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, PARECIDOS_FILE)
+    _PARECIDOS.update(datos=datos, ts=ts, error="")
+    return len(datos)
+
+
+def _parecidos_si_toca(filas):
+    """Desde el hilo del Índice (cada ~45 min): solo calcula si aún no se ha hecho esta noche. Nunca rompe el hilo."""
+    if _parecidos_noche(_PARECIDOS["ts"]) == _parecidos_noche(time.time()):
+        return
+    t0 = time.time()
+    try:
+        n = _parecidos_calcular(filas)
+        print(f"[parecidos] {n} municipios comparados en {time.time() - t0:.1f} s", flush=True)
+    except Exception as e:                       # se queda lo de la noche anterior
+        _PARECIDOS["error"] = f"{type(e).__name__}: {e}"[:200]
+        print(f"[parecidos] ERROR: {_PARECIDOS['error']}", flush=True)
+
+
+def _parecidos_nombre(clave, provincia):
+    """«Alhama de Murcia», o con su provincia si es de otra distinta de la de la ficha."""
+    p = POBLACION.get(clave) or {}
+    nombre = _nombre_natural(p.get("municipio", clave))
+    prov = p.get("provincia", "")
+    prov_txt = _lsec_prov_txt(prov)
+    return nombre if prov == provincia or nombre == prov_txt else f"{nombre} ({prov_txt})"
+
+
+def _parecidos_html(municipio, provincia):
+    clave = clave_municipio(municipio, provincia)
+    texto = _PARECIDOS["datos"].get(clave)
+    if not texto:
+        return ""
+    d = json.loads(texto)
+    pob = POBLACION.get(clave) or {}
+    ine_url = POBLACION_FUENTE_URL.get(pob.get("provincia", ""), "")
+    ine = f'<a href="{esc(ine_url)}" target="_blank" rel="noopener">INE</a>' if ine_url else "INE"
+    hacienda = (f'<a href="{esc(DEUDA_VIVA_FUENTE_URL)}" target="_blank" rel="noopener">{_t("Ministerio de Hacienda")}</a>'
+                f' ({_fecha_corte_deuda_viva()})')
+    eur = lambda v: f"{fmt_num(v)} €"            # noqa: E731
+    textos = {
+        "gasto": (_t("Contratos formales por habitante"), eur,
+                  _t("PLACE y plataformas autonómicas; población, {ine}").format(ine=ine)),
+        "menores": (_t("Contratos menores, del total de contratos"), lambda v: f"{_nota_coma(v)} %",
+                    _t("PLACE, registros autonómicos y portales municipales")),
+        "deuda": (_t("Deuda viva por habitante"), eur, _t("{hacienda}; población, {ine}").format(hacienda=hacienda, ine=ine)),
+        "indice": (_t("Índice de Transparencia"), lambda v: f"{_nota_coma(v)}/100",
+                   f'<a href="/metodologia">{_t("cálculo propio con datos oficiales")}</a>'),
+    }
+    items = ""
+    for k in MPAR.INDICADORES:
+        valor, mediana, puesto, de, empate, pequena = d["i"][k]
+        nombre, fmt, fuente = textos[k]
+        partes = [f'<strong>{fmt(valor) if valor is not None else _t("datos incompletos") if d.get("x") and k in ("gasto", "menores") else _t("sin datos suficientes")}</strong>'
+                  + (f' ({_t("muestra pequeña")})' if pequena else "")]
+        partes.append(_t("mediana de los parecidos: {valor}").format(valor=fmt(mediana)) if mediana is not None
+                      else _t("pocos parecidos con datos"))
+        if puesto:
+            partes.append(_t("{p}.º de {n}").format(p=puesto, n=de) + (f' ({_t("empatado")})' if empate else ""))
+        items += (f'<li>{nombre}: {" · ".join(partes)} '
+                  f'<span class="concentracion-nota" style="margin:0">{_t("Fuente:")} {fuente}</span></li>')
+    n, suyos = len(d["p"]), d["c"]
+    if suyos == n:
+        quienes = _t("Los {n} municipios de su comunidad más cercanos en población (de {a} a {b} habitantes).")
+    elif suyos:
+        quienes = _t("Los {n} municipios más cercanos en población (de {a} a {b} habitantes): {c} de su comunidad y el "
+                     "resto, de otras.")
+    else:
+        quienes = _t("Los {n} municipios de España más cercanos en población (de {a} a {b} habitantes); en su comunidad "
+                     "no hay de tamaño parecido.")
+    quienes = quienes.format(n=n, a=fmt_num(d["h"][0]), b=fmt_num(d["h"][1]), c=suyos)
+    nombres = ", ".join(esc(_parecidos_nombre(p, pob.get("provincia", provincia))) for p in d["p"])
+    return f"""<div class="concentracion"><span class="concentracion-tit">{_t("Comparado con municipios de tamaño parecido")}</span>
+<ul>{items}</ul>
+<span class="concentracion-nota">{_t("Los datos no son acusaciones; sirven para hacer preguntas.")} {_t("El 1.º es el valor más alto, no el mejor ni el peor.")}</span>
+<details class="concentracion-nota"><summary>{_t("Con quién se compara y cómo se calcula")}</summary>{quienes} {nombres}.<br>{_t("Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto.")} {_t("Calculado el {fecha}.").format(fecha=_ahora_madrid(_PARECIDOS["ts"]).strftime("%d/%m/%Y"))}</details></div>"""
 
 
 def _calcular_ranking_alcaldes():
@@ -23081,6 +23735,20 @@ def _rk_sumar(grupos, c, emp, imp):
         g["directivo"], g["cargo"] = _directivo_contrato(c)
         if not g["nif"]:
             g["nif"] = c.get("nif", "")
+
+
+def _rk_fuente_administrador(g):
+    """Nota del BORME del administrador de una fila de los rankings de empresas, "" para un autónomo (es el propio
+    adjudicatario) o None si NO se debe enseñar el nombre. 21-12-2026 (revisión diaria de privacidad, desde el 19-12):
+    el administrador se elige al calcular el ranking, que se guarda horas, y podía salir uno guardado en un contrato que
+    el BORME no respalda (la ficha de la empresa ya no lo enseñaba). Regla: un administrador solo se enseña con el
+    anuncio del BORME; sin él, como en la ficha, «sin administrador»."""
+    if not g.get("directivo"):
+        return None
+    if g.get("cargo") == _CARGO_PERSONA_FISICA:
+        return ""
+    fuente = _borme_fuente_html(g["empresa"], g.get("nif", ""))
+    return fuente if "diario_borme" in fuente else None
 
 
 def _rk_juntar(grupos):
@@ -23659,10 +24327,10 @@ def render_rankings_html(datos_nacional, datos_provincia, provincia_prov="murcia
         filas = ""
         for i, g in enumerate(lista, 1):
             pos = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}º")
-            if g["directivo"]:
+            fuente = _rk_fuente_administrador(g)
+            if fuente is not None:
                 dir_html = (f'<div class="directivo">{esc(g["directivo"])}</div>'
-                            f'<div class="cargo">{esc(g["cargo"])}</div>'
-                            f'{_borme_fuente_html(g["empresa"], g.get("nif", ""))}')
+                            f'<div class="cargo">{esc(g["cargo"])}</div>{fuente}')
             else:
                 dir_html = _sin_administrador_html(g["empresa"], g.get("nif", ""))
             emp_href = _empresa_url(g["empresa"], g.get("nif", "")) or f"/?q={quote_plus(g['empresa'])}{q_prov}"
@@ -24665,7 +25333,7 @@ def _directivo_menor(adjudicatari, nif=""):
     return nombre, cargo
 
 
-def _render_fila_contrato_menor(r):
+def _render_fila_contrato_menor(r, ficha=None):
     """Fila de la tabla de contratos menores locales -- compartida por todas
     las fuentes (Girona/RPC, Fuente Álamo, Mula, Molina de Segura...). No
     todas traen NIF ni URL por registro (ninguna de las cuatro fuentes de
@@ -24737,7 +25405,13 @@ def _render_fila_contrato_menor(r):
                     + f'<div class="cargo">{_t("Autónomo / persona física")}</div>'
                     f'<span class="noloc-nota">{origen}</span>{match_html}')
     elif dir_nombre:
-        dir_html = (f'<div class="directivo">{esc(dir_nombre)}</div>'
+        nombre_div = f'<div class="directivo">{esc(dir_nombre)}</div>'
+        # `ficha`: (municipio, provincia) de la ficha que se pinta; oposición estimada en parte (18-12-2026)
+        if (ficha and _lim_rgpd_es_limitado(dir_nombre)
+                and _adm_parcial_registro(adjudicatari, r.get("nif", ""), ficha[0], ficha[1], dir_nombre)):
+            hueco = _adm_parcial_hueco(adjudicatari, r.get("nif", ""), ficha[0], ficha[1])
+            nombre_div = f'<div class="directivo" data-nosnippet>{hueco}</div>'
+        dir_html = (f'{nombre_div}'
                      f'<div class="cargo">{esc(_cargo_txt(dir_cargo))}</div>'
                      f'{_borme_fuente_html(adjudicatari, r.get("nif", ""))}{match_html}')
     else:
@@ -25526,6 +26200,8 @@ def render_convocatorias_html(qs):
   {aviso_muni}
   {formulario}
   {_alertas_boton_convocatorias_html(f)}
+  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")), "conv_informe_gratis")
+   if tab == "licitaciones" else ""}
   <div class="fue-card">
     <div class="gs-hint" style="margin:10px 14px">{_t("{n} convocatorias").format(n=f"{total:,}".replace(",", "."))}</div>
     <div class="tbl-scroll">
@@ -25721,6 +26397,47 @@ def _reglas_bloques_html(d, quien):
     return "".join(partes)
 
 
+def _fecha_valida_ficha(f):
+    """'AAAA-MM-DD' con un año posible (2000 .. año que viene), o "". Hay fechas imposibles que vienen así de la fuente
+    (KontratazioA: «0013-12-08»; menores con 2029 o 2926): no cuentan para el periodo."""
+    f = str(f or "")[:10]
+    if len(f) < 7 or not f[:4].isdigit():
+        return ""
+    return f if 2000 <= int(f[:4]) <= time.gmtime().tm_year + 1 else ""
+
+
+def _periodo_formales_html(contratos):
+    """Revisión 16-12-2026 (encargo de César): bajo las cifras de la cabecera de la ficha, de qué periodo son. Los
+    contratos formales van desde septiembre de 2021 (ARCHIVO_HASTA; lo anterior se archivó), pero de algunas fuentes
+    se siguen enseñando contratos anteriores que ya estaban guardados (un 3 % en la copia del 05-11): se dicen aparte
+    con su número, y también los que no traen fecha. Si el primer contrato es posterior, se dice desde cuándo."""
+    fechas = [_fecha_valida_ficha(c.get("fecha")) for c in contratos or []]
+    validas = [f for f in fechas if f]
+    if not validas:
+        return ""
+    anteriores = sum(1 for f in validas if f < ARCHIVO_HASTA)
+    sin_fecha = len(fechas) - len(validas)
+    desde = min(f for f in validas if f >= ARCHIVO_HASTA) if anteriores < len(validas) else ARCHIVO_HASTA
+    if anteriores or desde[:7] == ARCHIVO_HASTA[:7]:
+        texto = _t("Contratos formales desde septiembre de 2021.")
+    else:
+        texto = _t("Contratos formales desde {fecha}.").format(fecha=f"{desde[5:7]}/{desde[:4]}")
+    if anteriores:
+        texto += " " + (_t("Además, 1 anterior que ya estaba guardado.") if anteriores == 1 else
+                        _t("Además, {n} anteriores que ya estaban guardados.").format(n=fmt_num(anteriores)))
+    if sin_fecha:
+        texto += " " + (_t("1 sin fecha.") if sin_fecha == 1 else _t("{n} sin fecha.").format(n=fmt_num(sin_fecha)))
+    return f'<div class="portada-actualizado ficha-periodo">{texto}</div>'
+
+
+def _periodo_menores_txt(menores):
+    """' · 2021-2026': años de los contratos menores de la ficha (sin fechas imposibles), o ""."""
+    anios = sorted({int(f[:4]) for f in (_fecha_valida_ficha(r.get("data_adjudicacio")) for r in menores or []) if f})
+    if not anios:
+        return ""
+    return f" · {anios[0]}" if anios[0] == anios[-1] else f" · {anios[0]}-{anios[-1]}"
+
+
 def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
     q_prov = _q_prov(provincia)
     q_prov_first = _q_prov_first(provincia)
@@ -25750,6 +26467,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           <div class="stat"><span>{fmt_num(total_e)}</span>{_t("Empresas únicas")}</div>
           <div class="stat"><span>{fmt_eur(str(total_imp))}</span>{_t("Importe total")}</div>
         </div>"""
+        if muni_filter and len(datos) == 1:          # 16-12-2026: periodo de las cifras, solo en la ficha de uno
+            stats += _periodo_formales_html(datos[0].get("contratos", []))
 
     back_html = f'<span class="back-link"><a href="/{q_prov_first}">← {_t("Ver todos los municipios")}</a></span>'
 
@@ -25775,7 +26494,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
 
         repetidas = _adjudicatarias_repetidas(contratos_all)
         filas = "".join(_render_fila_contrato(c, municipio=muni_name_d, provincia=d.get("provincia", provincia),
-                                              repetida=repetidas.get(id(c), 0))
+                                              repetida=repetidas.get(id(c), 0), ficha=bool(muni_filter))
                          for c in contratos_shown)
 
         if not filas:
@@ -25961,7 +26680,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                 menors_shown = menors_muni[start_cm:start_cm + PAGE_SIZE]
             else:
                 menors_shown = menors_muni[:PAGE_SIZE]
-            filas_cm = "".join(_render_fila_contrato_menor(r) for r in menors_shown)
+            ficha_cm = (muni_name_d, d.get("provincia", provincia)) if muni_filter else None
+            filas_cm = "".join(_render_fila_contrato_menor(r, ficha=ficha_cm) for r in menors_shown)
 
             pag_cm_html = ""
             if total_cm_n > PAGE_SIZE:
@@ -25992,7 +26712,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
                 titulo_cm = _t("Contratos menores (fuentes del ayuntamiento y PLACE)")
             contratos_menors_html = f"""<details class="cm-card"{abierto}>
                 <summary>
-                  📋 {titulo_cm}
+                  📋 {titulo_cm}{_periodo_menores_txt(menors_muni)}
                   <span class="badge" style="background:var(--tint);color:var(--accent);border-color:var(--border)">
                     {total_cm_n} · {fmt_eur(str(total_cm))}{sufijo_iva}
                   </span>{_aviso_historico_cm(menors_muni)}
@@ -26066,6 +26786,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
           {aviso_backfill_galicia_html(provincia)}
           {aviso_backfill_ajuntament_html(provincia)}
           {concentracion_html}
+          {_parecidos_html(muni_name_d, d.get("provincia", provincia)) if is_paged and page == 1 and page_cm == 1 and not es_pseudo_municipio(muni_name_d) else ""}
           {alertas_html}
           <div class="tbl-scroll">
             <table class="t-tarjeta">
@@ -26138,6 +26859,8 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
         indexar = _ficha_indexable(muni_display, prov_ficha)
         anuncios = _ficha_con_anuncios(muni_display, prov_ficha) and _ficha_de_datos_con_anuncio(
             _contratos_ficha(muni_display, prov_ficha))
+    if 'class="adm-dif"' in body:
+        body += _ADM_DIFERIDO_JS
     return _page_shell(titulo, body, description=descripcion, provincia=provincia, og_path=og_path,
                        indexar=indexar, show_ad_banner=anuncios)
 
@@ -26997,6 +27720,22 @@ def _portada_empresas_html():
   }})();</script>"""
 
 
+def _portada_nota_cifras_html(pct_desde=None):
+    """Revisión 16-12-2026: una línea bajo las cifras de la portada que dice de qué son. Un buscador con IA repetía
+    «más de 2 millones de contratos menores» sin periodo; y el importe, junto a los menores, parecía la suma de todo.
+    Los menores anteriores a septiembre de 2021 están archivados (ARCHIVO_HASTA); de los formales se siguen
+    enseñando algunos anteriores (un 3 % en la copia del 05-11), así que su parte se dice con la cifra calculada."""
+    if pct_desde is not None and pct_desde < 99.5:
+        periodo = _t("Contratos menores desde septiembre de 2021; de los formales, el {pct} % también (hay algunos "
+                     "anteriores).").format(pct=fmt_num(int(pct_desde)))
+    elif pct_desde is not None:
+        periodo = _t("Contratos adjudicados desde septiembre de 2021.")
+    else:                                   # 17-12-2026: sin fechas no se sabe de los formales: solo los menores
+        periodo = _t("Contratos menores desde septiembre de 2021.")
+    return ('<div class="portada-actualizado">' + periodo + " "
+            + _t("Las empresas se cuentan por su NIF y el importe es el de los contratos formales.") + "</div>")
+
+
 def _portada_cifras_secciones_html():
     """Segunda fila de cifras de la portada (2026-10-13): fondos UE y convocatorias abiertas, cada una con enlace a
     su sección. Los fondos UE son los de la vista de España de /fondos-ue (sin la cooperación entre países, que allí
@@ -27044,18 +27783,34 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
         if ts_ultima:
             # Hora peninsular sin depender de tzdata (antes: zoneinfo, con la hora local del equipo si faltaba).
             f_ult = _ahora_madrid(ts_ultima).strftime("%d-%m-%Y")
-        total_e = len(set(
-            normalizar(c.get("empresa", ""))
-            for d in datos for c in d.get("contratos", [])
-            if c.get("empresa") not in ("", ) + _EMPRESA_NO_ATRIBUIBLE
-        ))
+        total_e = _n_empresas_unicas(datos)       # 16-12-2026: por NIF, como la ficha (antes, nombres distintos)
         total_imp = sum(c.get("importe_num", 0.0) for d in datos for c in d.get("contratos", []))
-        return total_m, total_c, total_menores, total_e, total_imp, f_ult
+        # 16-12-2026: qué parte de los formales con fecha es del corte del archivado en adelante (para la nota).
+        # 17-12-2026: la portada se monta con las fichas reducidas (_db_municipios_ligeros), cuyos contratos no llevan
+        # fecha: el porcentaje salía siempre None y la nota decía «Contratos adjudicados desde septiembre de 2021»
+        # (todos), que no es exacto. Ahora esas fichas traen los recuentos en «fechas_formales».
+        n_fecha = n_desde = 0
+        for d in datos:
+            ff = d.get("fechas_formales")
+            if ff:
+                n_fecha += ff[0]
+                n_desde += ff[1]
+                continue
+            for c in d.get("contratos", []):
+                f = str(c.get("fecha") or "")[:10]
+                if f:
+                    n_fecha += 1
+                    n_desde += f >= ARCHIVO_HASTA
+        pct_desde = (100.0 * n_desde / n_fecha) if n_fecha else None
+        return total_m, total_c, total_menores, total_e, total_imp, pct_desde, f_ult   # la fecha, siempre la última
 
     # Revisión del 12-11-2026: /gl/ y /ca/ decían «actualizados el 10-11-2026» y / el 11-11-2026, con 3 contratos de
     # diferencia. Son las mismas cuentas para todos los idiomas: se calculan una vez (_portada_cabecera) y, si
     # cambian, las portadas de los demás idiomas se vuelven a montar con ellas.
-    total_m, total_c, total_menores, total_e, total_imp, f_ult = _portada_cabecera(_calcular)
+    cab = tuple(_portada_cabecera(_calcular))
+    if len(cab) == 6:                              # versión guardada antes del 16-12-2026 (sin el porcentaje)
+        cab = cab[:5] + (None,) + cab[5:]
+    total_m, total_c, total_menores, total_e, total_imp, pct_desde, f_ult = cab
     actualizado_html = (f'<div class="portada-actualizado">{_t("Datos actualizados el {fecha}").format(fecha=f_ult)}</div>'
                         if f_ult else "")
 
@@ -27064,8 +27819,8 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
       <div class="stat"><span>{fmt_num(total_c)}</span>{_t("Contratos formales")}</div>
       <div class="stat"><span>{fmt_num(total_menores)}</span>{_t("Contratos menores")}</div>
       <div class="stat"><span>{fmt_num(total_e)}</span>{_t("Empresas únicas")}</div>
-      <div class="stat"><span>{fmt_eur(str(total_imp))}</span>{_t("Importe total")}</div>
-    </div>""" + actualizado_html + _portada_cifras_secciones_html()
+      <div class="stat"><span>{fmt_eur(str(total_imp))}</span>{_t("Importe de los contratos formales")}</div>
+    </div>""" + _portada_nota_cifras_html(pct_desde) + actualizado_html + _portada_cifras_secciones_html()
 
     # Cobertura por región -- una sola tarjeta por provincia con TODO junto
     # (municipios, habitantes, contratos, importe, deuda/hab.). Hasta
@@ -27111,8 +27866,9 @@ def render_landing_nacional_html(datos, rk_comunidad="todas"):
               <div class="empty" style="padding:14px 0">{_t("Aún no hay datos suficientes.")}</div>
             </div>"""
         g = lista[0]
-        if g["directivo"]:
-            dir_html = f'{esc(g["directivo"])} — {esc(g["cargo"])}{_borme_fuente_html(g["empresa"], g.get("nif", ""))}'
+        fuente = _rk_fuente_administrador(g)
+        if fuente is not None:
+            dir_html = f'{esc(g["directivo"])} — {esc(g["cargo"])}{fuente}'
         else:
             dir_html = _sin_administrador_html(g["empresa"], g.get("nif", ""))
         emp_q = quote_plus(g["empresa"])
@@ -27411,11 +28167,47 @@ def _contrato_json(c, municipio):
 #   - BUSCAR_INDICE_MEMORIA=0 en Render lo apaga (no se construye y todo va por el camino de siempre).
 BUSCAR_INDICE_COMPROBAR_S = 60          # cada cuánto mira el hilo si hay que rehacerlo
 BUSCAR_INDICE_MIN_ENTRE_S = 600         # como mucho, una reconstrucción cada 10 min (el nocturno cambia fichas sin parar)
+# 17-12-2026 (#138 lo enseñó: tras cada reinicio el arranque reescribe ~4.600 fichas justo después del primer índice y
+# las búsquedas iban 10 min por el camino de siempre, 14-31 s): si han cambiado más fichas de las que admite el parche,
+# ninguna búsqueda puede usar el índice, así que se rehace sin esperar los 10 min (construirlo tarda ~17 s en Render).
+BUSCAR_INDICE_DESBORDE_MIN_S = 120      # con el parche desbordado, como mucho una reconstrucción cada 2 min
 BUSCAR_INDICE_ESPERA_MAX_S = 1800       # si el precálculo no avisa en 30 min (falla), se construye igual
 _buscar_indice = None                   # el índice listo (se sustituye entero, nunca se modifica)
 _buscar_indice_precalculo = threading.Event()
 _buscar_indice_estado = {"estado": "sin construir", "construcciones": 0, "con_indice": 0, "sin_indice": 0,
-                         "precalculos": 0}
+                         "precalculos": 0, "con_parche": 0, "parche_fichas": 0,
+                         "descartes": {}, "descarte_max_fichas": 0, "ultimo_descarte": None,
+                         "rehechos_por_desborde": 0}
+
+
+def _buscar_indice_descarte(motivo, fichas=None):
+    """17-12-2026: por qué una búsqueda no ha podido usar el índice (ni con parche) y ha ido por el camino de siempre.
+    Solo cuenta: no cambia nada de lo que se busca ni de lo que se devuelve. Motivos: sin_construir, sin_firma
+    (escrituras sin confirmar), borme_o_conexion, sin_fichas_apuntadas, demasiadas_fichas (más de
+    BUSCAR_INDICE_PARCHE_MAX), cambio_durante_busqueda, lectura, error."""
+    d = _buscar_indice_estado["descartes"]
+    d[motivo] = d.get(motivo, 0) + 1
+    if fichas is not None:
+        _buscar_indice_estado["descarte_max_fichas"] = max(_buscar_indice_estado["descarte_max_fichas"], fichas)
+    _buscar_indice_estado["ultimo_descarte"] = {"motivo": motivo, "fichas": fichas,
+                                                "utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}
+
+
+def _buscar_indice_fallo_final(contratos, firma):
+    """Lo que se comprueba al terminar una búsqueda con el índice: motivo de descarte, o None si vale."""
+    if contratos is None:
+        return "lectura"
+    if _buscar_indice_firma() != firma:
+        return "cambio_durante_busqueda"
+    return None
+# 16-12-2026 (noche, encargo de César: «buscar empresa tarda ~20 s»): en producción las fichas cambian casi sin parar
+# (refrescos de fondo, nocturno), la firma dejaba de coincidir enseguida y TODAS las búsquedas iban por el camino de
+# siempre: el diagnóstico del 15-12 decía 0 con índice y 12 sin él. Ahora los triggers apuntan además qué fichas
+# cambiaron; si son pocas (hasta BUSCAR_INDICE_PARCHE_MAX), la búsqueda usa el índice para las demás y lee en directo
+# solo esas (el «parche», se guarda mientras no cambie nada más). El resultado es el mismo que por el camino de
+# siempre (prueba_buscar_indice.py lo compara).
+BUSCAR_INDICE_PARCHE_MAX = 300
+_buscar_indice_parche_memo = {}
 _buscar_indice_version_db = {"con": None}
 
 
@@ -27437,9 +28229,21 @@ def _buscar_indice_version(cerrojo_cogido=False):
             _db.execute("CREATE TEMP TABLE IF NOT EXISTS buscar_indice_version (n INTEGER NOT NULL)")
             if _db.execute("SELECT count(*) FROM temp.buscar_indice_version").fetchone()[0] == 0:
                 _db.execute("INSERT INTO temp.buscar_indice_version VALUES (0)")
-            for op in ("INSERT", "UPDATE", "DELETE"):
+            # 16-12-2026: además del contador, qué fichas (rowid) cambiaron y con qué número del contador: la búsqueda
+            # usa el índice para las demás y lee en directo solo esas (ver _buscar_indice_parche)
+            _db.execute("CREATE TEMP TABLE IF NOT EXISTS buscar_indice_cambiadas (rid INTEGER PRIMARY KEY, n INTEGER NOT NULL)")
+            for op, filas in (("INSERT", ("NEW",)), ("UPDATE", ("OLD", "NEW")), ("DELETE", ("OLD",))):
+                # 17-12-2026: con ON CONFLICT(rid) DO UPDATE y no con INSERT OR REPLACE. El guardado de las fichas
+                # (_db_set_municipio) es un INSERT ... ON CONFLICT(municipio) DO UPDATE, y SQLite aplica dentro del
+                # trigger la regla de conflicto de la sentencia de fuera (ABORT), no el OR REPLACE: en el UPDATE se
+                # apuntan OLD.rowid y NEW.rowid, que son el mismo, y fallaba con «UNIQUE constraint failed». Desde el
+                # despliegue del #135 (16-12 17:21) no se pudo volver a guardar ninguna ficha que ya existiera: el
+                # refresco nocturno del 17-12 marcó en error todos los municipios.
+                apuntar = " ".join(f"INSERT INTO buscar_indice_cambiadas VALUES ({f}.rowid, "
+                                   f"(SELECT n FROM buscar_indice_version)) ON CONFLICT(rid) DO UPDATE SET n=excluded.n;"
+                                   for f in filas)
                 _db.execute(f"CREATE TEMP TRIGGER IF NOT EXISTS buscar_indice_{op.lower()} AFTER {op} ON "
-                            f"main.municipios BEGIN UPDATE buscar_indice_version SET n = n + 1; END")
+                            f"main.municipios BEGIN UPDATE buscar_indice_version SET n = n + 1; {apuntar} END")
             _db.commit()
             _buscar_indice_version_db["con"] = _db
         if _db.in_transaction:
@@ -27535,6 +28339,77 @@ def _ficha_y_posiciones(s):
         return None
 
 
+def _buscar_indice_meter_ficha(ix, rowid, data, prov, tablas):
+    """Mete en el índice `ix` los contratos de una ficha (la fila rowid, data, provincia de municipios). `tablas`:
+    (emp_id, dir_id, memo_dir, cadenas) del índice. False si la ficha no se puede leer (no entra, como en
+    _db_iter_municipios); ValueError si tiene una forma que el índice no sabe guardar."""
+    emp_id, dir_id, memo_dir, cadenas = tablas
+    dp = _ficha_y_posiciones(data) if isinstance(data, str) else None
+    if dp is not None:
+        d, posiciones = dp
+    else:
+        try:
+            d = json.loads(data)
+        except Exception:
+            return False                  # como _db_iter_municipios: una ficha ilegible no entra
+        posiciones = None
+    if not isinstance(d, dict):
+        raise ValueError(f"ficha {rowid} que no es un objeto")
+    if posiciones is not None and len(posiciones) != len(d.get("contratos", [])):
+        posiciones = None
+    f = len(ix.fic_rowid)
+    ix.fic_rowid.append(rowid)
+    ix.fic_muni.append(cadenas.setdefault(d.get("municipio", ""), d.get("municipio", "")))
+    ix.fic_prov.append(prov)
+    # 06-12-2026 fallidas y 07-12-2026 bloques aparte de R1-R5: no cuentan (ver _sin_fallidas)
+    leida = _sin_fallidas(d)
+    no_cuentan = {id(x) for k in _CLAVES_LECTURA_FICHA for x in leida.get(k) or []}
+    del leida
+    for ci, c in enumerate(d.get("contratos", [])):
+        if id(c) in no_cuentan:
+            continue
+        imp = c.get("importe_num", 0.0) or 0.0
+        if not isinstance(imp, (int, float)) or isinstance(imp, bool):
+            raise ValueError(f"importe_num no numérico en la ficha {rowid}")
+        if RIMP.varias_sin_reparto(c):    # R4: no se atribuye a la primera adjudicataria
+            c = dict(c, empresa=RIMP.VARIAS_EMPRESAS, nif="", directivo="", cargo="")
+        emp = c.get("empresa", "")
+        e = emp_id.get(emp)
+        if e is None:
+            e = emp_id[emp] = len(ix.emp_raw)
+            ix.emp_raw.append(emp)
+            ix.emp_norm.append(normalizar(emp))
+        llave = (emp, c.get("nif", ""), c.get("directivo", ""), c.get("cargo", ""))
+        par = memo_dir.get(llave)
+        if par is None:
+            par = memo_dir[llave] = _directivo_contrato(c)
+        k = -1
+        if par[0]:
+            k = dir_id.get(par)
+            if k is None:
+                k = dir_id[par] = len(ix.dir_par)
+                ix.dir_par.append(par)
+                ix.dir_norm.append(normalizar(par[0]))
+        ix.ent_fic.append(f)
+        ix.ent_ci.append(ci)
+        ix.ent_imp.append(float(imp))
+        ix.ent_emp.append(e)
+        ix.ent_dir.append(k)
+        ix.ent_ini.append(posiciones[ci][0] if posiciones else -1)
+        ix.ent_fin.append(posiciones[ci][1] if posiciones else -1)
+    return True
+
+
+def _nuevo_buscar_indice():
+    from array import array
+    ix = _BuscarIndice()
+    ix.fic_rowid, ix.fic_muni, ix.fic_prov = array("q"), [], []
+    ix.ent_fic, ix.ent_ci, ix.ent_imp = array("i"), array("i"), array("d")
+    ix.ent_emp, ix.ent_dir, ix.ent_ini, ix.ent_fin = array("i"), array("i"), array("i"), array("i")
+    ix.emp_raw, ix.emp_norm, ix.dir_par, ix.dir_norm = [], [], [], []
+    return ix
+
+
 def _buscar_indice_construir():
     """Construye el índice entero y lo deja en _buscar_indice. Devuelve el índice, o None si no se pudo."""
     from array import array
@@ -27556,75 +28431,18 @@ def _buscar_indice_construir():
             con.execute("BEGIN")
             cur = con.execute("SELECT rowid, data, provincia FROM municipios ORDER BY rowid")
             primeras = cur.fetchmany(40)
-        ix = _BuscarIndice()
-        ix.fic_rowid, ix.fic_muni, ix.fic_prov = array("q"), [], []
-        ix.ent_fic, ix.ent_ci, ix.ent_imp = array("i"), array("i"), array("d")
-        ix.ent_emp, ix.ent_dir, ix.ent_ini, ix.ent_fin = array("i"), array("i"), array("i"), array("i")
-        ix.emp_raw, ix.emp_norm, ix.dir_par, ix.dir_norm = [], [], [], []
-        emp_id, dir_id, memo_dir, cadenas = {}, {}, {}, {}
+        ix = _nuevo_buscar_indice()
+        tablas = ({}, {}, {}, {})
         filas, n_fic = primeras, 0
         while filas:
             for rowid, data, prov in filas:
-                dp = _ficha_y_posiciones(data) if isinstance(data, str) else None
-                if dp is not None:
-                    d, posiciones = dp
-                else:
-                    try:
-                        d = json.loads(data)
-                    except Exception:
-                        continue                      # como _db_iter_municipios: una ficha ilegible no entra
-                    posiciones = None
-                if not isinstance(d, dict):
-                    raise ValueError(f"ficha {rowid} que no es un objeto")
-                if posiciones is not None and len(posiciones) != len(d.get("contratos", [])):
-                    posiciones = None
-                f = len(ix.fic_rowid)
-                ix.fic_rowid.append(rowid)
-                ix.fic_muni.append(cadenas.setdefault(d.get("municipio", ""), d.get("municipio", "")))
-                ix.fic_prov.append(prov)
-                # 06-12-2026 fallidas y 07-12-2026 bloques aparte de R1-R5: no cuentan (ver _sin_fallidas)
-                leida = _sin_fallidas(d)
-                no_cuentan = {id(x) for k in _CLAVES_LECTURA_FICHA for x in leida.get(k) or []}
-                del leida
-                for ci, c in enumerate(d.get("contratos", [])):
-                    if id(c) in no_cuentan:
-                        continue
-                    imp = c.get("importe_num", 0.0) or 0.0
-                    if not isinstance(imp, (int, float)) or isinstance(imp, bool):
-                        raise ValueError(f"importe_num no numérico en la ficha {rowid}")
-                    if RIMP.varias_sin_reparto(c):    # R4: no se atribuye a la primera adjudicataria
-                        c = dict(c, empresa=RIMP.VARIAS_EMPRESAS, nif="", directivo="", cargo="")
-                    emp = c.get("empresa", "")
-                    e = emp_id.get(emp)
-                    if e is None:
-                        e = emp_id[emp] = len(ix.emp_raw)
-                        ix.emp_raw.append(emp)
-                        ix.emp_norm.append(normalizar(emp))
-                    llave = (emp, c.get("nif", ""), c.get("directivo", ""), c.get("cargo", ""))
-                    par = memo_dir.get(llave)
-                    if par is None:
-                        par = memo_dir[llave] = _directivo_contrato(c)
-                    k = -1
-                    if par[0]:
-                        k = dir_id.get(par)
-                        if k is None:
-                            k = dir_id[par] = len(ix.dir_par)
-                            ix.dir_par.append(par)
-                            ix.dir_norm.append(normalizar(par[0]))
-                    ix.ent_fic.append(f)
-                    ix.ent_ci.append(ci)
-                    ix.ent_imp.append(float(imp))
-                    ix.ent_emp.append(e)
-                    ix.ent_dir.append(k)
-                    ix.ent_ini.append(posiciones[ci][0] if posiciones else -1)
-                    ix.ent_fin.append(posiciones[ci][1] if posiciones else -1)
-                n_fic += 1
-                del d
+                if _buscar_indice_meter_ficha(ix, rowid, data, prov, tablas):
+                    n_fic += 1
             if n_fic % 200 < 40:
                 _ceder_a_peticiones()             # que las páginas no esperen por esto
             filas = cur.fetchmany(40)
         con.execute("COMMIT")
-        del emp_id, dir_id, memo_dir, cadenas
+        del tablas
         ix.firma, ix.construido, ix.segundos = firma, time.time(), round(time.time() - t0, 1)
         globals()["_buscar_indice"] = ix
         _buscar_indice_estado.update(estado="listo", construcciones=_buscar_indice_estado["construcciones"] + 1,
@@ -27645,6 +28463,28 @@ def _buscar_indice_construir():
             pass
 
 
+def _buscar_indice_desbordado(ix):
+    """17-12-2026: True si, desde que se construyó `ix`, han cambiado más fichas de las que admite el parche
+    (BUSCAR_INDICE_PARCHE_MAX): entonces ninguna búsqueda puede usarlo y conviene rehacerlo ya."""
+    try:
+        with _db_lock:
+            firma = _buscar_indice_firma(cerrojo_cogido=True)
+            if firma is None or firma[0][0] != ix.firma[0][0]:
+                return False
+            n = _db.execute("SELECT COUNT(*) FROM temp.buscar_indice_cambiadas WHERE n > ?",
+                            (ix.firma[0][1],)).fetchone()[0]
+        return n > BUSCAR_INDICE_PARCHE_MAX
+    except Exception:
+        return False
+
+
+def _buscar_indice_espera_rehacer(ix):
+    """Segundos mínimos entre reconstrucciones: los de siempre, o menos si el parche ya no da abasto."""
+    if ix is not None and _buscar_indice_desbordado(ix):
+        return BUSCAR_INDICE_DESBORDE_MIN_S
+    return BUSCAR_INDICE_MIN_ENTRE_S
+
+
 def _buscar_indice_bg():
     """Hilo de fondo: espera al primer precálculo (que va después de la carga del arranque y de la copia de arranque)
     y desde entonces mantiene el índice al día."""
@@ -27658,7 +28498,10 @@ def _buscar_indice_bg():
             ix = _buscar_indice
             hecho_precalculo = _buscar_indice_estado["precalculos"] != precalculos_vistos
             if ix is None or hecho_precalculo or _buscar_indice_firma() != ix.firma:
-                if ix is None or time.time() - ultimo >= BUSCAR_INDICE_MIN_ENTRE_S:
+                espera = BUSCAR_INDICE_MIN_ENTRE_S if ix is None else _buscar_indice_espera_rehacer(ix)
+                if ix is None or time.time() - ultimo >= espera:
+                    if ix is not None and espera < BUSCAR_INDICE_MIN_ENTRE_S:
+                        _buscar_indice_estado["rehechos_por_desborde"] += 1
                     precalculos = _buscar_indice_estado["precalculos"]
                     ultimo = time.time()
                     if _buscar_indice_construir() is not None:
@@ -27709,16 +28552,135 @@ def _buscar_indice_contratos(ix, posiciones):
     return out
 
 
+def _buscar_indice_parche(ix):
+    """(firma, parche) para buscar ahora con el índice `ix`: parche None si está al día; si han cambiado pocas fichas,
+    (excluir, delta): `excluir[f]` marca las fichas de `ix` que ya no valen y `delta` es un índice pequeño, con la
+    misma forma, de esas fichas tal como están ahora. None si no se puede (entonces, el camino de siempre)."""
+    with _db_lock:
+        firma = _buscar_indice_firma(cerrojo_cogido=True)
+        if firma is None:
+            _buscar_indice_descarte("sin_firma")
+            return None
+        if firma == ix.firma:
+            return firma, None
+        if firma[1:] != ix.firma[1:] or firma[0][0] != ix.firma[0][0]:
+            _buscar_indice_descarte("borme_o_conexion")
+            return None                       # ha cambiado el BORME o la conexión: el índice entero no vale
+        memo = _buscar_indice_parche_memo
+        if memo.get("ix") is ix and memo.get("firma") == firma:
+            return firma, memo["parche"]
+        rids = [r for (r,) in _db.execute("SELECT rid FROM temp.buscar_indice_cambiadas WHERE n > ?",
+                                          (ix.firma[0][1],))]
+        if not rids or len(rids) > BUSCAR_INDICE_PARCHE_MAX:
+            _buscar_indice_descarte("demasiadas_fichas" if rids else "sin_fichas_apuntadas", len(rids))
+            return None
+        filas = _db.execute(f"SELECT rowid, data, provincia FROM municipios WHERE rowid IN "
+                            f"({','.join('?' * len(rids))}) ORDER BY rowid", rids).fetchall()
+    delta, tablas = _nuevo_buscar_indice(), ({}, {}, {}, {})
+    for rowid, data, prov in filas:
+        _buscar_indice_meter_ficha(delta, rowid, data, prov, tablas)
+    cambiadas = set(rids)
+    parche = (bytearray(r in cambiadas for r in ix.fic_rowid), delta)
+    memo.update(ix=ix, firma=firma, parche=parche)
+    _buscar_indice_estado["parche_fichas"] = len(rids)
+    return firma, parche
+
+
+def _buscar_con_parche(ix, parche, firma, tipo, q, q_norm, provincia):
+    """_buscar_con_indice con el índice `ix` menos las fichas cambiadas, más esas mismas leídas ahora (`delta`). El
+    orden de recorrido de la búsqueda de siempre es (rowid de la ficha, posición del contrato en ella): se rehace con
+    los dos trozos y, desde ahí, se ordena y se suma igual que siempre."""
+    excluir, delta = parche
+    partes = ((ix, excluir), (delta, None))
+    cands = []                                  # (rowid, ci, parte, posición)
+    for k, (x, excl) in enumerate(partes):
+        fic_ok = bytearray((excl is None or not excl[f]) and (provincia is None or x.fic_prov[f] == provincia)
+                           for f in range(len(x.fic_rowid)))
+        ent_fic, ent_ci, fic_rowid = x.ent_fic, x.ent_ci, x.fic_rowid
+        if tipo == "empresa":
+            hay, ent = bytearray(q_norm in n for n in x.emp_norm), x.ent_emp
+            cands += [(fic_rowid[ent_fic[p]], ent_ci[p], k, p) for p in range(len(ent))
+                      if hay[ent[p]] and fic_ok[ent_fic[p]]]
+        else:
+            hay, ent = bytearray(q_norm in n for n in x.dir_norm), x.ent_dir
+            cands += [(fic_rowid[ent_fic[p]], ent_ci[p], k, p) for p in range(len(ent))
+                      if ent[p] >= 0 and hay[ent[p]] and fic_ok[ent_fic[p]]]
+    cands.sort()
+
+    def imp(t):
+        return partes[t[2]][0].ent_imp[t[3]]
+
+    def leer(ts):
+        out = {}
+        for k in (0, 1):
+            ps = [t[3] for t in ts if t[2] == k]
+            if ps:
+                r = _buscar_indice_contratos(partes[k][0], ps)
+                if r is None:
+                    return None
+                out.update(((k, p), c) for p, c in r.items())
+        return out
+
+    def muni(t):
+        x = partes[t[2]][0]
+        return x.fic_muni[x.ent_fic[t[3]]]
+
+    if tipo == "empresa":
+        cands.sort(key=imp, reverse=True)                     # estable, como el sort de siempre
+        total = sum(imp(t) for t in cands)
+        contratos = leer(cands[:500])
+        motivo = _buscar_indice_fallo_final(contratos, firma)
+        if motivo:
+            _buscar_indice_descarte(motivo)
+            return None
+        resultados = [_contrato_json(contratos[(t[2], t[3])], muni(t)) for t in cands[:500]]
+        return {"tipo": "empresa", "query": q, "resultados": resultados, "total_contratos": len(cands),
+                "total_importe": fmt_eur(str(total))}
+    grupos = {}
+    for t in cands:
+        x = partes[t[2]][0]
+        emp = x.emp_raw[x.ent_emp[t[3]]]
+        g = grupos.get(emp)
+        if g is None:
+            directivo, cargo_dir = x.dir_par[x.ent_dir[t[3]]]
+            g = grupos[emp] = {"empresa": emp, "directivo": directivo, "cargo": cargo_dir, "contratos": [], "total": 0.0}
+        g["contratos"].append(t)
+        g["total"] += imp(t)
+    lista = sorted(grupos.values(), key=lambda g: g["total"], reverse=True)
+    for g in lista[:200]:
+        g["contratos"].sort(key=imp, reverse=True)
+    contratos = leer([t for g in lista[:200] for t in g["contratos"]])
+    motivo = _buscar_indice_fallo_final(contratos, firma)
+    if motivo:
+        _buscar_indice_descarte(motivo)
+        return None
+    for g in lista[:200]:
+        g["contratos"] = [_contrato_json(contratos[(t[2], t[3])], muni(t)) for t in g["contratos"]]
+        g["total_importe"] = fmt_eur(str(g["total"]))
+        g["n_contratos"] = len(g["contratos"])
+    total_global = sum(g["total"] for g in lista)
+    return {"tipo": "directivo", "query": q, "grupos": lista[:200], "n_empresas": len(lista),
+            "total_importe": fmt_eur(str(total_global))}
+
+
 def _buscar_con_indice(tipo, q, q_norm, provincia=None):
     """Lo mismo que api_buscar para «empresa» y «directivo», con el índice. None si no se puede usar (apagado, sin
     construir, desfasado o cualquier error): entonces se busca como siempre."""
     ix = _buscar_indice
     if ix is None or not _buscar_indice_activo():
+        if ix is None and _buscar_indice_activo():
+            _buscar_indice_descarte("sin_construir")
         return None
     try:
-        firma = _buscar_indice_firma()
-        if firma is None or firma != ix.firma:
+        fp = _buscar_indice_parche(ix)
+        if fp is None:
             return None
+        firma, parche = fp
+        if parche is not None:
+            r = _buscar_con_parche(ix, parche, firma, tipo, q, q_norm, provincia) if tipo in ("empresa", "directivo") else None
+            if r is not None:
+                _buscar_indice_estado["con_parche"] += 1
+            return r
         prov_ok = (lambda f: True) if provincia is None else (lambda f: ix.fic_prov[f] == provincia)
         fic_vale = None if provincia is None else bytearray(prov_ok(f) for f in range(len(ix.fic_rowid)))
         if tipo == "empresa":
@@ -27729,7 +28691,9 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
             pos.sort(key=lambda p: imp[p], reverse=True)          # estable, como el sort de siempre
             total = sum(imp[p] for p in pos)
             contratos = _buscar_indice_contratos(ix, pos[:500])
-            if contratos is None or _buscar_indice_firma() != firma:
+            motivo = _buscar_indice_fallo_final(contratos, firma)
+            if motivo:
+                _buscar_indice_descarte(motivo)
                 return None
             resultados = [_contrato_json(contratos[p], ix.fic_muni[ix.ent_fic[p]]) for p in pos[:500]]
             return {"tipo": "empresa", "query": q, "resultados": resultados, "total_contratos": len(pos),
@@ -27754,7 +28718,9 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
             for g in lista[:200]:
                 g["contratos"].sort(key=lambda p: imp[p], reverse=True)
             contratos = _buscar_indice_contratos(ix, [p for g in lista[:200] for p in g["contratos"]])
-            if contratos is None or _buscar_indice_firma() != firma:
+            motivo = _buscar_indice_fallo_final(contratos, firma)
+            if motivo:
+                _buscar_indice_descarte(motivo)
                 return None
             for g in lista[:200]:
                 g["contratos"] = [_contrato_json(contratos[p], ix.fic_muni[ix.ent_fic[p]]) for p in g["contratos"]]
@@ -27765,6 +28731,7 @@ def _buscar_con_indice(tipo, q, q_norm, provincia=None):
                     "total_importe": fmt_eur(str(total_global))}
     except Exception as e:
         print(f"[buscar-indice] búsqueda: {type(e).__name__}: {e}", flush=True)
+        _buscar_indice_descarte("error")
     return None
 
 
@@ -27802,6 +28769,26 @@ def _totales_ficha(clave):
 
 
 def api_buscar(tipo, q, datos, provincia=None):
+    """El buscador avanzado (_api_buscar_crudo) sin personas con limitación (18-12-2026): buscar su nombre no da nada y
+    la pestaña Directivo no las enseña (no se cruza la persona con sus sociedades)."""
+    if _q_es_nombre_limitado((q or "").strip()):
+        vacio = {"tipo": tipo, "query": (q or "").strip()}
+        if tipo == "directivo":
+            return dict(vacio, grupos=[], n_empresas=0, total_importe=fmt_eur("0"))
+        if tipo == "empresa":
+            return dict(vacio, resultados=[], total_contratos=0, total_importe=fmt_eur("0"))
+        return dict(vacio, resultados=[])
+    r = _api_buscar_crudo(tipo, q, datos, provincia)
+    if tipo == "directivo" and LIMITACIONES_RGPD and isinstance(r, dict) and r.get("grupos"):
+        quedan = [g for g in r["grupos"] if not _lim_rgpd_es_limitado(g.get("directivo"))]
+        if len(quedan) != len(r["grupos"]):
+            r = dict(r, grupos=quedan, n_empresas=max(0, r.get("n_empresas", 0) - (len(r["grupos"]) - len(quedan))))
+            if all("total" in g for g in r["grupos"]) and r.get("n_empresas") == len(quedan):
+                r["total_importe"] = fmt_eur(str(sum(g["total"] for g in quedan)))
+    return r
+
+
+def _api_buscar_crudo(tipo, q, datos, provincia=None):
     """Backend del buscador avanzado (GET /api/buscar?tipo=...&q=...). Devuelve
     un dict JSON-serializable; ninguna búsqueda distingue mayúsculas ni acentos.
     `provincia`: la misma con la que se filtraron `datos` (None = toda España); la usa el índice en memoria."""
@@ -28269,6 +29256,8 @@ def _estado_carga():
         "rastreadores_frenados": _bots_diagnostico(),
         "peticiones_lentas": _lentas_leer(),
         "copia_arranque": dict(_copia_arranque_estado),
+        "municipios_parecidos": {"municipios": len(_PARECIDOS["datos"]), "error": _PARECIDOS["error"], "calculado_utc": (
+            time.strftime("%Y-%m-%d %H:%M", time.gmtime(_PARECIDOS["ts"])) if _PARECIDOS["ts"] else "")},
     }
 
 
@@ -28382,13 +29371,16 @@ def render_busqueda_global_html(datos, q, provincia="murcia", pagina=1):
     q_norm = normalizar(q)
     resultados = []
     repetidas = {}
+    if _q_es_nombre_limitado(q):
+        datos = []                  # persona con limitación (18-12-2026): su nombre no da resultados
     for d in datos:
         muni = d.get("municipio", "")
         prov_d = d.get("provincia", "murcia")
         repetidas_d = _adjudicatarias_repetidas(d.get("contratos", []))
         for c in d.get("contratos", []):
+            dir_c = _directivo_contrato(c)[0]
             if (q_norm in normalizar(c.get("empresa", ""))
-                    or q_norm in normalizar(_directivo_contrato(c)[0])
+                    or (q_norm in normalizar(dir_c) and not _lim_rgpd_es_limitado(dir_c))
                     or q_norm in normalizar(muni)):
                 resultados.append((muni, prov_d, c))
                 if id(c) in repetidas_d:
@@ -28633,21 +29625,25 @@ _CASOS_FECHAS = {
 # está en la pieza y que cada municipio enlazado desde la pieza está aquí. Pieza nueva = entrada nueva.
 _CASOS_IMAGEN = {
     "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": {
+        "foto": "casas-ibanez",
         "lugar": 'Casas-Ibáñez (Albacete)', "cifra": '171.520,69 €',
         "nota": 'sin IVA, en ocho contratos menores el mismo día',
         "linea": 'Ocho obras de pavimentación a la misma empresa, todas por debajo del límite de 40.000 €.',
         "municipios": [('Casas-Ibáñez', 'albacete')]},
     "o-pino-mellora-accesos-cinco-contratos-mismo-dia": {
+        "foto": "o-pino",
         "lugar": 'O Pino (A Coruña)', "cifra": '188.123,98 €',
         "nota": 'sin IVA, en cinco contratos menores el mismo día',
         "linea": 'Cinco obras de mejora de accesos a la misma empresa; cuatro a menos de 2.300 € del límite.',
         "municipios": [('O Pino', 'a_coruna')]},
     "vilalba-atencion-temprana-contratos-14996": {
+        "foto": "vilalba",
         "lugar": 'Vilalba (Lugo)', "cifra": '14.996,70 €',
         "nota": 'cada uno de dos contratos menores seguidos',
         "linea": 'El servicio de Atención Temprana, por periodos y a 3,30 € del límite de 15.000 €.',
         "municipios": [('Vilalba', 'lugo')]},
     "noia-estaciones-bombeo-dos-obras-mismo-dia": {
+        "foto": "noia",
         "lugar": 'Noia (A Coruña)', "cifra": '56.640,90 €',
         "nota": 'sin IVA, en dos contratos menores el mismo día',
         "linea": 'Dos obras con el mismo objeto a la misma empresa; una, a 1.952,08 € del límite.',
@@ -29697,6 +30693,32 @@ _CASOS_PUBLICAR_20261214 = [
 _CASOS[1:1] = [{k: v for k, v in c.items() if k != "render"} for c in _CASOS_PUBLICAR_20261214]
 _CASOS_RENDER_POR_SLUG.update({c["slug"]: c["render"] for c in _CASOS_PUBLICAR_20261214})
 
+# Qué candidatos de la cola de revisión (/admin/revision) cubre cada caso publicado (18-12-2026, encargo de César: O Pino
+# y Cehegín seguían saliendo como pendientes en «los más claros»). Al publicar un caso salido de la cola se añade aquí
+# su línea: municipio (como lo escribe la cola) y la empresa (un trozo del nombre) o, si el adjudicatario es una persona
+# física, un trozo del objeto (nunca su nombre: el repositorio es público). _revision_marcar_casos_publicados los pasa
+# a «Convertido en caso» al arrancar y después de cada pasada semanal; solo los de casos que están en _CASOS.
+# prueba_revision_18_12.py comprueba que cada caso de fraccionamiento publicado tiene su línea.
+_CASOS_COLA = {
+    "sarrion-viviendas-municipales-contratos-menores": {"municipio": "Sarrión", "empresa": ["GUTIERREZ LIZANDRA"]},
+    "ourense-obras-accesibilidad-mismo-dia": {"municipio": "Ourense", "empresa": ["CONSERNOR"]},
+    "la-laguna-campamentos-verano-14990": {"municipio": "San Cristóbal de La Laguna", "empresa": ["GARABATO"]},
+    "utrera-piscinas-pedanias-contratos-menores": {"municipio": "Utrera", "objeto": ["PISCINA"]},
+    "villaseca-de-la-sagra-suministro-electrico-diez-contratos": {"municipio": "Villaseca de la Sagra",
+                                                                  "empresa": ["PLENITUDE"]},
+    "cortes-de-pallas-peones-ett-mismo-dia": {"municipio": "Cortes de Pallás", "empresa": ["SYNERGIE"]},
+    "cehegin-limpieza-edificios-14999": {"municipio": "Cehegín", "empresa": ["LIMCAMAR"]},
+    "fortuna-obra-fondos-europeos-cinco-contratos-menores": {"municipio": "Fortuna", "empresa": ["CUTIFOR", "MACHUCA"]},
+    "brena-baja-centro-de-dia-cuatro-contratos-14999": {"municipio": "Breña Baja", "empresa": ["YOUR TEAM"]},
+    "arroyomolinos-programa-infancia-cuatro-contratos": {"municipio": "Arroyomolinos", "empresa": ["ALAMEDILLAS"]},
+    "casas-ibanez-pavimentacion-ocho-contratos-mismo-dia": {"municipio": "Casas-Ibáñez", "empresa": ["SERRANOS"]},
+    "o-pino-mellora-accesos-cinco-contratos-mismo-dia": {"municipio": "O Pino", "empresa": ["COSMALCA"]},
+    "vilalba-atencion-temprana-contratos-14996": {"municipio": "Vilalba",
+                                                  "empresa": ["ORIENTACION DE ESTUDIOS COMERCIALES", "C.O.E.C"]},
+    "noia-estaciones-bombeo-dos-obras-mismo-dia": {"municipio": "Noia", "empresa": ["VIAQUA"]},
+    "contrato-menor-71-millones-viso-del-alcor": {"municipio": "Viso del Alcor, El", "objeto": ["VIA VERDE"]},
+}
+
 
 
 # ─── REDES SOCIALES (09-11-2026, encargo de César; rama wip/redes-sociales) ─────────────────────────────────────────
@@ -30156,10 +31178,15 @@ def _caso_imagen_html(slug, miniatura=False):
 
 
 def _caso_imagen_resp(path):
-    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen\.(png|jpg)", path)
+    m = re.fullmatch(r"/casos/([a-z0-9-]{1,120})/imagen(?:\.(png|jpg))?", path)
     slug = m.group(1) if m else ""
-    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)) or m.group(2) != _caso_imagen_ext(slug):
+    if not (slug in _CASOS_IMAGEN and _caso_publicado(slug)):
         return 404, {"Content-Length": "0"}, b""
+    # 18-12-2026: la dirección vieja (imagen.png de antes de la foto, o «imagen» sin extensión) redirige con 301 a la
+    # de ahora, para que no se rompan los enlaces ya compartidos. En gl/ca/eu, _i18n_ajustar_respuesta pone el prefijo.
+    if m.group(2) != _caso_imagen_ext(slug):
+        return 301, {"Location": f"/casos/{slug}/imagen.{_caso_imagen_ext(slug)}", "Content-Length": "0",
+                     "Cache-Control": "public, max-age=86400"}, b""
     png = _CASO_IMAGENES.get(slug)
     if png is None:
         try:
@@ -31788,6 +32815,7 @@ def render_aviso_legal_html():
 
   {alertas_legal}
   {_informe_gratis_legal_html()}
+  {f'<h2 id="licito">{_t("Licito, el ayudante de la web")}</h2><p>{_t("Licito funciona en tu navegador: no guarda ni envía a nadie lo que escribes. Por eso tampoco puede recordar conversaciones ni tramitar nada: para eso, escribe a contacto@dinero-publico.com.")}</p>' if LICITO_ACTIVO else ""}
   <h2 id="cookies">{_t("Cookies y publicidad")}</h2>
   <p>{_t("Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:")}</p>
   <ul>
@@ -31838,6 +32866,16 @@ _ROBOTS_IA_ENTRENAMIENTO = ("GPTBot", "CCBot", "ClaudeBot", "anthropic-ai", "Goo
 # Exa, como ShapBot. Los tres primeros reciben además un 403 (_RE_UA_BLOQUEADO); ExaSearchBot, como ShapBot, solo el
 # robots.txt, y si no lo respeta irá al 403.
 _ROBOTS_SIN_VISITAS = ("AhrefsBot", "DotBot", "QlyzeBot", "ExaSearchBot")
+
+# 18-12-2026 (encargo de César, punto 8 del informe del panel): los buscadores de IA que citan la fuente recorrían todas
+# las fichas en los 4 idiomas (en 2 días: PerplexityBot ~9.000 peticiones, OAI-SearchBot ~6.500, Amzn-SearchBot ~5.800,
+# Claude-SearchBot ~3.500). Las versiones en gallego, catalán y euskera tienen los mismos datos que la castellana, así
+# que a estos solo se les deja la castellana: sus respuestas siguen pudiendo citar la ficha. Googlebot, bingbot y los
+# demás buscadores no cambian. Los de ENTRENAMIENTO siguen fuera del todo (_ROBOTS_IA_ENTRENAMIENTO, decisión de César
+# del 18-12: «cerrado del todo como está»). Los que solo abren una página cuando una persona lo pide (ChatGPT-User,
+# Claude-User, Perplexity-User) no son rastreadores y no van aquí.
+_ROBOTS_IA_SOLO_CASTELLANO = ("OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "Amzn-SearchBot", "DuckAssistBot",
+                              "MistralAI-Index", "YouBot")
 
 # «&amp;» copiado tal cual en la consulta (al principio o tras un «&»): ver la redirección de _app_wsgi
 _RE_QS_AMP = re.compile(r"(^|&)amp;")
@@ -32026,6 +33064,8 @@ def _error_resp(msg, code=500):
 #   ALERTAS_TOPE_DIARIO      correos al día como mucho (por defecto 80: el plan gratuito de Resend da 100 al día y
 #                            hay que dejar sitio a los avisos propios)
 #   ALERTAS_TOPE_MES         correos en 30 días como mucho (por defecto 2.800 de los 3.000 del plan gratuito)
+#   ALERTAS_TOPE_PRUEBA_DIA  (21-12-2026) avisos diarios al día como mucho para las «empresas en prueba» del panel
+#                            (por defecto 60, dentro de los 80 de arriba; ver alertas.py)
 #   ALERTAS_SOLO_CORREOS     (22-10, prueba de César) direcciones separadas por comas. Mientras esté puesta, las alertas
 #                            funcionan solo para ellas: sin enlaces ni formularios en la web (/alertas solo se abre
 #                            con la dirección escrita a mano), las altas de cualquier otro correo no guardan ni envían
@@ -32266,14 +33306,64 @@ def _informe_gratis_pie_html():
     return f'<a href="{IGRA.RUTA}">{_t("Informe gratis para empresas")}</a>' if INFORME_GRATIS_ACTIVO else ""
 
 
-def _informe_gratis_ficha_html():
-    """Aviso discreto al final de la ficha de empresa."""
+# ── Recuadro del informe gratis (21-12-2026, encargo de César: «hoy no lo pide nadie porque no se ve») ─────────────
+# En /convocatorias (licitaciones) y en cada ficha de empresa. El botón lleva a /informe-gratis con la provincia y el
+# sector ya elegidos, como CÓDIGOS (?provincia=murcia&sector=limpieza): ningún dato de nadie en la dirección. Va en el
+# flujo de la página (nada fijo ni flotante), así que en el móvil no tapa nada.
+_IG_RECUADRO_CSS = """<style>.ig-recuadro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0;
+padding:12px 14px;border:1px solid #c9d3e3;border-left:4px solid #1b2f5c;border-radius:8px;background:#f6f8fc}
+.ig-recuadro p{margin:0;flex:1 1 260px;font-size:14px;line-height:1.4}.ig-recuadro b{display:block}
+.ig-recuadro a.ig-btn{flex:0 0 auto;background:#1b2f5c;color:#fff;text-decoration:none;padding:8px 14px;
+border-radius:6px;font-weight:600;font-size:14px;white-space:nowrap}.ig-recuadro a.ig-btn:hover{background:#25407d}
+@media (max-width:560px){.ig-recuadro a.ig-btn{width:100%;text-align:center;white-space:normal}}</style>"""
+
+
+def _ig_provincia_etiqueta(clave):
+    """Clave de provincia de la web ('murcia', 'santa_cruz_tenerife') -> la del formulario ('Murcia'), o ''."""
+    for et in IGRA.PROVINCIAS:
+        if IGAUTO.provincia_clave(et)[0] == clave:
+            return et
+    return ""
+
+
+def _ig_sector_de_cpv(cpv):
+    """Sector del formulario para un código CPV o una división de 2 cifras ('45' -> 'obras'), o '' si no está claro:
+    manda el prefijo más largo que casa; una división sola vale si es prefijo de un único sector (o si coincide)."""
+    cpv = re.sub(r"\D", "", cpv or "")
+    if not cpv:
+        return ""
+    casan = [(len(pre), c) for c, _e, pres in IGRA.SECTORES for pre in pres if cpv.startswith(pre)]
+    if casan:
+        return max(casan)[1]
+    dentro = {c for c, _e, pres in IGRA.SECTORES for pre in pres if pre.startswith(cpv)}
+    return dentro.pop() if len(dentro) == 1 else ""
+
+
+_IG_SECTOR_DE_INFORME = {v: k for k, v in IGAUTO.SECTOR_INFORME.items()}
+
+
+def _informe_gratis_url(provincia="", sector=""):
+    q = {}
+    if _ig_provincia_etiqueta(provincia):
+        q["provincia"] = provincia
+    if sector in IGRA.SECTOR_ETIQUETA and sector != "otros":
+        q["sector"] = sector
+    return IGRA.RUTA + ("?" + urlencode(q) if q else "")
+
+
+def _informe_gratis_recuadro_html(provincia="", sector="", evento="recuadro_informe_gratis"):
+    """«¿Trabajas en este sector? Recibe gratis un informe…» con el botón al formulario (provincia y sector puestos)."""
     if not INFORME_GRATIS_ACTIVO:
         return ""
-    return (f'<p class="empresa-informe-gratis" style="font-size:13px;opacity:.85;margin-top:18px">'
-            f'{_t("¿Tu empresa trabaja o quiere trabajar con la Administración?")} '
-            f'<a href="{IGRA.RUTA}" data-dp-evento="ficha_informe_gratis">'
-            f'{_t("Pide gratis un informe de contratación pública de tu sector y provincia")}</a>.</p>')
+    return (f'{_IG_RECUADRO_CSS}<div class="ig-recuadro"><p><b>{_t("¿Trabajas en este sector?")}</b>'
+            f'{_t("Recibe gratis un informe de contratación pública de tu provincia.")}</p>'
+            f'<a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector))}" data-dp-evento="{esc(evento)}">'
+            f'{_t("Pedir el informe gratis")} →</a></div>')
+
+
+def _informe_gratis_ficha_html():
+    """Recuadro de la ficha de empresa sin provincia ni sector (desde el 21-12-2026 la ficha lo pinta con los suyos)."""
+    return _informe_gratis_recuadro_html(evento="ficha_informe_gratis")
 
 
 # ── textos de las casillas (lo que se guarda como prueba del consentimiento) ─────────────────────────────────────
@@ -32504,7 +33594,8 @@ def _informe_gratis_generar(sid):
         return None
     try:
         r = IGAUTO.generar(sol, DB_FILE, _filtro_licitaciones_abiertas(), _ahora_madrid().replace(tzinfo=None),
-                           _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA))
+                           _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA),
+                           subvenciones=SUBVENCIONES_PUBLICAS)
     except Exception as e:
         r = {"estado": IGAUTO.A_MANO, "nota": f"error al generar ({type(e).__name__}: {str(e)[:120]})", "pdf": ""}
     if not r.get("pdf"):
@@ -32591,7 +33682,14 @@ def _informe_gratis_get(path, qs):
     g = lambda k: (qs.get(k, [""])[0] or "").strip()
     if path == IGRA.RUTA:
         # Decisión 09-12: indexable en Google (sin noindex); las demás páginas de /informe-gratis/* siguen con noindex.
-        return _resp(_informe_gratis_form_html(), headers={"Cache-Control": "no-store"})   # lo de la dirección se ignora
+        # 21-12-2026: solo la provincia y el sector, y solo si son códigos válidos (vienen del recuadro); el resto de
+        # la dirección se ignora
+        datos = {}
+        if _ig_provincia_etiqueta(g("provincia")):
+            datos["provincia"] = _ig_provincia_etiqueta(g("provincia"))
+        if g("sector") in IGRA.SECTOR_ETIQUETA and g("sector") != "otros":
+            datos["sector"] = g("sector")
+        return _resp(_informe_gratis_form_html(datos), headers={"Cache-Control": "no-store"})
     if path == IGRA.RUTA + "/revisa":
         return _filtro_html(_informe_gratis_revisa_html())
     if path in (IGRA.RUTA + "/confirmar", IGRA.RUTA + "/baja"):
@@ -33269,7 +34367,7 @@ def _alertas_correo_confirmacion(alm, s, alerta_id):
     a = alm.alerta(alerta_id)
     desc = _alertas_descripcion(a["tipo"], a["filtros"])
     url = f"{_alertas_base(s['idioma'])}/alertas/confirmar?a={alerta_id}&k={alm.firma('confirmar', alerta_id)}"
-    frecuencia = (_t("un resumen semanal, los lunes") if ALR.NIVELES[s["nivel"]]["frecuencia"] == "semanal"
+    frecuencia = (_t("un resumen semanal, los lunes") if alm.frecuencia(s, a["tipo"]) == "semanal"
                   else _t("un aviso diario"))
     intro = _t("Has pedido recibir por correo esta alerta de Dinero Público:")
     cuando = _t("Te escribiremos solo cuando haya novedades: {frecuencia}.").format(frecuencia=frecuencia)
@@ -33395,8 +34493,12 @@ def _alertas_pasada(max_correos=25):
     tope_dia, tope_mes = _alertas_tope("ALERTAS_TOPE_DIARIO", 80), _alertas_tope("ALERTAS_TOPE_MES", 2800)
     hoy, mes = _resend_enviados_desde(inicio_dia), _resend_enviados_desde(ahora - 30 * 86400)   # con los del filtro
     cupo = min(max_correos, tope_dia - hoy, tope_mes - mes)
+    # 21-12-2026: los avisos diarios de las empresas en prueba tienen su propio tope, dentro del de arriba
+    tope_prueba = _alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)
+    cupo_prueba = tope_prueba - alm.envios_desde(inicio_dia, ALR.CLASE_PRUEBA)
     res = {"activas": True, "enviados": 0, "sin_novedades": 0, "fallidos": 0, "enviados_hoy": hoy,
-           "enviados_30_dias": mes, "tope_diario": tope_dia, "tope_30_dias": tope_mes}
+           "enviados_30_dias": mes, "tope_diario": tope_dia, "tope_30_dias": tope_mes, "enviados_prueba": 0,
+           "tope_prueba_diario": tope_prueba, "prueba_para_manana": 0}
     pendientes = [(s, alertas) for s, alertas in alm.pendientes(inicio_semana, inicio_dia)
                   if _alertas_correo_permitido(s["correo"])]
     _alertas_registrar_listas(alm, ahora)
@@ -33417,10 +34519,18 @@ def _alertas_pasada(max_correos=25):
             continue
         if cupo <= 0:
             break
+        if s.get("solo_prueba") and cupo_prueba <= 0:
+            res["prueba_para_manana"] += 1          # sin marcar: mañana sale con lo de hoy y lo de mañana
+            hechos += 1
+            continue
+        clase = ALR.CLASE_PRUEBA if s.get("solo_prueba") else "novedades"
         payload, total = _alertas_en_idioma(s["idioma"], _alertas_correo_novedades, alm, s, secciones)
-        if _alertas_enviar(alm, payload, "novedades", s["id"], len(secciones), total):
+        if _alertas_enviar(alm, payload, clase, s["id"], len(secciones), total):
             alm.marcar(ids, ahora, enviado=True)
             res["enviados"] += 1
+            if s.get("solo_prueba"):
+                cupo_prueba -= 1
+                res["enviados_prueba"] += 1
         else:
             alm.marcar(ids, ahora, enviado=False, revisada=False)       # mañana se vuelve a intentar
             res["fallidos"] += 1
@@ -33631,7 +34741,9 @@ def _alertas_panel_html(cookie, hecho=""):
     csrf = f'<input type="hidden" name="csrf" value="{_revision_csrf(cookie)}">'
     por_tipo = ", ".join(f"{k}: {v}" for k, v in sorted(r["por_tipo"].items())) or "ninguna"
     resumen = (f'<table class="t"><tr><th>Suscriptores confirmados</th><td>{r["suscriptores_activos"]} '
-               f'(de pago: {r["de_pago"]})</td></tr><tr><th>Sin confirmar</th><td>{r["suscriptores_pendientes"]}</td></tr>'
+               f'(de pago: {r["de_pago"]})</td></tr><tr><th>Empresas en prueba (aviso diario)</th><td>{r["en_prueba"]} '
+               f'· avisos diarios hoy {alm.envios_desde(inicio_dia, ALR.CLASE_PRUEBA)} de '
+               f'{_alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)}</td></tr><tr><th>Sin confirmar</th><td>{r["suscriptores_pendientes"]}</td></tr>'
                f'<tr><th>Alertas activas</th><td>{r["alertas_activas"]} ({esc(por_tipo)})</td></tr>'
                f'<tr><th>Bajas</th><td>{r["bajas"]} por su cuenta · {r["bajas_desde_el_panel"]} desde este panel · '
                f'{r["altas_caducadas"]} altas caducadas sin confirmar</td></tr>'
@@ -33654,13 +34766,32 @@ def _alertas_panel_html(cookie, hecho=""):
         f'<tr><td>{f_ts(e["ts"])}</td><td>{esc(e["clase"])}</td><td>{e["alertas"]}</td><td>{e["novedades"]}</td>'
         f'<td>{"sí" if e["codigo"] and e["codigo"] < 300 else "NO"} ({e["codigo"]})</td><td>{esc(e["detalle"] or "")}</td></tr>'
         for e in alm.lista_envios())
+    prueba = "".join(
+        f'<tr><td>{esc(e["correo"])}</td><td>{f_ts(e["creado"])}</td>'
+        f'<td>{"sí" if e["suscrito"] else "todavía no (tiene que apuntarse a una alerta de licitaciones o subvenciones)"}</td>'
+        f'<td><form method="post" action="/admin/revision/alertas/accion" class="acc">{csrf}'
+        f'<input type="hidden" name="correo" value="{esc(e["correo"])}">'
+        f'<button type="submit" name="accion" value="prueba_quitar" class="sec">Quitar de la lista</button></form></td></tr>'
+        for e in alm.lista_prueba())
     vacio = lambda n: f'<tr><td colspan="{n}" class="sub">Nada todavía.</td></tr>'
-    aviso = {"pago": "Nivel cambiado a pago.", "gratis": "Nivel cambiado a gratis.", "baja": "Suscriptor borrado."}.get(hecho, "")
+    aviso = {"pago": "Nivel cambiado a pago.", "gratis": "Nivel cambiado a gratis.", "baja": "Suscriptor borrado.",
+             "prueba_quitar": "Correo quitado de las empresas en prueba: vuelve al resumen semanal."}.get(hecho, "")
+    if hecho.startswith("prueba_poner-") and hecho.split("-", 1)[1].isdigit():
+        aviso = f"Empresas en prueba: {hecho.split('-', 1)[1]} correo(s) nuevo(s) en la lista."
     return _revision_pagina("Alertas por correo", f"""<style>.t{{border-collapse:collapse;width:100%;background:#fff;font-size:13px;margin:8px 0 22px}}
 .t th,.t td{{border:1px solid #dde1e7;padding:6px 8px;text-align:left;vertical-align:top}}.t th{{background:#eef1f6}}</style>
 <h1>Alertas por correo</h1><p class="sub"><a href="/admin/revision">← Cola de revisión</a> · horas en UTC</p>
 {estado}{f'<div class="aviso">{esc(aviso)}</div>' if aviso else ''}
 {resumen}
+<h2 style="font-size:16px">Empresas en prueba (aviso diario)</h2>
+<p class="sub">Los correos de esta lista reciben sus alertas de licitaciones y subvenciones con un aviso cada día, solo si
+hay novedades y con el mismo enlace de baja (las de contratos siguen semanales). El resto sigue con el resumen semanal
+de los lunes. Como mucho {_alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)} avisos diarios al día: los que no
+caben salen al día siguiente. Si alguien se da de baja, su correo sale también de esta lista.</p>
+<form method="post" action="/admin/revision/alertas/accion">{csrf}
+<textarea name="correos" rows="3" style="width:100%;max-width:560px" placeholder="correo@empresa.es, otro@camara.es"></textarea><br>
+<button type="submit" name="accion" value="prueba_poner">Añadir a la lista</button></form>
+<table class="t"><tr><th>Correo</th><th>En la lista desde</th><th>¿Tiene alerta de licitaciones o subvenciones?</th><th></th></tr>{prueba or vacio(4)}</table>
 <h2 style="font-size:16px">Suscriptores</h2>
 <table class="t"><tr><th>Correo</th><th>Estado</th><th>Nivel</th><th>Alertas activas</th><th>Idioma</th><th>Alta</th><th>Último envío</th><th></th></tr>{sus or vacio(8)}</table>
 <h2 style="font-size:16px">Alertas</h2>
@@ -34428,6 +35559,7 @@ def _empresas_bg(hilo_feed=None):
     if ruta:
         with _empresas_lock:
             _EMPRESAS.update(ruta=ruta, ts=ts, filas=filas, empresas=n)
+        _lsec_asegurar(calcular=True)
     if hilo_feed is not None:
         hilo_feed.join()          # que el feed de menores haya cargado lo suyo antes de leer la tabla
     while True:
@@ -34435,6 +35567,7 @@ def _empresas_bg(hilo_feed=None):
             _EMPRESAS["construyendo"] = True
             try:
                 _empresas_construir()
+                _lsec_asegurar(calcular=True)
             except Exception as e:
                 _EMPRESAS["error"] = f"{type(e).__name__}: {e}"[:300]
                 print(f"[empresas] índice: ERROR ({_EMPRESAS['error']})", flush=True)
@@ -34514,6 +35647,182 @@ def _empresa_muni_html(municipio, provincia, entidad):
     if not municipio:
         return ""
     return f'<a href="/?muni={quote_plus(municipio)}{esc(_q_prov(provincia))}">{esc(municipio)}</a>'
+
+
+# ── Páginas por sector y provincia (/licitaciones/<sector>/<provincia>, 21-12-2026; ver licitaciones_sector.py) ──
+# Las adjudicaciones salen del índice de empresas: una pasada al construirlo (hilo de fondo, nunca en una petición),
+# guardada en DATA_DIR junto a él para que un reinicio no la repita. Las licitaciones abiertas, de la tabla, con caché.
+_LSEC = {"indice": None, "resumen": None, "abiertas": None, "abiertas_ts": 0.0, "segundos": 0.0, "error": ""}
+_LSEC_PREFIJO = os.path.join(DATA_DIR, "licitaciones_sector_")
+_LSEC_ABIERTAS_CACHE_S = 1800
+
+
+def _lsec_asegurar(calcular=False):
+    """El resumen del índice de empresas actual: de memoria, del disco o (calcular=True, solo el hilo de fondo) nuevo."""
+    indice = _EMPRESAS["ruta"]
+    if not indice:
+        return None
+    if _LSEC["indice"] == indice:
+        return _LSEC["resumen"]
+    ruta_json = _LSEC_PREFIJO + os.path.basename(indice) + ".json"
+    resumen = LSEC.cargar(ruta_json)
+    if resumen is None and calcular:
+        t0 = time.time()
+        try:
+            # En un proceso aparte y con prioridad baja: son ~13 min de CPU (medido el 21-12 con la copia de
+            # producción) que, dentro de la web, le quitarían tiempo a las peticiones (GIL).
+            extra = {"preexec_fn": lambda: os.nice(10)} if os.name == "posix" else {}
+            import subprocess
+            proc = subprocess.run([_sys.executable, os.path.abspath(LSEC.__file__), indice, ruta_json,
+                                   _ahora_madrid().strftime("%Y-%m-%d")], capture_output=True, text=True,
+                                  timeout=3 * 3600, **extra)
+            if proc.returncode != 0:
+                raise RuntimeError((proc.stderr or proc.stdout or "")[-300:])
+            resumen = LSEC.cargar(ruta_json)
+            if resumen is None:
+                raise RuntimeError("el proceso no dejó el resumen")
+            _LSEC["segundos"], _LSEC["error"] = round(time.time() - t0, 1), ""
+            print(f"[sectores] resumen listo: {len(resumen['datos'])} sector y provincia, {_LSEC['segundos']} s", flush=True)
+        except Exception as e:                       # la web sigue: las páginas salen sin adjudicaciones
+            _LSEC["error"] = f"{type(e).__name__}: {e}"[:300]
+            print(f"[sectores] resumen: ERROR ({_LSEC['error']})", flush=True)
+            return None
+    if resumen is None:
+        return None
+    _LSEC.update(indice=indice, resumen=resumen)
+    carpeta, base = os.path.split(_LSEC_PREFIJO)
+    try:                                             # los de índices anteriores
+        for f in os.listdir(carpeta):
+            if f.startswith(base) and f != os.path.basename(ruta_json):
+                os.remove(os.path.join(carpeta, f))
+    except OSError:
+        pass
+    return resumen
+
+
+def _lsec_abiertas():
+    """Counter {(sector, provincia): licitaciones abiertas}, con caché de media hora."""
+    if _LSEC["abiertas"] is not None and time.time() - _LSEC["abiertas_ts"] < _LSEC_ABIERTAS_CACHE_S:
+        return _LSEC["abiertas"]
+    ahora = _ahora_madrid().strftime("%Y-%m-%d %H:%M")
+    try:
+        with _db_lock:
+            filas = _db.execute("SELECT provincia, cpv, titulo FROM licitaciones WHERE estado = 'PUB' AND fin_plazo >= ?",
+                                (ahora,)).fetchall()
+    except sqlite3.OperationalError:
+        filas = []
+    _LSEC.update(abiertas=LSEC.contar_abiertas(filas), abiertas_ts=time.time())
+    return _LSEC["abiertas"]
+
+
+def _lsec_datos(codigo, provincia):
+    resumen = _lsec_asegurar() or {}
+    return (resumen.get("datos") or {}).get(f"{codigo}|{provincia}") or {}
+
+
+def _lsec_indexables():
+    """(sector, provincia) con datos suficientes, en orden: los que van al mapa del sitio y se enlazan entre sí."""
+    abiertas = _lsec_abiertas()
+    datos = (_lsec_asegurar() or {}).get("datos") or {}
+    return [(c, pv) for pv in sorted(MUNICIPIOS_POR_PROVINCIA) for c, _e in LSEC.SECTORES
+            if LSEC.indexable(abiertas.get((c, pv), 0), (datos.get(f"{c}|{pv}") or {}).get("n", 0))]
+
+
+def _lsec_prov_txt(provincia):
+    """«Murcia», «País Vasco»: la etiqueta del formulario o, si no está (pais_vasco), la de la web sin «Provincia de»."""
+    return (_ig_provincia_etiqueta(provincia)
+            or PROVINCIA_LABEL.get(provincia, provincia).replace("Provincia de ", "").replace("Ciudad Autónoma de ", ""))
+
+
+def _lsec_pagina(path):
+    partes = path.strip("/").split("/")
+    if len(partes) != 3:
+        return None
+    codigo = LSEC.sector_de_slug(partes[1])
+    provincia = LSEC.provincia_de_slug(partes[2], MUNICIPIOS_POR_PROVINCIA)
+    if not codigo or not provincia:
+        return None
+    if path != LSEC.ruta(codigo, provincia):                    # la barra final
+        return "", 301, {"Location": LSEC.ruta(codigo, provincia)}
+    prov_txt = _lsec_prov_txt(provincia)
+    sector_txt = _t(LSEC.SECTOR_TITULO[codigo])
+    ahora = _ahora_madrid().strftime("%Y-%m-%d %H:%M")
+    try:
+        with _db_lock:
+            filas = _db.execute(
+                "SELECT titulo, url, organo, provincia, municipio, tipo, cpv2, presupuesto, fin_plazo, lotes, procedimiento, "
+                "cpv FROM licitaciones WHERE estado = 'PUB' AND fin_plazo >= ? AND provincia = ? ORDER BY fin_plazo, id",
+                (ahora, provincia)).fetchall()
+    except sqlite3.OperationalError:
+        filas = []
+    abiertas = [r[:11] for r in filas if LSEC.licitacion_en_sector(codigo, r[11], r[0])]
+    d = _lsec_datos(codigo, provincia)
+    n_adj = d.get("n", 0)
+    indexar = LSEC.indexable(len(abiertas), n_adj)
+
+    cab_lic = f'<tr><th>{_t("Licitación")}</th><th>{_t("Presupuesto")}</th><th>{_t("Fin de plazo")}</th></tr>'
+    if abiertas:
+        mostradas = abiertas[:_CONV_POR_PAGINA]
+        mas = (f'<p class="lid">{_t("Y {n} más en «Convocatorias abiertas».").format(n=fmt_num(len(abiertas) - len(mostradas)))}</p>'
+               if len(abiertas) > len(mostradas) else "")
+        lic_html = (f'<div class="fue-card"><div class="tbl-scroll"><table>{cab_lic}'
+                    f'{"".join(_conv_fila_licitacion(r) for r in mostradas)}</table></div></div>{mas}')
+    else:
+        lic_html = f'<p class="lid">{_t("Ahora mismo no hay licitaciones abiertas de este sector en esta provincia.")}</p>'
+
+    if d.get("ultimas"):
+        filas_adj = "".join(
+            f'<tr><td><div class="lid">{esc(_empresa_fecha(u["fecha"]))} · '
+            f'{_t("Contrato menor") if u["tipo"] == "M" else _t("Contrato formal")}</div>'
+            f'<a href="/empresa/{esc(u["nif"])}">{esc(u["nombre"])}</a>'
+            f'<div class="cargo">{esc(u["titulo"][:160])}</div><div class="lid">{esc(u["organo"])}</div></td>'
+            f'<td class="cm-importe">{fmt_eur(str(u["importe"])) if u["importe"] else _t("sin importe publicado")}</td></tr>'
+            for u in d["ultimas"])
+        adj_html = (f'<p>{_t("En los dos últimos años, {n} contratos de este sector en la provincia, adjudicados a {e} empresas, por un total de {i}.").format(n=fmt_num(n_adj), e=fmt_num(d.get("empresas", 0)), i=fmt_eur(str(d.get("importe", 0))))}</p>'
+                    f'<div class="tbl-scroll"><table class="t-tarjeta"><tr><th>{_t("Fecha · Empresa · Objeto")}</th>'
+                    f'<th>{_t("Importe")}</th></tr>{filas_adj}</table></div>')
+        org_html = ('<div class="tbl-scroll"><table class="t-tarjeta">'
+                    f'<tr><th>{_t("Organismo")}</th><th>{_t("Contratos")}</th><th>{_t("Importe")}</th></tr>'
+                    + "".join(f'<tr><td>{esc(o)}</td><td class="rk-valor">{fmt_num(n)}</td>'
+                              f'<td class="rk-valor">{fmt_eur(str(imp))}</td></tr>' for o, n, imp in d.get("organismos", []))
+                    + "</table></div>")
+    else:
+        adj_html = f'<p class="lid">{_t("No tenemos adjudicaciones de este sector en esta provincia en los dos últimos años.")}</p>'
+        org_html = ""
+
+    # enlaces a las páginas vecinas que tienen datos: el mismo sector en otras provincias y otros sectores aquí
+    vecinas = _lsec_indexables()
+    otros_sect = [(c, pv) for c, pv in vecinas if pv == provincia and c != codigo]
+    otras_prov = [(c, pv) for c, pv in vecinas if c == codigo and pv != provincia]
+    def _enlaces(lista, texto):
+        return ", ".join(f'<a href="{esc(LSEC.ruta(c, pv))}">{esc(texto(c, pv))}</a>' for c, pv in lista)
+    vecinas_html = ""
+    if otros_sect:
+        vecinas_html += (f'<p>{_t("Otros sectores en {p}:").format(p=esc(prov_txt))} '
+                         f'{_enlaces(otros_sect, lambda c, pv: _t(LSEC.SECTOR_ETIQUETA[c]))}.</p>')
+    if otras_prov:
+        vecinas_html += (f'<p>{_t("Este sector en otras provincias:")} '
+                         f'{_enlaces(otras_prov, lambda c, pv: _lsec_prov_txt(pv))}.</p>')
+
+    titulo = _t("Licitaciones de {sector} en {provincia}").format(sector=sector_txt, provincia=prov_txt)
+    body = f"""<span class="back-link"><a href="/convocatorias">← {_t("Todas las convocatorias abiertas")}</a></span>
+<div class="static-page">
+  <h1>{esc(titulo)}</h1>
+  <p class="lid">{_t("Licitaciones públicas abiertas y últimas adjudicaciones de {sector} en la provincia de {provincia}, con datos oficiales de la Plataforma de Contratación del Sector Público y de las plataformas autonómicas y municipales. Los plazos y requisitos que valen son los de la publicación oficial: entra siempre en el enlace antes de presentar nada.").format(sector=esc(sector_txt), provincia=esc(prov_txt))}</p>
+  {_informe_gratis_recuadro_html(provincia, codigo, "sector_informe_gratis")}
+  <h2>{_t("Licitaciones abiertas")} ({fmt_num(len(abiertas))})</h2>
+  {lic_html}
+  <p><a href="/convocatorias?zona=p:{esc(provincia)}">{_t("Ver todas las licitaciones abiertas de la provincia")} →</a></p>
+  <h2>{_t("Últimas adjudicaciones")}</h2>
+  {adj_html}
+  {f'<h2>{_t("Organismos que más contratan en este sector")}</h2>{org_html}' if org_html else ""}
+  <div class="cm-base-nota">{_t("Solo empresas y otras personas jurídicas (los contratos de personas físicas no salen en esta página). El sector de las adjudicaciones se reconoce por las palabras del objeto del contrato, con las mismas reglas que el informe gratis, y puede fallar en algún caso. Las sumas no incluyen los contratos sin importe publicado ni los que tienen una nota sobre el importe.")}</div>
+  {vecinas_html}
+</div>"""
+    desc = _t("Licitaciones abiertas de {sector} en {provincia}, últimas adjudicaciones y organismos que más contratan. Datos oficiales.").format(
+        sector=sector_txt, provincia=prov_txt)
+    html_ = _page_shell(titulo, body, description=desc, og_path=LSEC.ruta(codigo, provincia), indexar=indexar)
+    return html_, 200, (None if indexar else {"X-Robots-Tag": "noindex"})
 
 
 def render_empresa_html(ident, qs):
@@ -34720,6 +36029,17 @@ def _render_empresa(con, ident, qs):
                f'<div class="tbl-scroll"><table class="t-tarjeta">{cab}{_filas_contratos(menores, True)}</table></div>'
                f'{_empresa_paginacion(url_propia, "pag_m", pag_m, tp_m, "menores", otros)}') if n_m else ""
     asunto = quote_plus(f"Informe completo: {nombre}")
+    # 21-12-2026: provincia y sector del recuadro del informe gratis: la provincia con más contratos de la empresa y el
+    # sector que más sale en los objetos de los contratos de esta página (si es uno de los del formulario)
+    prov_n = collections.Counter()
+    for _o, _m, pv, _ent, n_o, *_s in organos:
+        if pv:
+            prov_n[pv] += n_o or 0
+    ig_provincia = prov_n.most_common(1)[0][0] if prov_n else ""
+    sect_n = collections.Counter(_IG_SECTOR_DE_INFORME.get(IGAUTO.IM.sector_por_texto(fila[5]) or "", "")
+                                 for fila in list(formales) + list(menores))
+    sect_n.pop("", None)
+    ig_sector = sect_n.most_common(1)[0][0] if sect_n else ""
     body = f"""<div class="static-page empresa-ficha">
   <h1>{esc(nombre)}</h1>
   {nif_html}
@@ -34730,6 +36050,7 @@ def _render_empresa(con, ident, qs):
     <div class="stat"><span>{fmt_num(len(organos))}</span>{_t("Órganos contratantes")}</div>
   </div>
   {var_html}{aviso_nombre}
+  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, "ficha_informe_gratis")}
   <div class="cm-base-nota">{_t("Datos oficiales de los portales de contratación (PLACE, PSCP, BORM, KontratazioA y los de cada ayuntamiento). Los importes van con la base que publica cada fuente (con o sin IVA, se indica en cada fila) y no se convierten. Las sumas no incluyen los contratos sin importe publicado ni los importes que la fuente publica con un error evidente.")}
   {_t("Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}».").format(columna=_empresa_base_txt(base_pct))}</div>
   <h2>{_t("Órgano de administración")}</h2>
@@ -34750,7 +36071,6 @@ def _render_empresa(con, ident, qs):
     <h2>{_t("¿Necesitas el informe completo de esta empresa?")}</h2>
     <p>{_t("Escríbenos y te contamos qué incluye:")} <a href="mailto:contacto@dinero-publico.com?subject={asunto}">contacto@dinero-publico.com</a></p>
   </div>
-  {_informe_gratis_ficha_html()}
 </div>"""
     indexable = (bool(sociedad) and n_total >= EMPRESAS_MIN_CONTRATOS_INDEXAR and pag_f == 1 and pag_m == 1
                  and not _nif_de_relleno(ident))          # 15-12-2026
@@ -34954,6 +36274,15 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/fondos-ue":
         return _resp(render_fondos_ue_html(qs), gzip_ok=gzip_ok)
 
+    if path.startswith(LSEC.RUTA + "/") and path.count("/") in (3, 4):
+        respuesta = _lsec_pagina(path)
+        if respuesta:
+            html_ls, code_ls, cab_ls = respuesta
+            if code_ls == 301:
+                return 301, {"Location": cab_ls["Location"], "Content-Length": "0",
+                             "Cache-Control": "public, max-age=86400"}, b""
+            return _resp(html_ls, code=code_ls, headers=cab_ls or None, gzip_ok=gzip_ok)
+
     if path.startswith("/empresa/"):
         html_emp, code_emp, cab_emp = render_empresa_html(path[len("/empresa/"):], qs)
         if code_emp == 301:
@@ -34980,6 +36309,14 @@ def _route_get(path, qs, gzip_ok=False):
 
     if path == "/quienes-somos":
         return 301, {"Location": "/quien-soy", "Content-Length": "0"}, b""
+    if LICITO_ACTIVO and path == "/licito.json":
+        return _resp(_LICITO_JSON, content_type="application/json; charset=utf-8",
+                     headers={"Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex"}, gzip_ok=gzip_ok)
+    if LICITO_ACTIVO and path == "/static/licito.js" and _LICITO_JS:
+        return _resp(_LICITO_JS, content_type="application/javascript; charset=utf-8",
+                     headers={"Cache-Control": _cache_estatico(qs, _LICITO_VERSION)}, gzip_ok=gzip_ok)
+    if LICITO_ACTIVO and path.rstrip("/") == LICITO_RUTA_FAQ:
+        return _resp(render_preguntas_frecuentes_html(), gzip_ok=gzip_ok)
     if path == "/quien-soy":
         return _resp(render_quienes_somos_html(), gzip_ok=gzip_ok)
 
@@ -35008,7 +36345,7 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/sitemap-noticias.xml":
         return _resp(_sitemap_noticias_xml(), content_type="application/xml; charset=utf-8", gzip_ok=gzip_ok)
 
-    if path.startswith("/casos/") and path.endswith(("/imagen.png", "/imagen.jpg")):   # imagen 1200x675 de la pieza
+    if path.startswith("/casos/") and path.endswith(("/imagen.png", "/imagen.jpg", "/imagen")):   # imagen 1200x675 de la pieza (y 301 de la vieja)
         return _caso_imagen_resp(path)
     if path.startswith("/casos/") and path.endswith(".png") and "/tarjeta" in path:   # tarjetas de cada caso
         return _caso_tarjeta_resp(path)
@@ -35064,6 +36401,8 @@ def _route_get(path, qs, gzip_ok=False):
         # idioma): era lo que más pedían los rastreadores y a un buscador no le aportan nada, porque la ficha sin
         # paginar ya lleva el municipio. Cualquier dirección con pag= o pag_cm= (también pag_alc=, pag_idx=...).
         bloqueos += "Disallow: /*pag=\nDisallow: /*pag_\n"
+        # 18-12-2026: la ruta que da a los navegadores el nombre de una persona con oposición estimada en parte
+        bloqueos += "".join(f"Disallow: {pref}/privado/\n" for pref in ("", *(f"/{l}" for l in I18N_IDIOMAS)))
         # bloqueos ANTES de "Allow: /": hay rastreadores que aplican la primera regla que casa, no la más larga
         # 2026-11-06 (ancho de banda de Render, propuesta pendiente de César): fuera los rastreadores que solo recogen
         # textos para ENTRENAR modelos de IA (no traen visitas). Siguen permitidos Google y Bing, y también los que
@@ -35072,7 +36411,14 @@ def _route_get(path, qs, gzip_ok=False):
         # rastreadores aparte: solo dicen si Google o Apple pueden usar lo ya rastreado para entrenar; no tocan la
         # búsqueda. Bytespider y Amazonbot ya reciben un 403 (_RE_UA_BLOQUEADO); aquí quedan dichos también.
         ia = "".join(f"User-agent: {b}\n" for b in _ROBOTS_IA_ENTRENAMIENTO + _ROBOTS_SIN_VISITAS)
-        body = (f"{ia}Disallow: /\n\nUser-agent: *\nDisallow: /admin/\n{bloqueos}Allow: /\n\n"
+        # 18-12-2026: buscadores de IA, solo la versión en castellano (ver _ROBOTS_IA_SOLO_CASTELLANO). Un robot con
+        # grupo propio NO lee el de «*», así que su grupo repite todos los bloqueos (también /privado/ y /admin/).
+        # «/ca/» y «/ca$», nunca «/ca» a secas: cerraría también /casos y /convocatorias.
+        solo_es = "".join(f"User-agent: {b}\n" for b in _ROBOTS_IA_SOLO_CASTELLANO)
+        otros_idiomas = "".join(f"Disallow: /{l}/\nDisallow: /{l}$\n" for l in I18N_IDIOMAS)
+        body = (f"{ia}Disallow: /\n\n"
+                f"{solo_es}Disallow: /admin/\n{bloqueos}{otros_idiomas}Allow: /\n\n"
+                f"User-agent: *\nDisallow: /admin/\n{bloqueos}Allow: /\n\n"
                 f"Sitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/sitemap-empresas.xml\n"
                 f"Sitemap: {SITE_URL}/sitemap-noticias.xml\n")
         return _resp(body, content_type="text/plain; charset=utf-8", gzip_ok=gzip_ok)
@@ -35093,6 +36439,8 @@ def _route_get(path, qs, gzip_ok=False):
                 *([f"  <url><loc>{esc(SITE_URL)}{IGRA.RUTA}</loc><changefreq>monthly</changefreq></url>"]
                   if INFORME_GRATIS_ACTIVO else []),
                 f"  <url><loc>{esc(SITE_URL)}/quien-soy</loc><changefreq>monthly</changefreq></url>",
+                *([f"  <url><loc>{esc(SITE_URL)}{LICITO_RUTA_FAQ}</loc><changefreq>monthly</changefreq></url>"]
+                  if LICITO_ACTIVO else []),
                 f"  <url><loc>{esc(SITE_URL)}/mapa-cobertura</loc><changefreq>weekly</changefreq></url>",
                 f"  <url><loc>{esc(SITE_URL)}{_LIC_GUIA.GUIA_RUTA}</loc><changefreq>monthly</changefreq></url>",
                 *[f"  <url><loc>{esc(SITE_URL)}/guias/{slug}</loc><changefreq>monthly</changefreq></url>"
@@ -35106,6 +36454,9 @@ def _route_get(path, qs, gzip_ok=False):
                 + (f"<lastmod>{_CASOS_FECHAS[c['slug']][1]}</lastmod>" if c["slug"] in _CASOS_FECHAS else "")
                 + "<changefreq>monthly</changefreq></url>"
                 for c in _CASOS]
+        # 21-12-2026: páginas por sector y provincia, solo las que tienen datos (las demás llevan noindex)
+        urls += [f"  <url><loc>{esc(SITE_URL)}{LSEC.ruta(c, pv)}</loc><changefreq>daily</changefreq></url>"
+                 for c, pv in _lsec_indexables()]
         for prov in MUNICIPIOS_POR_PROVINCIA:
             if prov == "murcia":
                 continue  # sin parámetro, ya cubierto por las URLs de arriba
@@ -35159,7 +36510,7 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/static/style.css":
         return _resp(
             _ALL_CSS_CONTENT, content_type="text/css; charset=utf-8",
-            headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=gzip_ok,
+            headers={"Cache-Control": _cache_estatico(qs)}, gzip_ok=gzip_ok,
         )
 
     if path.startswith("/redes/tarjeta/"):     # tarjeta de una publicación del bot de redes (la piden IG y FB)
@@ -35185,7 +36536,7 @@ def _route_get(path, qs, gzip_ok=False):
             return 404, {"Content-Length": "0"}, b""
         return _resp(
             data, content_type="image/x-icon" if path.endswith(".ico") else "image/png",
-            headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=False,
+            headers={"Cache-Control": _cache_estatico(qs)}, gzip_ok=False,
         )
 
     # Mapa interactivo de comunidades autónomas + banderas (2026-09-17,
@@ -35210,8 +36561,8 @@ def _route_get(path, qs, gzip_ok=False):
         except OSError:
             return 404, {"Content-Length": "0"}, b""
         return _resp(
-            data, content_type="image/svg+xml; charset=utf-8",
-            headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=gzip_ok,
+            data, content_type="image/svg+xml; charset=utf-8",       # sin ?v=: una semana
+            headers={"Cache-Control": "public, max-age=604800"}, gzip_ok=gzip_ok,
         )
 
     if path == "/manifest.json":
@@ -35355,6 +36706,9 @@ def _route_get(path, qs, gzip_ok=False):
         code = 200 if job else 404
         body = json.dumps(job if job else {"status": "not_found"}, ensure_ascii=False)
         return _resp(body, content_type="application/json; charset=utf-8", code=code, gzip_ok=gzip_ok)
+
+    if path == _limitaciones_rgpd.RUTA_DIFERIDA:
+        return _adm_parcial_resp(qs)
 
     if path == "/api/buscar":
         tipo = qs.get("tipo", ["empresa"])[0]
@@ -36011,7 +37365,7 @@ def _cubo(cubos, clave, capacidad, por_segundo):
 
 
 def _ruta_con_cupo_hora(path):
-    return not (path.startswith(("/admin", "/api/", "/static/", "/sitemap")) or path in ("/robots.txt", "/favicon.ico", "/sw.js", "/manifest.json"))
+    return not (path.startswith(("/admin", "/api/", "/static/", "/sitemap")) or path in ("/robots.txt", "/favicon.ico", "/sw.js", "/manifest.json", "/licito.json"))
 
 
 def _bot_frenado_por_hora(familia, path, ip, ua):
@@ -36242,7 +37596,7 @@ except ValueError:
 # 11 y 12-12: ~85.000 páginas de «personas» en dos días, fichas de municipio y de entidad a partes casi iguales en es, gl,
 # ca y eu, una o dos páginas por IP desde miles de IP, y solo 141 peticiones de style.css: no eran navegadores). Ni B (por
 # red /24) ni C2 (solo /rankings) lo ven.
-# Señal: un navegador de verdad pide la hoja de estilos; ese extractor solo baja el HTML. Una IP que hoy ya ha pedido
+# Señal: un navegador de verdad pide la hoja de estilos (o, si la tiene guardada, /api/evento y /sw.js); ese extractor solo baja el HTML. Una IP que hoy ya ha pedido
 # style.css (o la hoja de comprobación) queda «demostrada» y nunca se frena. Si en una hora las fichas pedidas por
 # navegadores desde IP NO demostradas pasan de FRENO_FICHAS_HORA (todas las IP juntas), las siguientes reciben una página
 # mínima «Comprobando…» que carga /static/comprobar.css (sin caché) y se recarga sola al segundo: un navegador queda
@@ -36319,7 +37673,9 @@ def _freno_fichas_html(path):
 
 def _freno_fichas(environ, path, ip, dir_ip, ua, ahora_s):
     """Freno D. None si sigue; si no, la respuesta corta (estado, cuerpo, cabeceras)."""
-    if path == "/static/comprobar.css" or path.startswith("/static/style.css"):
+    # 26-12-2026: con la caché de un año (#162) quien vuelve ya no pide style.css; el aviso de página vista y el service
+    # worker (sin caché) sí los pide cualquier navegador en cada visita, y un extractor que solo baja HTML, no
+    if (path in ("/static/comprobar.css", "/api/evento", "/sw.js") or path.startswith("/static/style.css")):
         _freno_fichas_demostrar(ip)
         if path == "/static/comprobar.css":
             return "200 OK", _COMPROBAR_CSS, [("Content-Type", "text/css; charset=utf-8")]
@@ -36405,6 +37761,8 @@ def _freno_extractores(environ, ahora_s=None):
         _freno_anotar("A_bloqueada")
         return "403 Forbidden", b"Forbidden\n", []
     ahora_s = time.time() if ahora_s is None else ahora_s
+    if _freno_automaticos(environ, path, red, ip, ua, ahora_s):
+        return "403 Forbidden", b"Forbidden\n", [("Cache-Control", "no-store")]
     hora = int(ahora_s // 3600)
     if (_FRENO_RANKINGS_PAG_HORA and environ.get("REQUEST_METHOD", "GET") in ("GET", "HEAD")
             and _RE_RANKINGS_RUTA.match(path) and _RE_QS_PAGINACION.search(environ.get("QUERY_STRING", "") or "")):
@@ -36465,6 +37823,104 @@ def _freno_extractores(environ, ahora_s=None):
     return "429 Too Many Requests", cuerpo, [("Retry-After", str(espera))]
 
 
+# E) NAVEGADORES AUTOMÁTICOS (21-12-2026, encargo de César tras el aviso de Render: más del 70 % de los 25 GB del mes).
+# Un navegador automático se presenta como Chrome y ejecuta las páginas, pero (medido en el panel → Visitas del 19 al
+# 21-12) sus páginas llegan SIN Accept-Language, SIN Sec-Fetch-Mode y, diciendo ser Chrome, SIN Sec-CH-UA: el 21-12,
+# 5.805 páginas sin Sec-Fetch y 5.805 «navegadores automáticos» descontados, las mismas. Su service worker pide /sw.js y
+# los estáticos con su nombre de verdad («HeadlessChrome»): ~360 MB al día solo en estáticos. Repartido en muchas IP,
+# así que un límite por IP o por red no lo frena. Un navegador de verdad manda las tres cabeceras (Chrome desde 2021;
+# Firefox y Safari mandan siempre Accept-Language): se frena solo si faltan LAS TRES y dice ser Chrome.
+#  - E_sin_cabeceras: página (no estáticos) pedida por un «navegador» Chrome sin ninguna de las tres cabeceras.
+#  - E_sin_pantalla: cualquier petición de un navegador que se declara sin pantalla (HeadlessChrome, PhantomJS).
+# Respuesta: 403 de 10 bytes, sin montar nada. Nunca se frena lo que ya exime _freno_extractores (/admin, diagnóstico,
+# token) ni Google/Bing verificados por DNS inverso: Google también entra con nombre de navegador (ver
+# _buscador_verificado). Como mucho una consulta DNS fallida por red y hora (como B) y _FRENO_E_DNS_HORA en total por
+# hora; pasado ese número, lo que viene de redes de Google o Microsoft PASA sin comprobar (mejor dejar pasar a un robot
+# que frenar a Google) y el resto se frena.
+# FRENO_AUTOMATICOS: 1 (por defecto) frena; «medir» solo cuenta lo que habría frenado; 0 lo apaga. Sin IP guardada:
+# la red solo vive en memoria como un resumen con una sal que cambia cada hora.
+_RE_UA_SIN_PANTALLA = re.compile(r"HeadlessChrome|PhantomJS", re.I)
+_FRENO_AUTOMATICOS = (os.environ.get("FRENO_AUTOMATICOS", "1") or "1").strip().lower()
+_FRENO_E_DNS_HORA = 3000
+# 26-12-2026: el robot agotaba las consultas de la hora y pasaba (4.652 y 5.016 páginas el 26 y el 25-12). Agotadas, solo
+# pasa «sin comprobar» lo que venga de las redes grandes de Google y Microsoft; el resto no puede ser su rastreador.
+_FRENO_E_REDES_BUSCADOR = tuple(ipaddress.ip_network(r) for r in (
+    "64.233.160.0/19", "66.102.0.0/20", "66.249.64.0/19", "72.14.192.0/18", "74.125.0.0/16", "142.250.0.0/15",
+    "172.217.0.0/16", "173.194.0.0/16", "192.178.0.0/15", "209.85.128.0/17", "216.58.192.0/19", "216.239.32.0/19",
+    "2001:4860::/32", "13.64.0.0/11", "20.0.0.0/8", "40.64.0.0/10", "51.4.0.0/15", "51.8.0.0/16", "52.128.0.0/10",
+    "65.52.0.0/14", "139.217.0.0/16", "157.54.0.0/15", "157.56.0.0/14", "191.232.0.0/13", "199.30.16.0/20",
+    "207.46.0.0/16", "2620:1ec::/36", "2a01:111::/32"))
+
+
+def _posible_red_buscador(ip):
+    try:
+        d = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    return any(d in r for r in _FRENO_E_REDES_BUSCADOR if r.version == d.version)
+
+
+_freno_e = {"hora": -1, "sal": b"", "redes": {}, "dns": 0}      # resumen de la red -> True (buscador) / False (no)
+
+
+def _sin_cabeceras_de_navegador(environ, ua):
+    """True si dice ser Chrome y no manda ninguna de las tres cabeceras que manda cualquier Chrome de verdad."""
+    return ("Chrome/" in ua and not environ.get("HTTP_ACCEPT_LANGUAGE") and not environ.get("HTTP_SEC_FETCH_MODE")
+            and not environ.get("HTTP_SEC_CH_UA"))
+
+
+def _freno_e_buscador(red, ip, ua, ahora_s):
+    """True: Google o Bing verificado (no se frena). False: no lo es. None: no se ha podido comprobar (no se frena)."""
+    hora = int(ahora_s // 3600)
+    with _freno_lock:
+        if _freno_e["hora"] != hora:
+            _freno_e.update(hora=hora, sal=os.urandom(16), redes={}, dns=0)
+        clave = hashlib.blake2b(red.encode(), key=_freno_e["sal"], digest_size=8).digest()
+        marca = _freno_e["redes"].get(clave)
+        if marca is False:
+            return False
+        if marca is None:
+            if _freno_e["dns"] >= _FRENO_E_DNS_HORA:
+                return None if _posible_red_buscador(ip) else False
+            _freno_e["dns"] += 1
+    ok = _buscador_verificado(ip, ua, exigir_ua=False)
+    with _freno_lock:
+        redes = _freno_e["redes"]
+        if _freno_e["hora"] == hora and (clave in redes or len(redes) < _FRENO_MAX_REDES):
+            if ok:
+                redes[clave] = True
+            elif redes.get(clave) is None:
+                redes[clave] = False
+    return ok
+
+
+def _freno_automaticos(environ, path, red, ip, ua, ahora_s):
+    """True si hay que contestar 403 a un navegador automático (ver E arriba)."""
+    if _FRENO_AUTOMATICOS in ("0", "no", "off") or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD"):
+        return False
+    if _RE_UA_SIN_PANTALLA.search(ua):
+        tipo = "E_sin_pantalla"
+        if path == "/sw.js":
+            _visitas_sw_automatico(environ)      # su «vista» se sigue descontando aunque no se le sirva nada
+    elif (not path.startswith(_FRENO_RUTAS_SIN_CONTAR) and _sin_cabeceras_de_navegador(environ, ua)
+          and _familia_ua(ua) == "navegador"):
+        tipo = "E_sin_cabeceras"
+    else:
+        return False
+    buscador = _freno_e_buscador(red, ip, ua, ahora_s)
+    if buscador:
+        _freno_anotar("E_buscador_verificado")
+        return False
+    if buscador is None:
+        _freno_anotar("E_sin_comprobar")
+        return False
+    if _FRENO_AUTOMATICOS == "medir":
+        _freno_anotar(tipo + "_medir")
+        return False
+    _freno_anotar(tipo)
+    return True
+
+
 def _freno_diagnostico():
     with _freno_lock:
         n_redes, frenadas = len(_freno_estado["redes"]), sum(1 for c in _freno_estado["redes"].values() if c[1])
@@ -36473,6 +37929,8 @@ def _freno_diagnostico():
             "fichas_modo": _FRENO_FICHAS_MODO, "fichas_hora": _FRENO_FICHAS_HORA,
             "fichas_ip_demostradas_hoy": len(_freno_fichas_estado["demostradas"]),
             "fichas_no_demostradas_esta_hora": _freno_fichas_estado["n"] if _freno_fichas_estado["hora"] == int(time.time() // 3600) else 0,
+            "automaticos": {"modo": _FRENO_AUTOMATICOS, "consultas_dns_esta_hora": _freno_e["dns"],
+                            "consultas_dns_hora_max": _FRENO_E_DNS_HORA},
             "desde_el_arranque": dict(_freno_desde_arranque)}
 
 
@@ -36485,11 +37943,17 @@ _FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba Cloud)"),
                     ("C2_buscador_verificado", "Google/Bing verificados por encima del tope C2 (no frenados)"),
                     ("D_habria", "D (midiendo): fichas que habría frenado"),
                     ("D_habria_ip", "D (midiendo): IP distintas que habría frenado"),
-                    ("D_habria_persona", "D (midiendo): de esas IP, cuántas pidieron después la hoja de estilos (personas)"),
+                    ("D_habria_persona", "D (midiendo): de esas IP, cuántas resultaron ser navegadores (personas)"),
                     ("D_comprobacion", "D: fichas con «Comprobando…»"),
                     ("D_comprobacion_ip", "D: IP distintas con «Comprobando…»"),
                     ("D_superada", "D: IP que pasaron la comprobación (personas, 1 s de espera)"),
-                    ("D_buscador_verificado", "Google/Bing verificados por encima del tope D (no frenados)"))
+                    ("D_buscador_verificado", "Google/Bing verificados por encima del tope D (no frenados)"),
+                    ("E_sin_cabeceras", "E: navegadores automáticos (Chrome sin sus cabeceras)"),
+                    ("E_sin_pantalla", "E: navegadores sin pantalla declarados (HeadlessChrome)"),
+                    ("E_buscador_verificado", "Google/Bing verificados con aspecto de E (no frenados)"),
+                    ("E_sin_cabeceras_medir", "E en modo medir: páginas que se habrían frenado"),
+                    ("E_sin_pantalla_medir", "E en modo medir: peticiones sin pantalla que se habrían frenado"),
+                    ("E_sin_comprobar", "E sin poder comprobar si era Google/Bing (no frenados)"))
 
 
 def _freno_tabla_html(filas, tabla, num):
@@ -36506,9 +37970,12 @@ def _freno_tabla_html(filas, tabla, num):
         "de administración ni Google/Bing verificados por DNS inverso. Lo frenado no cuenta como visita. Si «B: frenadas» "
         "sube y no es por un extractor (mira «Redes de personas»), el límite se queda corto: sube FRENO_PAGINAS_HORA_RED. "
         f"D ({'MIDIENDO, no frena' if _FRENO_FICHAS_MODO != 'frenar' else 'FRENANDO'}): fichas pedidas por navegadores "
-        f"desde IP que hoy no han pedido la hoja de estilos, por encima de {_FRENO_FICHAS_HORA} por hora entre todas; "
-        "las IP que piden después la hoja de estilos son personas (al frenar, esperan 1 s y pasan). "
-        "FRENO_FICHAS_MODO=frenar lo aplica; FRENO_FICHAS_HORA=0 lo apaga.")
+        f"desde IP que hoy no han pedido la hoja de estilos ni han avisado de la vista, por encima de {_FRENO_FICHAS_HORA} por hora entre todas; "
+        "las IP que la piden después son personas (al frenar, esperan 1 s y pasan). "
+        "FRENO_FICHAS_MODO=frenar lo aplica; FRENO_FICHAS_HORA=0 lo apaga. "
+        "E: navegadores automáticos (dicen ser Chrome sin mandar Accept-Language, Sec-Fetch-Mode ni Sec-CH-UA, o se "
+        f"declaran HeadlessChrome); modo {_FRENO_AUTOMATICOS!r} (FRENO_AUTOMATICOS: 1 frena, medir solo cuenta, 0 apagado). "
+        "Si los «Visitantes con JavaScript» bajan a la vez que sube «E», pon FRENO_AUTOMATICOS=medir.")
 
 
 # ─── CONTADOR DE VISITAS PROPIO (2026-10-12) ───────────────────────────────────────────────────────
@@ -36533,7 +38000,16 @@ _visitas_lock = threading.Lock()
 _visitas_pend = {}                  # (dia, clase, nombre) -> [peticiones, paginas, bytes, segundos]
 _visitas_huellas_pend = {}          # (semana, huella) -> [días vistos, vino desde la app instalada]
 _visitas_estado = {"ultimo_volcado": 0.0, "tabla": False, "sal": None, "sal_semana": "", "dia_cerrado": ""}
-_VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina"}
+_VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina", "vista": "vista_js", "vista_auto": "vista_auto"}
+# Navegadores automáticos (19-12-2026, encargo de César: el 19-12, 6.944 de las 7.038 «vistas» eran de uno). Se
+# presentan como un navegador normal y ejecutan la página, pero su service worker pide /sw.js con el user-agent de
+# verdad («HeadlessChrome»...). Cada /sw.js pedido por un programa que se declara como tal descuenta UNA «vista» de la
+# misma conexión, la más cercana en el tiempo (hasta _VISTA_AUTO_MARGEN_S antes o después), y la pasa a «vista_auto».
+# De una en una: en una conexión compartida (datos móviles, una oficina) las vistas de los demás siguen contando.
+# Solo en memoria y sin la IP: la clave es un resumen con una sal que se cambia cada hora, como en _evento_cupo.
+_VISTA_AUTO_MARGEN_S = 60
+_VISTA_AUTO_MAX_CLAVES = 50000
+_vista_auto = {"hora": -1, "sal": b"", "vistas": {}, "avisos": {}}     # resumen -> vistas recientes / avisos sin pareja
 # Límite de /api/evento (08-11-2026): como mucho _EVENTO_CUPO_HORA eventos por hora y por conexión, para que nadie pueda
 # inflar las instalaciones ni las páginas vistas desde la app mandando POST a mano. Solo en memoria y SIN guardar la IP:
 # la clave es un resumen de la IP con una sal aleatoria que solo vive en memoria y se cambia cada hora, junto con todos
@@ -36541,7 +38017,7 @@ _VISITAS_EVENTOS = {"instalacion": "instalacion", "app": "app_pagina"}
 # solo se suma, por día, cuántos eventos se han frenado («evento/frenado»), para ver si el límite se queda corto.
 # Si se llenara la tabla (_EVENTO_CUPO_MAX_CLAVES conexiones distintas en una hora), las conexiones nuevas no cuentan
 # hasta la hora siguiente: así un ataque con muchas IP tampoco infla los números.
-_EVENTO_CUPO_HORA = 120  # 08-11: subido de 30; con datos móviles mucha gente comparte IP
+_EVENTO_CUPO_HORA = 600  # 08-11: subido de 30; con datos móviles mucha gente comparte IP. 18-12: 600 (aviso «vista» en cada página)
 _EVENTO_CUPO_MAX_CLAVES = 50000
 _evento_cupo = {"hora": -1, "sal": b"", "cuentas": {}, "frenados": 0}
 _RE_UA_CLIENTE = re.compile(r"^\s*([A-Za-z][\w.-]{1,30})")
@@ -36579,6 +38055,10 @@ def _visitas_tabla():
                     "paginas INTEGER, bytes INTEGER, segundos REAL, PRIMARY KEY (dia, clase, nombre))")
         _db.execute("CREATE TABLE IF NOT EXISTS visitas_huellas (semana TEXT, huella TEXT, dias TEXT, app INTEGER, "
                     "PRIMARY KEY (semana, huella))")
+        try:
+            _db.execute("ALTER TABLE visitas_huellas ADD COLUMN js INTEGER DEFAULT 0")   # 18-12-2026
+        except sqlite3.OperationalError:
+            pass                                  # ya estaba
         _db.commit()
     _visitas_estado["tabla"] = True
 
@@ -36629,6 +38109,42 @@ def _evento_con_cupo(environ, ahora_s=None):
         return True
 
 
+def _vista_auto_emparejar(environ, vista=None, ahora_s=None):
+    """Empareja una «vista» con un /sw.js de un programa declarado, desde la misma conexión. Con vista=(dia, semana,
+    huella) apunta la vista y dice si ya había un aviso esperándola (True: no contarla); sin ella, es el /sw.js: devuelve
+    la vista que hay que descontar o None, y en ese caso deja el aviso esperando. Hay que tener _visitas_lock."""
+    _red, ip = _visitas_red(environ)
+    ahora_s = time.time() if ahora_s is None else ahora_s
+    hora = int(ahora_s // 3600)
+    if _vista_auto["hora"] != hora:
+        _vista_auto.update(hora=hora, sal=os.urandom(16), vistas={}, avisos={})
+    clave = hashlib.blake2b((ip or "").encode(), key=_vista_auto["sal"], digest_size=8).digest()
+    mia, otra = (_vista_auto["vistas"], _vista_auto["avisos"]) if vista else (_vista_auto["avisos"], _vista_auto["vistas"])
+    esperan = [x for x in otra.pop(clave, []) if ahora_s - x[0] <= _VISTA_AUTO_MARGEN_S]
+    hallada = esperan.pop() if esperan else None
+    if esperan:
+        otra[clave] = esperan
+    if hallada:
+        return True if vista else hallada[1]
+    if clave in mia or len(mia) < _VISTA_AUTO_MAX_CLAVES:
+        mia[clave] = [x for x in mia.get(clave, []) if ahora_s - x[0] <= _VISTA_AUTO_MARGEN_S][-20:] + [(ahora_s, vista)]
+    return False if vista else None
+
+
+def _visitas_sw_automatico(environ):
+    """/sw.js pedido por un programa que se declara como tal: la vista de esa conexión no era de una persona."""
+    with _visitas_lock:
+        vista = _vista_auto_emparejar(environ)
+        if not vista:
+            return
+        dia, semana, huella = vista
+        # Puede estar ya en la base: al volcar se SUMA, así que el -1 la descuenta igual.
+        _visitas_pend.setdefault((dia, "evento", "vista_js"), [0, 0, 0, 0.0])[0] -= 1
+        _visitas_pend.setdefault((dia, "evento", "vista_auto"), [0, 0, 0, 0.0])[0] += 1
+        if huella:
+            _visitas_huellas_pend.setdefault((semana, huella), [set(), 0, 0])[2] = -1
+
+
 def _visitas_evento(environ, tipo):
     """POST /api/evento: lo que solo sabe el navegador (se ha instalado la app; esta página se ve desde la app
     instalada). Solo cuenta si viene de un navegador y no pasa del límite por conexión. Devuelve True si se ha contado."""
@@ -36643,13 +38159,20 @@ def _visitas_evento(environ, tipo):
             with _visitas_lock:
                 _visitas_pend.setdefault((dia, "evento", "frenado"), [0, 0, 0, 0.0])[0] += 1
             return False
-        huella = _visitas_huella(environ, semana) if tipo == "app" else None
+        huella = _visitas_huella(environ, semana) if tipo in ("app", "vista", "vista_auto") else None
         with _visitas_lock:
+            if tipo == "vista" and _vista_auto_emparejar(environ, (dia, semana, huella)):
+                tipo, nombre = "vista_auto", "vista_auto"
             _visitas_pend.setdefault((dia, "evento", nombre), [0, 0, 0, 0.0])[0] += 1
             if huella:
-                h = _visitas_huellas_pend.setdefault((semana, huella), [set(), 0])
+                h = _visitas_huellas_pend.setdefault((semana, huella), [set(), 0, 0])
                 h[0].add(dia)
-                h[1] = 1
+                if tipo == "app":
+                    h[1] = 1
+                elif tipo == "vista_auto":
+                    h[2] = -1         # 19-12-2026: navegador automático
+                elif h[2] >= 0:
+                    h[2] = 1          # 18-12-2026: este visitante ejecuta JavaScript (persona, casi seguro)
         return True
     except Exception as e:
         print(f"[visitas] no se pudo anotar el evento: {type(e).__name__}: {e}", flush=True)
@@ -36673,6 +38196,8 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
         ahora = _ahora_madrid()
         dia, semana = ahora.strftime("%Y-%m-%d"), _visitas_semana(ahora)
         persona, nombre = _visitas_cliente(environ.get("HTTP_USER_AGENT", ""))
+        if path == "/sw.js" and not persona and environ.get("HTTP_USER_AGENT", "").strip():
+            _visitas_sw_automatico(environ)
         interno = path.startswith("/admin/") or path == "/api/diagnostico-arranque"
         pagina = int(codigo == "200" and environ.get("REQUEST_METHOD", "GET") == "GET"
                      and cab.get("content-type", "").startswith("text/html") and not interno)
@@ -36686,6 +38211,12 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
             claves = [("persona" if persona else "bot", nombre),
                       ("ruta_persona", re.sub(r"/[^/?]*\d[^/?]*", "/*", ruta)) if persona else ("ruta_bot", ruta),
                       ("red_persona" if persona else "red_bot", red), ("estado", codigo or "?")]
+        if not interno and persona and pagina:
+            # 18-12-2026: señales que un navegador de verdad casi siempre manda y un programa que se hace pasar por
+            # navegador a menudo no. Solo sumas por día; nada de la petición se guarda.
+            for senal in _visitas_senales(environ):
+                claves.append(("senal_persona", senal))
+            claves.append(("hora_persona", f"{ahora.hour:02d}"))
         if not interno and not persona:
             # qué páginas pide cada bot (16-11-2026); los tramos con cifras (un NIF, un id) como «*» para agrupar
             claves.append(("bot_ruta", (nombre + " " + re.sub(r"/[^/?]*\d[^/?]*", "/*", ruta))[:160]))
@@ -36700,7 +38231,7 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
                 v[2] += n_bytes
                 v[3] += segundos
             if huella:
-                _visitas_huellas_pend.setdefault((semana, huella), [set(), 0])[0].add(dia)
+                _visitas_huellas_pend.setdefault((semana, huella), [set(), 0, 0])[0].add(dia)
             toca = (time.time() - _visitas_estado["ultimo_volcado"] >= _VISITAS_VOLCAR_CADA_S
                     and not _visitas_estado.get("volcando"))
             if toca:
@@ -36712,6 +38243,26 @@ def _visitas_anotar(environ, estado, cabeceras, respuesta, segundos):
             threading.Thread(target=_visitas_volcar_en_fondo, name="visitas-volcado", daemon=True).start()
     except Exception as e:
         print(f"[visitas] no se pudo anotar: {type(e).__name__}: {e}", flush=True)
+
+
+def _visitas_senales(environ):
+    """Nombres de las señales de una página pedida por un «navegador» (ver el panel → Visitas → Señales)."""
+    ua = environ.get("HTTP_USER_AGENT", "") or ""
+    out = ["paginas"]
+    falta = False
+    if not environ.get("HTTP_ACCEPT_LANGUAGE"):
+        out.append("sin_accept_language")
+        falta = True
+    if not environ.get("HTTP_SEC_FETCH_MODE"):
+        out.append("sin_sec_fetch")           # Chrome, Edge, Firefox y Safari (desde 2023) lo mandan siempre
+        falta = True
+    if "Chrome/" in ua and "Edg/" not in ua and not environ.get("HTTP_SEC_CH_UA"):
+        out.append("chrome_sin_client_hints")  # Chrome manda Sec-CH-UA en https desde 2021
+        falta = True
+    if not environ.get("HTTP_REFERER"):
+        out.append("sin_referer")
+    out.append("con_alguna_falta" if falta else "todas_las_senales")
+    return out
 
 
 def _visitas_volcar_en_fondo():
@@ -36742,32 +38293,41 @@ def _visitas_volcar():
                         "peticiones=peticiones+excluded.peticiones, paginas=paginas+excluded.paginas, "
                         "bytes=bytes+excluded.bytes, segundos=segundos+excluded.segundos",
                         [(d, c, n, v[0], v[1], v[2], round(v[3], 3)) for (d, c, n), v in pend.items()])
-        for (semana, huella), (dias, app) in huellas.items():
-            fila = _db.execute("SELECT dias, app FROM visitas_huellas WHERE semana=? AND huella=?", (semana, huella)).fetchone()
+        for (semana, huella), (dias, app, *resto) in huellas.items():
+            js = resto[0] if resto else 0
+            fila = _db.execute("SELECT dias, app, js FROM visitas_huellas WHERE semana=? AND huella=?",
+                               (semana, huella)).fetchone()
             if fila:
                 dias = dias | set(filter(None, (fila[0] or "").split(",")))
                 app = app or fila[1] or 0
-            _db.execute("INSERT OR REPLACE INTO visitas_huellas (semana, huella, dias, app) VALUES (?,?,?,?)",
-                        (semana, huella, ",".join(sorted(dias)), app))
+                js = -1 if -1 in (js, fila[2]) else (js or fila[2] or 0)      # -1: navegador automático
+            _db.execute("INSERT OR REPLACE INTO visitas_huellas (semana, huella, dias, app, js) VALUES (?,?,?,?,?)",
+                        (semana, huella, ",".join(sorted(dias)), app, js))
         if _visitas_estado["dia_cerrado"] != hoy:
             # Días ya cerrados: de las huellas queda solo cuántas eran cada día.
             por_dia = collections.Counter()
+            por_dia_js = collections.Counter()
             por_semana = {}
-            for semana, dias, app in _db.execute("SELECT semana, dias, app FROM visitas_huellas").fetchall():
+            for semana, dias, app, js in _db.execute("SELECT semana, dias, app, js FROM visitas_huellas").fetchall():
                 dd = [d for d in (dias or "").split(",") if d]
                 for d in dd:
                     por_dia[d] += 1
-                w = por_semana.setdefault(semana, [0, 0, 0])
+                    por_dia_js[d] += int((js or 0) > 0)
+                w = por_semana.setdefault(semana, [0, 0, 0, 0, 0])
                 w[0] += 1
                 w[1] += int(len(dd) >= 2)
                 w[2] += int(bool(app))
+                w[3] += int((js or 0) > 0)
+                w[4] += int((js or 0) > 0 and len(dd) >= 2)
             for d, n in por_dia.items():
                 if d < hoy:
                     _db.execute(sube, (d, "visitantes", "personas", n))
-            # Semanas ya cerradas: quedan tres números y se borran las huellas y la sal.
-            for semana, (unicos, recurrentes, de_app) in por_semana.items():
+                    _db.execute(sube, (d, "visitantes", "con_js", por_dia_js[d]))
+            # Semanas ya cerradas: quedan unos números y se borran las huellas y la sal.
+            for semana, (unicos, recurrentes, de_app, con_js, recurrentes_js) in por_semana.items():
                 if semana < semana_actual:
-                    for nombre, n in (("unicos", unicos), ("recurrentes", recurrentes), ("unicos_app", de_app)):
+                    for nombre, n in (("unicos", unicos), ("recurrentes", recurrentes), ("unicos_app", de_app),
+                                      ("unicos_js", con_js), ("recurrentes_js", recurrentes_js)):
                         _db.execute(sube, (semana, "semana", nombre, n))
                     _db.execute("DELETE FROM visitas_huellas WHERE semana=?", (semana,))
             _db.execute("DELETE FROM settings WHERE clave LIKE 'visitas_sal_%' AND clave < ?", ("visitas_sal_" + semana_actual,))
@@ -36783,6 +38343,35 @@ def _visitas_volcar():
                         (limite,))
             _visitas_estado["dia_cerrado"] = hoy
         _db.commit()
+
+
+_SENALES_ETIQUETAS = (("paginas", "Páginas de «personas»"), ("todas_las_senales", "Con todas las señales"),
+                      ("con_alguna_falta", "Con alguna falta"), ("sin_sec_fetch", "Sin Sec-Fetch"),
+                      ("sin_accept_language", "Sin Accept-Language"), ("chrome_sin_client_hints", "«Chrome» sin Sec-CH-UA"),
+                      ("sin_referer", "Sin Referer"))
+
+
+def _visitas_senales_html(filas, tabla, num, pct):
+    """Panel → Visitas: señales de navegador en las páginas de «personas», por día, y páginas por hora (18-12-2026)."""
+    por_dia, horas = {}, collections.Counter()
+    for dia, clase, nombre, pet, *_r in filas:
+        if clase == "senal_persona":
+            por_dia.setdefault(dia, collections.Counter())[nombre] += pet or 0
+        elif clase == "hora_persona":
+            horas[nombre] += pet or 0
+    senales = tabla(
+        "Señales de navegador en las páginas de «personas»", ["Día"] + [e for _k, e in _SENALES_ETIQUETAS],
+        [[d] + [num(v.get(k, 0)) + ("" if k == "paginas" else f" ({pct(v.get(k, 0), v.get('paginas', 0))})")
+                for k, _e in _SENALES_ETIQUETAS] for d, v in sorted(por_dia.items(), reverse=True)],
+        "Desde el 18-12-2026. Un navegador de verdad manda casi siempre Sec-Fetch-Mode (Chrome, Edge, Firefox y Safari "
+        "desde 2023) y Accept-Language, y Chrome además Sec-CH-UA. Muchas páginas «con alguna falta» = programas que se "
+        "presentan como navegador. «Sin Referer» es normal al entrar desde un marcador o una app.")
+    total_h = sum(horas.values())
+    por_hora = tabla("Páginas de «personas» por hora (hora peninsular)", ["Hora", "Páginas", "% del día"],
+                     [[f"{h}:00", num(horas.get(h, 0)), pct(horas.get(h, 0), total_h)]
+                      for h in (f"{i:02d}" for i in range(24))] if total_h else [],
+                     "Las personas casi no navegan de 2:00 a 7:00; un reparto plano a todas horas es de programas.")
+    return senales + por_hora
 
 
 def _visitas_tamano(n):
@@ -36810,18 +38399,22 @@ def _visitas_pagina(qs, autorizado=False):
         semanas = {}
         for sem, nombre, n in _db.execute("SELECT dia, nombre, peticiones FROM visitas_dia WHERE clase='semana'").fetchall():
             semanas.setdefault(sem, {})[nombre] = n
-        vivas = _db.execute("SELECT dias, app FROM visitas_huellas WHERE semana=?", (_visitas_semana(),)).fetchall()
+        vivas = _db.execute("SELECT dias, app, js FROM visitas_huellas WHERE semana=?", (_visitas_semana(),)).fetchall()
         desde_30 = (_ahora_madrid() - timedelta(days=29)).strftime("%Y-%m-%d")
         eventos_30 = _db.execute("SELECT dia, nombre, peticiones FROM visitas_dia WHERE clase='evento' AND dia >= ? "
                                  "AND nombre IN ('instalacion', 'app_pagina', 'frenado')", (desde_30,)).fetchall()
-    visitantes_hoy = sum(1 for d, _a in vivas if hoy in (d or "").split(","))
+    visitantes_hoy = sum(1 for d, _a, _j in vivas if hoy in (d or "").split(","))
+    visitantes_js_hoy = sum(1 for d, _a, j in vivas if (j or 0) > 0 and hoy in (d or "").split(","))
+    _rec = lambda d: len([x for x in (d or "").split(",") if x]) >= 2
     semanas[_visitas_semana() + " (en curso)"] = {
-        "unicos": len(vivas), "recurrentes": sum(1 for d, _a in vivas if len([x for x in (d or "").split(",") if x]) >= 2),
-        "unicos_app": sum(1 for _d, a in vivas if a)}
+        "unicos": len(vivas), "recurrentes": sum(1 for d, _a, _j in vivas if _rec(d)),
+        "unicos_app": sum(1 for _d, a, _j in vivas if a), "unicos_js": sum(1 for _d, _a, j in vivas if (j or 0) > 0),
+        "recurrentes_js": sum(1 for d, _a, j in vivas if (j or 0) > 0 and _rec(d))}
     por_dia = {}
     suma = {}       # clase -> nombre -> [peticiones, paginas, bytes, segundos]
     for dia, clase, nombre, pet, pag, byt, seg in filas:
-        d = por_dia.setdefault(dia, {"persona": [0, 0, 0], "bot": [0, 0, 0], "visitantes": 0, "evento": {}})
+        d = por_dia.setdefault(dia, {"persona": [0, 0, 0], "bot": [0, 0, 0], "visitantes": 0, "visitantes_js": 0,
+                                     "evento": {}})
         if clase == "evento":
             d["evento"][nombre] = d["evento"].get(nombre, 0) + pet
         if clase in ("persona", "bot"):
@@ -36829,7 +38422,7 @@ def _visitas_pagina(qs, autorizado=False):
             d[clase][1] += pag
             d[clase][2] += byt
         elif clase == "visitantes":
-            d["visitantes"] = pet
+            d["visitantes_js" if nombre == "con_js" else "visitantes"] = pet
         s = suma.setdefault(clase, {}).setdefault(nombre, [0, 0, 0, 0.0])
         s[0] += pet
         s[1] += pag
@@ -36837,6 +38430,7 @@ def _visitas_pagina(qs, autorizado=False):
         s[3] += seg
     if hoy in por_dia:
         por_dia[hoy]["visitantes"] = visitantes_hoy
+        por_dia[hoy]["visitantes_js"] = visitantes_js_hoy
     tot_p = sum(d["persona"][2] for d in por_dia.values())
     tot_b = sum(d["bot"][2] for d in por_dia.values())
     pct = lambda a, b: f"{100 * a / b:.0f} %" if b else "–"
@@ -36849,17 +38443,26 @@ def _visitas_pagina(qs, autorizado=False):
                    or f'<tr><td colspan="{len(cabecera)}">Sin datos todavía.</td></tr>') + "</table>")
 
     dias_html = tabla(
-        "Por día", ["Día", "Visitantes (aprox.)", "Páginas vistas por personas", "Páginas vistas en la app instalada",
+        "Por día", ["Día", "Visitantes (aprox.)", "Visitantes con JavaScript (personas, aprox.)",
+                    "Páginas vistas con JavaScript", "Navegadores automáticos (descontados)", "Páginas vistas por personas", "Páginas vistas en la app instalada",
                     "Instalaciones de la app", "Descargas de datos", "Peticiones de personas",
                     "Peticiones de bots", "Bytes a personas", "Bytes a bots", "Bots sobre el total de bytes"],
-        [[d, num(v["visitantes"]), num(v["persona"][1]), num(v["evento"].get("app_pagina", 0)),
+        [[d, num(v["visitantes"]), num(v["visitantes_js"]) if v["evento"].get("vista_js") else "–",
+          num(v["evento"].get("vista_js", 0)) if v["evento"].get("vista_js") else "–",
+          num(v["evento"].get("vista_auto", 0)) if v["evento"].get("vista_auto") else "–",
+          num(v["persona"][1]), num(v["evento"].get("app_pagina", 0)),
           num(v["evento"].get("instalacion", 0)),
           num(v["evento"].get("descarga_persona", 0))
           + (f' (+{num(v["evento"]["descarga_bot"])} de bots)' if v["evento"].get("descarga_bot") else ""),
           num(v["persona"][0]), num(v["bot"][0]),
           _visitas_tamano(v["persona"][2]), _visitas_tamano(v["bot"][2]), pct(v["bot"][2], v["bot"][2] + v["persona"][2])]
          for d, v in sorted(por_dia.items(), reverse=True)],
-        "Visitantes: aproximación sin cookies (ver la nota del final). El día de hoy va en curso.")
+        "Visitantes: aproximación sin cookies (ver la nota del final). Cuenta cualquier programa que se presente como "
+        "navegador, también los que piden páginas sueltas desde miles de IP. «Con JavaScript»: los que además ejecutan "
+        "la página (avisan con /api/evento, sin cookies): es la mejor cifra de personas (desde el 18-12-2026; «–» antes). "
+        "«Navegadores automáticos»: ejecutan la página, pero se declaran como programa (su /sw.js llega con otro nombre); "
+        "no cuentan como personas. El 18 y el 19-12-2026 todavía no se descontaban y casi todas sus «vistas» son de uno. "
+        "El día de hoy va en curso.")
     desde_7 = (_ahora_madrid() - timedelta(days=6)).strftime("%Y-%m-%d")
     app_tot = {(n, p): 0 for n in ("instalacion", "app_pagina", "frenado") for p in (7, 30)}
     for dia_e, nombre_e, n_e in eventos_30:
@@ -36875,8 +38478,10 @@ def _visitas_pagina(qs, autorizado=False):
         "se cuenta. Las personas distintas que usan la app salen por semana, abajo («Únicos desde la app instalada»).")
     semanas_html = tabla(
         "Por semana (lunes a domingo)", ["Semana", "Visitantes únicos (aprox.)", "Recurrentes (vinieron dos días o más)",
-                                         "% recurrentes", "Únicos desde la app instalada"],
+                                         "% recurrentes", "Únicos con JavaScript", "Recurrentes con JavaScript",
+                                         "Únicos desde la app instalada"],
         [[sem, num(v.get("unicos", 0)), num(v.get("recurrentes", 0)), pct(v.get("recurrentes", 0), v.get("unicos", 0)),
+          num(v["unicos_js"]) if "unicos_js" in v else "–", num(v["recurrentes_js"]) if "recurrentes_js" in v else "–",
           num(v.get("unicos_app", 0))] for sem, v in sorted(semanas.items(), reverse=True)[:26]],
         "«Recurrente» solo se puede medir dentro de la misma semana: al acabar, las huellas se borran.")
 
@@ -36900,6 +38505,7 @@ def _visitas_pagina(qs, autorizado=False):
         + _freno_tabla_html(filas, tabla, num)
         + ranking("red_bot", "Redes de bots con más tráfico", "Red (IP recortada)", nota=f"De los días ya cerrados se guardan las {_VISITAS_REDES_POR_DIA} redes con más bytes, durante {_VISITAS_REDES_DIAS} días.")
         + ranking("red_persona", "Redes de «personas» con más tráfico", "Red (IP recortada)", nota="Una red con miles de peticiones y aspecto de navegador suele ser un extractor que se hace pasar por persona.")
+        + _visitas_senales_html(filas, tabla, num, pct)
         + ranking("estado", "Códigos de respuesta", "Código")
         + ranking("interno", "Tráfico interno (/admin y diagnóstico: flujos de Actions, copias)", "Cliente")
         + tabla("Portada: clics en el bloque para empresas", ["Botón", f"Clics en los últimos {dias} días", "Hoy"],
@@ -37016,9 +38622,11 @@ def app(environ, start_response):
         t_ip = _IP_PETICION.set((environ.get("HTTP_X_FORWARDED_FOR", "") or environ.get("REMOTE_ADDR", "")
                                  or "").split(",")[0].strip())
         t_web = _EN_PETICION_WEB.set(True)          # lecturas sin el cerrojo compartido (ver _db_leer)
+        t_ua = _UA_PETICION.set(environ.get("HTTP_USER_AGENT", "") or "")
         try:
             respuesta = _app_wsgi(environ, _anotando)
         finally:
+            _UA_PETICION.reset(t_ua)
             _EN_PETICION_WEB.reset(t_web)
             _IP_PETICION.reset(t_ip)
             _COOKIE_PETICION.reset(t_cookie)
@@ -37033,6 +38641,42 @@ def app(environ, start_response):
             _PETICIONES_RECIENTES.append((info["ruta"], info["inicio"], fin - info["inicio"], info["bot"], info["agente"]))
         if fin - info["inicio"] >= PETICIONES_LENTAS_SEG:
             _lentas_guardar(info, fin)
+
+
+# Robots de vista previa de enlaces (18-12-2026): facebookexternalhit pidió la portada 9.385 veces en 60 días (1,1 GB;
+# ~117 KB cada vez) para enseñar la tarjeta de un enlace compartido, y de la página solo lee las etiquetas og: del
+# <head>. A estos robots se les manda el <head> entero (título, descripción, og:, twitter:, canonical) con el <body>
+# vacío: unos pocos KB. Solo páginas HTML con 200; lo demás (imágenes de og:image incluidas) va como siempre.
+# meta-externalagent NO entra: no es una vista previa, recorre el sitio.
+_RE_UA_PREVIEW = re.compile(r"facebookexternalhit|Facebot|Twitterbot|LinkedInBot|WhatsApp|TelegramBot|Slackbot|"
+                            r"Discordbot|SkypeUriPreview|Pinterestbot|redditbot|Embedly|Iframely|vkShare|Mastodon|"
+                            r"Bluesky Cardyb|Google-PageRenderer|Applebot-Preview", re.I)
+_PREVIEWS_ESTADO = {"ligeras": 0, "bytes_ahorrados": 0}
+
+
+def _pagina_ligera_preview(environ, code, headers, body):
+    """(code, headers, body): para un robot de vista previa, la página HTML solo con su <head> (ver arriba)."""
+    try:
+        if (code != 200 or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD")
+                or not isinstance(body, (bytes, bytearray)) or not body
+                or not str(headers.get("Content-Type", "")).startswith("text/html")
+                or not _RE_UA_PREVIEW.search(environ.get("HTTP_USER_AGENT", "") or "")):
+            return code, headers, body
+        comprimido = str(headers.get("Content-Encoding", "")).lower() == "gzip"
+        crudo = _gzip.decompress(bytes(body)) if comprimido else bytes(body)
+        fin = crudo.find(b"</head>")
+        if fin < 0:
+            return code, headers, body
+        ligero = crudo[:fin + len(b"</head>")] + b"<body></body></html>"
+        nuevo = _gzip.compress(ligero, compresslevel=6) if comprimido else ligero
+        headers = dict(headers)
+        headers["Content-Length"] = str(len(nuevo))
+        headers.pop("ETag", None)
+        _PREVIEWS_ESTADO["ligeras"] += 1
+        _PREVIEWS_ESTADO["bytes_ahorrados"] += max(0, len(body) - len(nuevo))
+        return code, headers, nuevo
+    except Exception:
+        return code, headers, body           # ante cualquier duda, la página entera
 
 
 def _app_wsgi(environ, start_response):
@@ -37234,6 +38878,7 @@ def _app_wsgi(environ, start_response):
     else:
         code, headers, body = 405, {"Content-Length": "0"}, b""
 
+    code, headers, body = _pagina_ligera_preview(environ, code, headers, body)
     code, headers, body = _filtro_salida_dni(_ruta_para_aviso(path, environ.get("QUERY_STRING", "")), code, headers,
                                              body)    # 08-11-2026: ningún DNI/NIE completo
     status_line = f"{code} {_HTTP_STATUS_TEXT.get(code, 'OK')}"

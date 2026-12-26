@@ -9,6 +9,7 @@ import io
 import os
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 from urllib.parse import urlencode
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -65,7 +66,7 @@ def modulo():
 
 
 def web():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="spam_web_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="spam_web_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN="clave-de-prueba-" + "0" * 40)
     os.environ.pop("EXCLUSION_CLAVE", None)
     import app

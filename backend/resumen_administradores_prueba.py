@@ -21,6 +21,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 import unittest
 
@@ -63,7 +64,7 @@ def base_de_juguete(ruta, n_extra=0):
 
 class Resumen(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="prueba_resumen_adm_")
+        self.dir = temporal_pruebas.mkdtemp(prefix="prueba_resumen_adm_")
         self.base = os.path.join(self.dir, "cache.db")
         base_de_juguete(self.base, n_extra=1200)
         self.sal = os.path.join(self.dir, "resumen.json.gz")
@@ -131,7 +132,7 @@ class Resumen(unittest.TestCase):
         self.fail("seguía en 202")
 
     def test_servir_web(self):
-        datos = tempfile.mkdtemp(prefix="prueba_resumen_web_")
+        datos = temporal_pruebas.mkdtemp(prefix="prueba_resumen_web_")
         code, cab, cuerpo = RA.servir_web(self.base, datos)
         self.assertEqual(code, 202)
         self.assertEqual(json.loads(cuerpo)["estado"], "preparando")
@@ -145,7 +146,7 @@ class Resumen(unittest.TestCase):
         self.assertEqual(RA.servir_web(self.base, datos)[0], 200)
 
     def test_servir_web_fallo(self):
-        datos = tempfile.mkdtemp(prefix="prueba_resumen_web_")
+        datos = temporal_pruebas.mkdtemp(prefix="prueba_resumen_web_")
         no_hay = os.path.join(datos, "no_existe.db")
         self.assertEqual(RA.servir_web(no_hay, datos)[0], 202)
         code, cab, cuerpo = self.esperar(datos, no_hay)
@@ -158,7 +159,7 @@ class Resumen(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("PRUEBA_CON_APP") == "1", "PRUEBA_CON_APP=1 para probar también la ruta de app.py")
 class RutaDeLaWeb(unittest.TestCase):
     def test_ruta(self):
-        datos = tempfile.mkdtemp(prefix="prueba_resumen_app_")
+        datos = temporal_pruebas.mkdtemp(prefix="prueba_resumen_app_")
         sqlite3.connect(os.path.join(datos, "cache.db")).close()     # la app crea sus tablas y carga lo del repo
         for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
             os.environ[k] = "http://127.0.0.1:9"

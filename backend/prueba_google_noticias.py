@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import xml.etree.ElementTree as ET
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +26,7 @@ def comprobar(cond, texto):
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="noticias_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="noticias_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9")
     for v in ("CASOS_AUTOR", "EXCLUSION_CLAVE"):
         os.environ.pop(v, None)

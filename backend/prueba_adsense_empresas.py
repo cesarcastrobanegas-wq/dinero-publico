@@ -13,6 +13,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import temporal_pruebas  # noqa: E402  (borra sus carpetas temporales al terminar)
 import time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -34,7 +35,7 @@ EMPRESAS = {"B99000041": ("Pruebas Cuatro, S.L.", 4), "B99000052": ("Pruebas Cin
 
 
 def main():
-    os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="adsense_empresas_"), HTTP_PROXY="http://127.0.0.1:9",
+    os.environ.update(DATA_DIR=temporal_pruebas.mkdtemp(prefix="adsense_empresas_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", DINERO_HILOS_EN_POST_FORK="1")  # sin hilos de fondo
     import app
 
