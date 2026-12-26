@@ -21,7 +21,6 @@ import re
 import sqlite3
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from datetime import date
@@ -38,6 +37,7 @@ def setUpModule():
     global app, TMP
     TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)    # app deja abierto cache.db
     os.environ.update(DATA_DIR=TMP.name, HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
+                      DINERO_HILOS_EN_POST_FORK="1",   # sin el precálculo de arranque, que vuelve a montar la portada
                       I18N_PUBLICADOS="gl,ca,eu", I18N_CASOS_PUBLICADOS="gl,ca,eu")
     import app as _app
     app = _app
@@ -237,9 +237,7 @@ class P5PortadaIgualEnTodosLosIdiomas(unittest.TestCase):
     def test_un_cambio_vuelve_a_montar_los_otros_idiomas(self):
         llamadas = []
         original = app._calentar_portada
-        # el hilo del precálculo de arranque también la llama, cuando le toca: esa llamada no es la que se prueba
-        app._calentar_portada = lambda: (threading.current_thread().name != "indice-precalculo"
-                                         and llamadas.append(1))
+        app._calentar_portada = lambda: llamadas.append(1)
         try:
             with app._paginas_lock:
                 for lang in ("es", "gl", "ca"):
