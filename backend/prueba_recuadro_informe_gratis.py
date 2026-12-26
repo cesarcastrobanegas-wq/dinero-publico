@@ -128,7 +128,7 @@ def main():
     # ── portada, menú y pie ────────────────────────────────────────────────────────────────────────────────────
     _c, _h, t = get("/")
     cuerpo = t[t.index("<body"):]
-    comprobar("Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana, cuánto se baja la oferta." in cuerpo
+    comprobar("Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta." in cuerpo
               and ">Pide tu informe gratis</a>" in cuerpo, "portada: el texto y el botón encargados")
     comprobar(cuerpo.index('class="ig-portada"') < cuerpo.index('class="hero-panel"'), "portada: antes del titular")
     comprobar(".main:has(> .emp-bloque) > .ig-portada{order:-2;}" in open(app.__file__, encoding="utf-8").read(),

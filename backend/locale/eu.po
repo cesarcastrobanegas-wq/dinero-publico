@@ -4355,8 +4355,8 @@ msgstr "datu osatugabeak"
 msgid "Informe gratis"
 msgstr "Doako txostena"
 
-msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana, cuánto se baja la oferta."
-msgstr "Zure sektoreko txosten bat DOAN egiten dizugu: lizitazio irekiak, nork irabazten duen, zenbat jaisten den eskaintza."
+msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta."
+msgstr "Zure sektoreko txosten bat DOAN egiten dizugu: lizitazio irekiak, nork irabazten duen eta zenbat jaisten den eskaintza."
 
 msgid "Pide tu informe gratis"
 msgstr "Eskatu zure doako txostena"

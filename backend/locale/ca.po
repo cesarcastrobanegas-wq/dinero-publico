@@ -4374,8 +4374,8 @@ msgstr "dades incompletes"
 msgid "Informe gratis"
 msgstr "Informe gratuït"
 
-msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana, cuánto se baja la oferta."
-msgstr "Et fem GRATIS un informe del teu sector: licitacions obertes, qui guanya, quant es rebaixa l'oferta."
+msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta."
+msgstr "Et fem GRATIS un informe del teu sector: licitacions obertes, qui guanya i quant es rebaixa l'oferta."
 
 msgid "Pide tu informe gratis"
 msgstr "Demana el teu informe gratuït"

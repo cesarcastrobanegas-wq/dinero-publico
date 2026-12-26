@@ -33340,7 +33340,7 @@ def _informe_gratis_portada_html():
     if not INFORME_GRATIS_ACTIVO:
         return ""
     return (f'<section class="ig-portada"><p><b>{_t("¿Tu empresa trabaja o quiere trabajar con la Administración?")}</b>'
-            f'{_t("Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana, cuánto se baja la oferta.")}</p>'
+            f'{_t("Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta.")}</p>'
             f'<a href="{IGRA.RUTA}" data-dp-evento="informe_gratis_portada">{_t("Pide tu informe gratis")}</a></section>\n  ')
 
 
@@ -34846,7 +34846,7 @@ hay novedades y con el mismo enlace de baja (las de contratos siguen semanales).
 de los lunes. Como mucho {_alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)} avisos diarios al día: los que no
 caben salen al día siguiente. Si alguien se da de baja, su correo sale también de esta lista.</p>
 <form method="post" action="/admin/revision/alertas/accion">{csrf}
-<textarea name="correos" rows="3" style="width:100%;max-width:560px" placeholder="correo@empresa.es, otro@camara.es"></textarea><br>
+<textarea name="correos" rows="3" style="width:100%;max-width:560px" placeholder="nombre@ejemplo.com, otro@ejemplo.com"></textarea><br>
 <button type="submit" name="accion" value="prueba_poner">Añadir a la lista</button></form>
 <table class="t"><tr><th>Correo</th><th>En la lista desde</th><th>¿Tiene alerta de licitaciones o subvenciones?</th><th></th></tr>{prueba or vacio(4)}</table>
 <h2 style="font-size:16px">Suscriptores</h2>
