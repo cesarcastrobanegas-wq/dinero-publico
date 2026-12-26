@@ -21061,6 +21061,14 @@ def _pwa_asset(path):
     return f"{path}?v={PWA_STATIC_VERSION}"
 
 
+def _cache_estatico(qs, version=None):
+    """Cache-Control de un estático (26-12-2026, ancho de banda): con la ?v= de AHORA, un año e «immutable» (si el
+    fichero cambia, cambia la ?v=: es otra dirección). Sin ?v= o con una vieja, un día, como siempre."""
+    if (qs or {}).get("v", [""])[0] == (version or PWA_STATIC_VERSION):
+        return "public, max-age=31536000, immutable"
+    return "public, max-age=86400"
+
+
 def spinner_page(job_id, municipio, provincia="murcia"):
     label = PROVINCIA_LABEL.get(provincia, PROVINCIA_LABEL["murcia"])
     if provincia in PROVINCIAS_CATALUNYA:
@@ -36155,7 +36163,7 @@ def _route_get(path, qs, gzip_ok=False):
                      headers={"Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex"}, gzip_ok=gzip_ok)
     if LICITO_ACTIVO and path == "/static/licito.js" and _LICITO_JS:
         return _resp(_LICITO_JS, content_type="application/javascript; charset=utf-8",
-                     headers={"Cache-Control": "public, max-age=604800"}, gzip_ok=gzip_ok)
+                     headers={"Cache-Control": _cache_estatico(qs, _LICITO_VERSION)}, gzip_ok=gzip_ok)
     if LICITO_ACTIVO and path.rstrip("/") == LICITO_RUTA_FAQ:
         return _resp(render_preguntas_frecuentes_html(), gzip_ok=gzip_ok)
     if path == "/quien-soy":
@@ -36351,7 +36359,7 @@ def _route_get(path, qs, gzip_ok=False):
     if path == "/static/style.css":
         return _resp(
             _ALL_CSS_CONTENT, content_type="text/css; charset=utf-8",
-            headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=gzip_ok,
+            headers={"Cache-Control": _cache_estatico(qs)}, gzip_ok=gzip_ok,
         )
 
     if path.startswith("/redes/tarjeta/"):     # tarjeta de una publicación del bot de redes (la piden IG y FB)
@@ -36377,7 +36385,7 @@ def _route_get(path, qs, gzip_ok=False):
             return 404, {"Content-Length": "0"}, b""
         return _resp(
             data, content_type="image/x-icon" if path.endswith(".ico") else "image/png",
-            headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=False,
+            headers={"Cache-Control": _cache_estatico(qs)}, gzip_ok=False,
         )
 
     # Mapa interactivo de comunidades autónomas + banderas (2026-09-17,
@@ -36402,8 +36410,8 @@ def _route_get(path, qs, gzip_ok=False):
         except OSError:
             return 404, {"Content-Length": "0"}, b""
         return _resp(
-            data, content_type="image/svg+xml; charset=utf-8",
-            headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=gzip_ok,
+            data, content_type="image/svg+xml; charset=utf-8",       # sin ?v=: una semana
+            headers={"Cache-Control": "public, max-age=604800"}, gzip_ok=gzip_ok,
         )
 
     if path == "/manifest.json":
@@ -37544,12 +37552,31 @@ def _freno_extractores(environ, ahora_s=None):
 # Respuesta: 403 de 10 bytes, sin montar nada. Nunca se frena lo que ya exime _freno_extractores (/admin, diagnóstico,
 # token) ni Google/Bing verificados por DNS inverso: Google también entra con nombre de navegador (ver
 # _buscador_verificado). Como mucho una consulta DNS fallida por red y hora (como B) y _FRENO_E_DNS_HORA en total por
-# hora; pasado ese número, lo que no se ha podido comprobar PASA (mejor dejar pasar a un robot que frenar a Google).
+# hora; pasado ese número, lo que viene de redes de Google o Microsoft PASA sin comprobar (mejor dejar pasar a un robot
+# que frenar a Google) y el resto se frena.
 # FRENO_AUTOMATICOS: 1 (por defecto) frena; «medir» solo cuenta lo que habría frenado; 0 lo apaga. Sin IP guardada:
 # la red solo vive en memoria como un resumen con una sal que cambia cada hora.
 _RE_UA_SIN_PANTALLA = re.compile(r"HeadlessChrome|PhantomJS", re.I)
 _FRENO_AUTOMATICOS = (os.environ.get("FRENO_AUTOMATICOS", "1") or "1").strip().lower()
 _FRENO_E_DNS_HORA = 3000
+# 26-12-2026: el robot agotaba las consultas de la hora y pasaba (4.652 y 5.016 páginas el 26 y el 25-12). Agotadas, solo
+# pasa «sin comprobar» lo que venga de las redes grandes de Google y Microsoft; el resto no puede ser su rastreador.
+_FRENO_E_REDES_BUSCADOR = tuple(ipaddress.ip_network(r) for r in (
+    "64.233.160.0/19", "66.102.0.0/20", "66.249.64.0/19", "72.14.192.0/18", "74.125.0.0/16", "142.250.0.0/15",
+    "172.217.0.0/16", "173.194.0.0/16", "192.178.0.0/15", "209.85.128.0/17", "216.58.192.0/19", "216.239.32.0/19",
+    "2001:4860::/32", "13.64.0.0/11", "20.0.0.0/8", "40.64.0.0/10", "51.4.0.0/15", "51.8.0.0/16", "52.128.0.0/10",
+    "65.52.0.0/14", "139.217.0.0/16", "157.54.0.0/15", "157.56.0.0/14", "191.232.0.0/13", "199.30.16.0/20",
+    "207.46.0.0/16", "2620:1ec::/36", "2a01:111::/32"))
+
+
+def _posible_red_buscador(ip):
+    try:
+        d = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    return any(d in r for r in _FRENO_E_REDES_BUSCADOR if r.version == d.version)
+
+
 _freno_e = {"hora": -1, "sal": b"", "redes": {}, "dns": 0}      # resumen de la red -> True (buscador) / False (no)
 
 
@@ -37571,7 +37598,7 @@ def _freno_e_buscador(red, ip, ua, ahora_s):
             return False
         if marca is None:
             if _freno_e["dns"] >= _FRENO_E_DNS_HORA:
-                return None
+                return None if _posible_red_buscador(ip) else False
             _freno_e["dns"] += 1
     ok = _buscador_verificado(ip, ua, exigir_ua=False)
     with _freno_lock:
