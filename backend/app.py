@@ -23048,7 +23048,7 @@ def _calcular_indice_transparencia():
         # 26-12-2026: lo que suma como gasto (con todas las reglas de importes), para la caja de municipios parecidos.
         # Aquí para no leer todas las fichas otra vez; al Índice no le afecta.
         gasto = [float(c.get("importe_num") or 0) for c in d.get("contratos") or [] if dentro_del_alcance(c.get("fecha"))
-                 and c.get("licitacion_id") not in _CONTRATOS_IMPORTE_EN_REVISION]
+                 and c.get("licitacion_id") not in _CONTRATOS_IMPORTE_EN_REVISION and not MPAR.no_es_gasto(c)]
         gasto_res[clave_municipio(d.get("municipio", ""), d.get("provincia"))] = (len(gasto), round(sum(gasto), 2))
         for c in RIMP.contratos_indice(d):
             if not dentro_del_alcance(c.get("fecha")):
@@ -23600,7 +23600,7 @@ def _parecidos_html(municipio, provincia):
     return f"""<div class="concentracion"><span class="concentracion-tit">{_t("Comparado con municipios de tamaño parecido")}</span>
 <ul>{items}</ul>
 <span class="concentracion-nota">{_t("Los datos no son acusaciones; sirven para hacer preguntas.")} {_t("El 1.º es el valor más alto, no el mejor ni el peor.")}</span>
-<details class="concentracion-nota"><summary>{_t("Con quién se compara y cómo se calcula")}</summary>{quienes} {nombres}.<br>{_t("Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto.")} {_t("Calculado el {fecha}.").format(fecha=_ahora_madrid(_PARECIDOS["ts"]).strftime("%d/%m/%Y"))}</details></div>"""
+<details class="concentracion-nota"><summary>{_t("Con quién se compara y cómo se calcula")}</summary>{quienes} {nombres}.<br>{_t("Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores (muchos ayuntamientos no los publican), las concesiones (las pagan sobre todo los usuarios) ni los préstamos. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto.")} {_t("Calculado el {fecha}.").format(fecha=_ahora_madrid(_PARECIDOS["ts"]).strftime("%d/%m/%Y"))}</details></div>"""
 
 
 def _calcular_ranking_alcaldes():

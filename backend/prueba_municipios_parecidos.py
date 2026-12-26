@@ -64,6 +64,18 @@ def modulo():
     r = MPAR.calcular(fs)
     comprobar(r["a1"]["i"]["indice"] == [41.0, 45.0, None, None, 0, 1], f"muestra pequeña sin puesto: {r['a1']['i']}")
     comprobar(r["a0"]["i"]["indice"][2:4] == [6, 6], f"la muestra pequeña no cuenta entre los demás: {r['a0']['i']}")
+    for tipo, titulo, esperado in (
+            ("22", "Servicio de estacionamiento regulado", "concesion"), ("31", "Centro deportivo", "concesion"),
+            ("", "Concesión del servicio de abastecimiento de agua potable", "concesion"),
+            ("2", "Concesión del servicio de limpieza", ""), ("2", "Servicio de limpieza viaria", ""),
+            ("8", "Concertación de operación de crédito a largo plazo 2022. Tramitación anticipada", "prestamo"),
+            ("", "Operación de préstamo a largo plazo para financiar las obras del auditorio", "prestamo"),
+            ("", "Contratación, por el sistema de lotes, de un préstamo a largo plazo", "prestamo"),
+            ("", "Operación de tesorería", "prestamo"), ("", "Servicio de préstamo de bicicleta pública", ""),
+            ("2", "Gestión del sistema de préstamo municipal de bicicletas", ""), ("3", "Obras. Remanente de tesorería", ""),
+            ("2", "Servicio de pago mediante tarjeta de crédito", "")):
+        r1 = MPAR.no_es_gasto({"tipo_place": tipo, "titulo": titulo})
+        comprobar(r1 == esperado, f"no_es_gasto: {titulo!r} ({tipo}) -> {r1!r}")
     fs = [fila(f"a{i}", 1000 + i, importe=1000.0 * (1000 + i) if i == 1 else None) for i in range(11)]
     fs[1]["faltan"], fs[2]["faltan"] = 10, 3
     r2 = MPAR.calcular(fs)

@@ -4362,8 +4362,8 @@ msgstr "El lloc 1 és el valor més alt, no el millor ni el pitjor."
 msgid "Con quién se compara y cómo se calcula"
 msgstr "Amb qui es compara i com es calcula"
 
-msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
-msgstr "Contractes dels últims 5 anys localitzats a les fonts oficials; en pot faltar algun. L'import és l'adjudicat, que pot cobrir diversos anys, i no inclou els contractes menors, perquè molts ajuntaments no els publiquen. Si un municipi no té una dada, no compta en la mediana ni en el lloc."
+msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores (muchos ayuntamientos no los publican), las concesiones (las pagan sobre todo los usuarios) ni los préstamos. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
+msgstr "Contractes dels últims 5 anys localitzats a les fonts oficials; en pot faltar algun. L'import és l'adjudicat, que pot cobrir diversos anys, i no inclou els contractes menors (molts ajuntaments no els publiquen), les concessions (les paguen sobretot els usuaris) ni els préstecs. Si un municipi no té una dada, no compta en la mediana ni en el lloc."
 
 msgid "Calculado el {fecha}."
 msgstr "Calculat el {fecha}."
