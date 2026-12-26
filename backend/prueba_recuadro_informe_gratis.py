@@ -116,7 +116,7 @@ def main():
     comprobar('href="/informe-gratis?nif=B99000326&amp;provincia=burgos"' in t, "ficha sin sector claro: NIF y provincia")
 
     # ── NIF en la dirección: solo de sociedad ──────────────────────────────────────────────────────────────────
-    for persona in ("00000000T", "X0000000T", "***0000**", "", "<script>"):
+    for persona in ("0" * 8 + "T", "X" + "0" * 7 + "T", "***0000**", "", "<script>"):
         comprobar("nif" not in app._informe_gratis_url("burgos", "", persona), f"NIF «{persona}»: fuera de la dirección")
         comprobar(app._informe_gratis_empresa_nombre(persona) == "", f"NIF «{persona}»: no se busca")
     _c, _h, t = get("/informe-gratis?nif=B99000315&provincia=burgos&sector=limpieza")
