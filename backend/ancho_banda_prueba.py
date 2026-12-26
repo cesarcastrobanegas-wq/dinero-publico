@@ -142,5 +142,24 @@ class Mapa(unittest.TestCase):
             self.assertNotRegex(geo["d"], r"\d\.\d\d")
 
 
+class CacheLargaEstaticos(unittest.TestCase):
+    """26-12-2026: con la ?v= de ahora, un año; sin ella o con otra, un día."""
+
+    def cache(self, ruta, query=""):
+        estado, cab, _ = wsgi(ruta, query)
+        self.assertTrue(estado.startswith("200"), (ruta, query, estado))
+        return cab["Cache-Control"]
+
+    def test_version_actual_un_anio(self):
+        for ruta in ("/static/style.css", "/static/icon-512.png", "/static/favicon.ico"):
+            self.assertEqual(self.cache(ruta, "v=" + app.PWA_STATIC_VERSION), "public, max-age=31536000, immutable")
+            for q in ("", "v=vieja", "x=1"):
+                self.assertEqual(self.cache(ruta, q), "public, max-age=86400")
+
+    def test_mapa_una_semana_y_sw_sin_guardar(self):
+        self.assertEqual(self.cache("/static/mapa-espana.svg"), "public, max-age=604800")
+        self.assertEqual(self.cache("/sw.js"), "no-cache")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

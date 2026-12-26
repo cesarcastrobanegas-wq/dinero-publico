@@ -152,7 +152,9 @@ def main():
     app._FRENO_E_DNS_HORA = 2
     T3 = T + 7200
     res = [f(f"192.0.{i}.7", t=T3) for i in (10, 11, 12, 13)]
-    comprobar([bool(r) for r in res] == [True, True, False, False], f"tope de consultas: {[bool(r) for r in res]}")
+    comprobar([bool(r) for r in res] == [True] * 4, f"tope de consultas: {[bool(r) for r in res]}")
+    res = [f(ip, t=T3) for ip in ("66.249.70.9", "40.77.167.9")]
+    comprobar(res == [None, None], f"tope de consultas, redes de Google y Microsoft: {res}")
     comprobar(contado("E_sin_comprobar") == 2, f"E_sin_comprobar {contado('E_sin_comprobar')}, esperaba 2")
     app._FRENO_E_DNS_HORA = 3000
 
