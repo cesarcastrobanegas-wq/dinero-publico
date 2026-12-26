@@ -4301,3 +4301,69 @@ msgstr "{n} sense data."
 
 msgid "Contratos menores desde septiembre de 2021."
 msgstr "Contractes menors des de setembre de 2021."
+
+msgid "Contratos formales por habitante"
+msgstr "Contractes formals per habitant"
+
+msgid "PLACE y plataformas autonómicas; población, {ine}"
+msgstr "PLACE i plataformes autonòmiques; població, {ine}"
+
+msgid "Contratos menores, del total de contratos"
+msgstr "Contractes menors, del total de contractes"
+
+msgid "PLACE, registros autonómicos y portales municipales"
+msgstr "PLACE, registres autonòmics i portals municipals"
+
+msgid "Deuda viva por habitante"
+msgstr "Deute viu per habitant"
+
+msgid "{hacienda}; población, {ine}"
+msgstr "{hacienda}; població, {ine}"
+
+msgid "Ministerio de Hacienda"
+msgstr "Ministeri d'Hisenda"
+
+msgid "cálculo propio con datos oficiales"
+msgstr "càlcul propi amb dades oficials"
+
+msgid "sin datos suficientes"
+msgstr "sense dades suficients"
+
+msgid "mediana de los parecidos: {valor}"
+msgstr "mediana dels semblants: {valor}"
+
+msgid "pocos parecidos con datos"
+msgstr "pocs de semblants amb dades"
+
+msgid "{p}.º de {n}"
+msgstr "lloc {p} de {n}"
+
+msgid "empatado"
+msgstr "empatat"
+
+msgid "Los {n} municipios de su comunidad más cercanos en población (de {a} a {b} habitantes)."
+msgstr "Els {n} municipis de la seva comunitat més propers en població (de {a} a {b} habitants)."
+
+msgid "Los {n} municipios más cercanos en población (de {a} a {b} habitantes): {c} de su comunidad y el resto, de otras."
+msgstr "Els {n} municipis més propers en població (de {a} a {b} habitants): {c} de la seva comunitat i la resta, d'altres."
+
+msgid "Los {n} municipios de España más cercanos en población (de {a} a {b} habitantes); en su comunidad no hay de tamaño parecido."
+msgstr "Els {n} municipis d'Espanya més propers en població (de {a} a {b} habitants); a la seva comunitat no n'hi ha de mida semblant."
+
+msgid "Comparado con municipios de tamaño parecido"
+msgstr "Comparat amb municipis de mida semblant"
+
+msgid "Los datos no son acusaciones; sirven para hacer preguntas."
+msgstr "Les dades no són acusacions; serveixen per fer preguntes."
+
+msgid "El 1.º es el valor más alto, no el mejor ni el peor."
+msgstr "El lloc 1 és el valor més alt, no el millor ni el pitjor."
+
+msgid "Con quién se compara y cómo se calcula"
+msgstr "Amb qui es compara i com es calcula"
+
+msgid "Contratos de los últimos 5 años localizados en las fuentes oficiales; puede faltar alguno. El importe es lo adjudicado, que puede cubrir varios años, y no incluye los contratos menores, porque muchos ayuntamientos no los publican. Si un municipio no tiene un dato, no cuenta en la mediana ni en el puesto."
+msgstr "Contractes dels últims 5 anys localitzats a les fonts oficials; en pot faltar algun. L'import és l'adjudicat, que pot cobrir diversos anys, i no inclou els contractes menors, perquè molts ajuntaments no els publiquen. Si un municipi no té una dada, no compta en la mediana ni en el lloc."
+
+msgid "Calculado el {fecha}."
+msgstr "Calculat el {fecha}."
