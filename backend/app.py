@@ -36255,7 +36255,7 @@ def _render_empresa(con, ident, qs):
                  and not _nif_de_relleno(ident))          # 15-12-2026
     titulo = _t("{nombre}: contratos públicos").format(nombre=nombre)
     desc = _t("Contratos públicos adjudicados a {nombre} en España: {n} contratos, por órgano y por año, con enlace a la fuente oficial.").format(
-        nombre=f"{nombre} (NIF {nif})" if indexable and _empresa_nif(nif) else nombre, n=fmt_num(n_total))
+        nombre=f"{nombre} (NIF {nif})" if _empresa_nif(nif) else nombre, n=fmt_num(n_total))
     html_ = _page_shell(titulo, body, description=desc, og_path=url_propia,
                         extra_head=_jsonld_migas((nombre, url_propia)) if _I18N_IDIOMA.get() == "es" else "",
                         show_ad_banner=indexable and _ficha_de_datos_con_anuncio(n_total))
