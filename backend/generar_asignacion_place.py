@@ -122,7 +122,11 @@ def main():
                     help="no bajar nada: solo los ZIP de --zip-local (en el PC, sin pedir nada a PLACE)")
     ap.add_argument("--base", default="", help="copia de cache.db de producción: lo que ya tenga no sale en prov/ "
                                                "(cero duplicados). Obligatoria antes de subir nada a la web")
+    ap.add_argument("--solo-texto", default="", help="palabras separadas por |: solo las licitaciones cuyo XML la contiene (para "
+                                                      "recuperar unos pocos municipios sin leer todo)")
     args = ap.parse_args()
+    # búsqueda directa, no regex: sobre GB de XML es mucho más rápida
+    solo_texto = [v for t in args.solo_texto.split("|") if t for v in {t.lower(), t.capitalize(), t.upper()}]
     t_ini = time.time()
     salida = os.path.abspath(args.salida)
     zip_local = os.path.abspath(args.zip_local) if args.zip_local else ""
@@ -193,6 +197,8 @@ def main():
             for nombre in z.namelist():
                 x = z.read(nombre).decode("utf-8", "replace")
                 for e in x.split("<entry>")[1:]:
+                    if solo_texto and not any(t in e for t in solo_texto):
+                        continue
                     if "<cac:WinningParty>" not in e and not _RE_FALLIDA.search(e):
                         continue
                     e = "<entry>" + e.split("</entry>")[0] + "</entry>"

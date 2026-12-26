@@ -54,7 +54,7 @@ def main():
     if not a.de_verdad:
         print("Solo enseñado. Para subir: --de-verdad (ver las condiciones al principio del fichero).")
         return 0
-    token = open(RUTA_TOKEN, encoding="utf-8").read().strip()
+    token = open(RUTA_TOKEN, encoding="utf-8-sig").read().strip()
     fallos = 0
     for i, f in enumerate(ficheros):
         prov = f[:-8]
