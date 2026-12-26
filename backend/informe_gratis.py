@@ -85,7 +85,7 @@ def _limpio(txt, maximo):
 
 def validar(params, idioma_valido=("es",)):
     """(datos, errores). `params` es lo de parse_qs (listas) o un dict de textos. `errores`: lista de claves de campo
-    (nombre, empresa, correo, provincia, sector, cpv, privacidad). Si llega relleno el campo trampa «web» (oculto a las
+    (empresa, correo, provincia, sector, cpv, privacidad). Si llega relleno el campo trampa «web» (oculto a las
     personas), datos["trampa"] = True y quien llame no debe guardar ni enviar nada."""
     def p(k):
         v = params.get(k, "")
@@ -96,9 +96,7 @@ def validar(params, idioma_valido=("es",)):
              "sector": p("sector").strip(), "cpv": cpv[:10], "comentario": _limpio(p("comentario"), MAX_COMENTARIO),
              "privacidad": p("privacidad") == "si", "aviso_servicio": p("aviso_servicio") == "si",
              "idioma": p("idioma") if p("idioma") in idioma_valido else "es", "trampa": bool(p("web").strip())}
-    errores = []
-    if len(datos["nombre"]) < 2:
-        errores.append("nombre")
+    errores = []                                          # el nombre es opcional (26-12-2026: menos campos)
     if len(datos["empresa"]) < 2:
         errores.append("empresa")
     if not correo_valido(datos["correo"]):
