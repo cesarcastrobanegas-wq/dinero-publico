@@ -22197,6 +22197,22 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
       var a = e.target && e.target.closest ? e.target.closest('[data-dp-evento]') : null;
       if (a) dpEvento(a.getAttribute('data-dp-evento'));
     }});
+    // 28-12-2026: primer gesto de una persona en la página (mover, tocar, bajar o teclear). Se avisa UNA vez por página,
+    // sin decir cuál ni guardar nada, y con él qué llamadas del informe gratis había. Los programas que piden páginas,
+    // aunque ejecuten el JavaScript, casi nunca lo hacen: separa mejor a las personas que «vista».
+    var dpGestos = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+    function dpGesto(e) {{
+      if (!e.isTrusted) return;
+      dpGestos.forEach(function(g) {{ window.removeEventListener(g, dpGesto, true); }});
+      if (dpAuto) return;
+      dpEvento('gesto');
+      var dpVistos = {{}};
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dp-evento^="informe_gratis_"]'), function(a) {{
+        var n = a.getAttribute('data-dp-evento');
+        if (n !== 'informe_gratis_menu' && !dpVistos[n]) {{ dpVistos[n] = 1; dpEvento('visto_' + n); }}
+      }});
+    }}
+    dpGestos.forEach(function(g) {{ window.addEventListener(g, dpGesto, {{capture: true, passive: true}}); }});
     var dpEnApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
     if (dpEnApp) {{
       dpEvento('app');
@@ -26268,7 +26284,7 @@ def render_convocatorias_html(qs):
   {aviso_muni}
   {formulario}
   {_alertas_boton_convocatorias_html(f)}
-  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")))
+  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")), desde="conv")
    if tab == "licitaciones" else ""}
   <div class="fue-card">
     <div class="gs-hint" style="margin:10px 14px">{_t("{n} convocatorias").format(n=f"{total:,}".replace(",", "."))}</div>
@@ -26280,7 +26296,9 @@ def render_convocatorias_html(qs):
     <span class="scroll-hint" aria-hidden="true">{_t("sigue")} <span class="scroll-hint-arrow">›</span></span>
     </div>
   </div>
-  {pag_html}"""
+  {pag_html}
+  {_informe_gratis_recuadro_html(f.get("provincia", ""), _ig_sector_de_cpv(f.get("sector", "")), desde="conv_fin")
+   if tab == "licitaciones" else ""}"""
     return _page_shell(_t("Convocatorias abiertas: licitaciones y subvenciones"), body,
                        description=_t("Licitaciones públicas con el plazo abierto en toda España, con filtros por zona, tipo, sector, importe y plazo. Datos oficiales de la Plataforma de Contratación del Sector Público."),
                        provincia="todas", og_path="/convocatorias")
@@ -27685,8 +27703,13 @@ _PORTADA_EMPRESAS_EVENTOS = (("portada_licitaciones", "Botón «Ver las licitaci
                              ("portada_piloto", "Botón «Pide gratis un informe de muestra»"))
 # 26-12-2026 (encargo de César): clics hacia /informe-gratis, según de dónde salen.
 _INFORME_GRATIS_EVENTOS = (("informe_gratis_portada", "Portada: bloque de arriba"),
-                           ("informe_gratis_ficha", "Aviso en fichas de empresa, convocatorias y páginas de sector"),
-                           ("informe_gratis_menu", "Enlace fijo del menú y del pie"))
+                           ("informe_gratis_empresa", "Aviso en las fichas de empresa"),
+                           ("informe_gratis_conv", "Aviso de arriba en convocatorias"),
+                           ("informe_gratis_conv_fin", "Aviso del final de la lista de convocatorias"),
+                           ("informe_gratis_sector", "Aviso en las páginas de sector y provincia"),
+                           ("informe_gratis_menu", "Enlace fijo del menú y del pie"),
+                           ("informe_gratis_ejemplo", "Enlace «Ver un ejemplo (PDF)», desde cualquier página"),
+                           ("informe_gratis_ficha", "Aviso antiguo, sin separar (hasta el 28-12-2026)"))
 
 
 def _portada_empresas_datos():
@@ -33396,12 +33419,25 @@ def _informe_gratis_portada_html():
 # 26-12-2026 (encargo de César): en la ficha pregunta «¿Es tu empresa?» y lleva además el NIF (?nif=B...), que rellena el
 # nombre de la empresa. Solo NIF de sociedad (_empresa_nif): nunca un DNI ni un NIE. Como sería una dirección distinta por
 # empresa (cientos de miles), va con nofollow y robots.txt la cierra: que los rastreadores no gasten ancho de banda ahí.
-_IG_RECUADRO_CSS = """<style>.ig-recuadro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:14px 0;
-padding:12px 14px;border:1px solid #c9d3e3;border-left:4px solid #1b2f5c;border-radius:8px;background:#f6f8fc}
-.ig-recuadro p{margin:0;flex:1 1 260px;font-size:14px;line-height:1.4}.ig-recuadro b{display:block}
-.ig-recuadro a.ig-btn{flex:0 0 auto;background:#1b2f5c;color:#fff;text-decoration:none;padding:8px 14px;
-border-radius:6px;font-weight:600;font-size:14px;white-space:nowrap}.ig-recuadro a.ig-btn:hover{background:#25407d}
-@media (max-width:560px){.ig-recuadro a.ig-btn{width:100%;text-align:center;white-space:normal}}</style>"""
+_IG_RECUADRO_CSS = """<style>.ig-recuadro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:14px 0;
+padding:14px 18px;border-radius:12px;background:#1b2f5c;color:#fff}
+.ig-recuadro p{margin:0;flex:1 1 300px;font-size:15px;line-height:1.45;color:#fff}.ig-recuadro b{display:block;font-size:18px;line-height:1.3;margin-bottom:2px}
+.ig-recuadro .ig-acc{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px}
+.ig-recuadro a.ig-btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 20px;box-sizing:border-box;
+background:#f5b700;color:#1a1200;text-decoration:none;border-radius:8px;font-weight:800;font-size:16px}.ig-recuadro a.ig-btn:hover,.ig-recuadro a.ig-btn:focus{background:#ffc93d}
+.ig-recuadro a.ig-ej{color:#fff;font-size:14px;text-decoration:underline;padding:6px 4px}
+@media (max-width:560px){.ig-recuadro{padding:12px 14px}.ig-recuadro .ig-acc{width:100%}.ig-recuadro a.ig-btn{width:100%;text-align:center}}</style>"""
+# Informe de EJEMPLO (28-12-2026): PDF fijo, con los nombres de las empresas ocultos (ver informe_ejemplo.py). Si falta el
+# fichero, no se enseña el enlace.
+_IG_EJEMPLO = "/static/informe-ejemplo.pdf"
+_IG_EJEMPLO_HAY = os.path.isfile(os.path.join(BASE_DIR, _IG_EJEMPLO.lstrip("/")))
+
+
+def _informe_gratis_ejemplo_html(clase="ig-ej"):
+    if not (INFORME_GRATIS_ACTIVO and _IG_EJEMPLO_HAY):
+        return ""
+    return (f'<a class="{clase}" href="{_IG_EJEMPLO}" target="_blank" rel="noopener nofollow" '
+            f'data-dp-evento="informe_gratis_ejemplo">{_t("Ver un ejemplo (PDF)")}</a>')
 
 
 def _ig_provincia_etiqueta(clave):
@@ -33439,16 +33475,20 @@ def _informe_gratis_url(provincia="", sector="", nif=""):
     return IGRA.RUTA + ("?" + urlencode(q) if q else "")
 
 
-def _informe_gratis_recuadro_html(provincia="", sector="", nif="", ficha=False):
-    """Aviso pequeño con el botón al formulario (provincia y sector puestos). ficha=True: el de una ficha de empresa."""
+def _informe_gratis_recuadro_html(provincia="", sector="", nif="", desde="sector"):
+    """Aviso con el botón al formulario (provincia y sector puestos). `desde` = página en la que sale: "empresa", "conv",
+    "conv_fin" (final de la lista de convocatorias) o "sector"; cada una cuenta sus clics aparte (28-12-2026)."""
     if not INFORME_GRATIS_ACTIVO:
         return ""
-    pregunta = _t("¿Es tu empresa?") if ficha else _t("¿Tienes una empresa?")
+    pregunta = {"empresa": _t("¿Es tu empresa?"),
+                "conv_fin": _t("¿No has encontrado lo que buscas?")}.get(desde) or _t("¿Tienes una empresa?")
     nofollow = ' rel="nofollow"' if _empresa_nif(nif) else ""
-    return (f'{_IG_RECUADRO_CSS}<div class="ig-recuadro"><p><b>{pregunta}</b>'
-            f'{_t("Pide gratis el informe de tu sector.")}</p>'
-            f'<a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector, nif))}"{nofollow} '
-            f'data-dp-evento="informe_gratis_ficha">{_t("Pedir el informe gratis")} →</a></div>')
+    css = "" if desde == "conv_fin" else _IG_RECUADRO_CSS         # el del final va detrás del de arriba, que ya lo trae
+    return (f'{css}<div class="ig-recuadro"><p><b>{pregunta}</b>'
+            f'{_t("Te enviamos gratis un PDF con las licitaciones abiertas de tu sector en tu provincia, qué empresas ganan los contratos y cuánto bajan la oferta.")}</p>'
+            f'<span class="ig-acc"><a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector, nif))}"{nofollow} '
+            f'data-dp-evento="informe_gratis_{desde}">{_t("Pedir el informe gratis")} →</a>'
+            f'{_informe_gratis_ejemplo_html()}</span></div>')
 
 
 def _informe_gratis_empresa_nombre(nif):
@@ -33558,6 +33598,7 @@ def _informe_gratis_form_html(datos=None, errores=()):
     opcional = f'<span class="ig-opc">({_t("opcional")})</span>'
     # al volver con errores, lo que la persona ya había marcado sigue marcado; al entrar, las dos casillas van vacías
     marca = lambda k: " checked" if errores and datos.get(k) else ""
+    ejemplo = _informe_gratis_ejemplo_html("ig-ejemplo")
     abierto = " open" if "cpv" in errores or any(datos.get(k) for k in ("nombre", "cpv", "comentario")) else ""
     body = f"""{_LISTA_ESPERA_CSS}{_INFORME_GRATIS_CSS}<div class="static-page">
   <h1>{_t("Informe gratis de contratación pública para tu empresa")}</h1>
@@ -33569,6 +33610,7 @@ def _informe_gratis_form_html(datos=None, errores=()):
     <li>{_t("cuánto se baja la oferta, cuando hay datos suficientes;")}</li>
     <li>{_t("qué administraciones contratan más.")}</li>
   </ul>
+  {f'<p>📄 {ejemplo}</p>' if ejemplo else ""}
   <p><b>{_t("Cuándo: en 2 o 3 días laborables desde que confirmas tu correo.")}</b> {_t("Lo revisamos antes de enviarlo. Si eliges «Toda España» o una provincia del País Vasco, puede tardar algo más.")}</p>
   <form class="lesp-form" method="post" action="{IGRA.RUTA}">
     <label>{_t("Empresa")} {err("empresa", _t("Escribe el nombre de la empresa."))}
@@ -33609,7 +33651,7 @@ def _informe_gratis_revisa_html():
     body = f"""<div class="static-page">
   <h1>{_t("Revisa tu correo")}</h1>
   <p>{_t("Si la dirección es correcta, te acabamos de enviar un mensaje con un enlace. Púlsalo para confirmar tu correo y te prepararemos el informe.")}</p>
-  <p>{_t("Si no lo ves en unos minutos, mira en la carpeta de correo no deseado. Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días.")}</p>
+  <p>{_t("Si no lo ves en unos minutos, mira también en «Otros», en «Promociones» y en «Correo no deseado»: en Hotmail y Outlook suele llegar a «Otros». Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días.")}</p>
   <p>{_t("¿Te has equivocado al escribir el correo? {enlace}. ¿Sigue sin llegar? Escríbenos a {correo}.").format(enlace=f'<a href="{IGRA.RUTA}">' + _t("Pide el informe otra vez") + "</a>", correo=_IG_CONTACTO)}</p>
   <p><a href="/convocatorias">{_t("Ver las licitaciones abiertas")} →</a></p>
 </div>"""
@@ -36229,7 +36271,7 @@ def _render_empresa(con, ident, qs):
     <div class="stat"><span>{fmt_num(len(organos))}</span>{_t("Órganos contratantes")}</div>
   </div>
   {var_html}{aviso_nombre}
-  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, nif, ficha=True)}
+  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, nif, desde="empresa")}
   <div class="cm-base-nota">{_t("Datos oficiales de los portales de contratación (PLACE, PSCP, BORM, KontratazioA y los de cada ayuntamiento). Los importes van con la base que publica cada fuente (con o sin IVA, se indica en cada fila) y no se convierten. Las sumas no incluyen los contratos sin importe publicado ni los importes que la fuente publica con un error evidente.")}
   {_t("Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}».").format(columna=_empresa_base_txt(base_pct))}</div>
   <h2>{_t("Órgano de administración")}</h2>
@@ -36739,6 +36781,13 @@ def _route_get(path, qs, gzip_ok=False):
             data, content_type="image/x-icon" if path.endswith(".ico") else "image/png",
             headers={"Cache-Control": _cache_estatico(qs)}, gzip_ok=False,
         )
+
+    if path == _IG_EJEMPLO and INFORME_GRATIS_ACTIVO and _IG_EJEMPLO_HAY:
+        with open(os.path.join(BASE_DIR, _IG_EJEMPLO.lstrip("/")), "rb") as f:
+            data = f.read()
+        return _resp(data, content_type="application/pdf", gzip_ok=False,
+                     headers={"Cache-Control": "public, max-age=86400", "X-Robots-Tag": "noindex",
+                              "Content-Disposition": 'inline; filename="informe-ejemplo-dinero-publico.pdf"'})
 
     # Mapa interactivo de comunidades autónomas + banderas (2026-09-17,
     # petición de César) -- ficheros SVG reales en backend/static/, mismo
@@ -38266,6 +38315,10 @@ def _visitas_tabla():
 
 # Clics en los botones del bloque para empresas de la portada (08-11-2026): solo una suma por día, como el resto.
 _VISITAS_EVENTOS.update({k: "clic_" + k for k, _etiqueta in _PORTADA_EMPRESAS_EVENTOS + _INFORME_GRATIS_EVENTOS})
+# 28-12-2026: páginas en las que alguien ha hecho algo (mover, tocar, bajar o teclear) y, de ellas, las que llevaban cada
+# llamada del informe gratis: sin saber cuánta gente la ha tenido delante, un «0 clics» no dice si la llamada es mala.
+_VISITAS_EVENTOS["gesto"] = "gesto"
+_VISITAS_EVENTOS.update({"visto_" + k: "visto_" + k for k, _etiqueta in _INFORME_GRATIS_EVENTOS})
 
 
 def _visitas_semana(cuando=None):
@@ -38643,27 +38696,39 @@ def _visitas_pagina(qs, autorizado=False):
                 + ("".join("<tr>" + "".join(f"<td>{c}</td>" for c in f) + "</tr>" for f in cuerpo)
                    or f'<tr><td colspan="{len(cabecera)}">Sin datos todavía.</td></tr>') + "</table>")
 
-    dias_html = tabla(
-        "Por día", ["Día", "Visitantes (aprox.)", "Visitantes con JavaScript (personas, aprox.)",
-                    "Páginas vistas con JavaScript", "Navegadores automáticos (descontados)", "Páginas vistas por personas", "Páginas vistas en la app instalada",
-                    "Instalaciones de la app", "Descargas de datos", "Peticiones de personas",
-                    "Peticiones de bots", "Bytes a personas", "Bytes a bots", "Bots sobre el total de bytes"],
-        [[d, num(v["visitantes"]), num(v["visitantes_js"]) if v["evento"].get("vista_js") else "–",
-          num(v["evento"].get("vista_js", 0)) if v["evento"].get("vista_js") else "–",
-          num(v["evento"].get("vista_auto", 0)) if v["evento"].get("vista_auto") else "–",
-          num(v["persona"][1]), num(v["evento"].get("app_pagina", 0)),
-          num(v["evento"].get("instalacion", 0)),
+    _js = lambda v, k: num(v["evento"].get(k, 0)) if v["evento"].get("vista_js") else "–"
+    _gesto = lambda v: num(v["evento"]["gesto"]) if v["evento"].get("gesto") else "–"
+    personas_html = tabla(
+        "Personas por día", ["Día", "Visitantes con JavaScript (personas, aprox.)", "Páginas vistas con JavaScript",
+                             "Páginas en las que alguien ha tocado algo", "Páginas vistas en la app instalada",
+                             "Instalaciones de la app", "Descargas de datos"],
+        [[d, num(v["visitantes_js"]) if v["evento"].get("vista_js") else "–", _js(v, "vista_js"), _gesto(v),
+          num(v["evento"].get("app_pagina", 0)), num(v["evento"].get("instalacion", 0)),
           num(v["evento"].get("descarga_persona", 0))
-          + (f' (+{num(v["evento"]["descarga_bot"])} de bots)' if v["evento"].get("descarga_bot") else ""),
-          num(v["persona"][0]), num(v["bot"][0]),
+          + (f' (+{num(v["evento"]["descarga_bot"])} de bots)' if v["evento"].get("descarga_bot") else "")]
+         for d, v in sorted(por_dia.items(), reverse=True)],
+        "Esta es la tabla que vale para saber cuánta gente entra. «Con JavaScript»: navegadores que además ejecutan la "
+        "página (avisan con /api/evento, sin cookies; desde el 18-12-2026, «–» antes). «Alguien ha tocado algo»: páginas "
+        "en las que se ha movido el ratón, tocado la pantalla, bajado o tecleado (desde el 28-12-2026); es la cifra más "
+        "segura, porque un programa casi nunca lo hace. El 18, el 19 y el 20-12-2026 todavía no se descontaba bien un "
+        "navegador automático y casi todas esas «vistas» son suyas. El día de hoy va en curso.")
+    dias_html = tabla(
+        "Tráfico por día (casi todo, programas)",
+        ["Día", "Direcciones con aspecto de navegador", "De ellas, sin JavaScript (programas, casi seguro)",
+         "Navegadores automáticos (descontados)", "Páginas pedidas con aspecto de navegador",
+         "Peticiones con aspecto de navegador", "Peticiones de bots declarados", "Bytes a «navegadores»",
+         "Bytes a bots declarados", "Bots declarados sobre el total de bytes"],
+        [[d, num(v["visitantes"]),
+          f'{num(max(0, v["visitantes"] - v["visitantes_js"]))} ({pct(max(0, v["visitantes"] - v["visitantes_js"]), v["visitantes"])})'
+          if v["evento"].get("vista_js") else "–",
+          _js(v, "vista_auto"), num(v["persona"][1]), num(v["persona"][0]), num(v["bot"][0]),
           _visitas_tamano(v["persona"][2]), _visitas_tamano(v["bot"][2]), pct(v["bot"][2], v["bot"][2] + v["persona"][2])]
          for d, v in sorted(por_dia.items(), reverse=True)],
-        "Visitantes: aproximación sin cookies (ver la nota del final). Cuenta cualquier programa que se presente como "
-        "navegador, también los que piden páginas sueltas desde miles de IP. «Con JavaScript»: los que además ejecutan "
-        "la página (avisan con /api/evento, sin cookies): es la mejor cifra de personas (desde el 18-12-2026; «–» antes). "
-        "«Navegadores automáticos»: ejecutan la página, pero se declaran como programa (su /sw.js llega con otro nombre); "
-        "no cuentan como personas. El 18 y el 19-12-2026 todavía no se descontaban y casi todas sus «vistas» son de uno. "
-        "El día de hoy va en curso.")
+        "No es gente. «Con aspecto de navegador» es cualquier programa que dice ser Chrome, Firefox o Safari: hay "
+        "extractores que piden una sola página desde cada una de miles de IP, y cada una cuenta aquí como una dirección. "
+        "«Sin JavaScript»: han pedido la página y no la han ejecutado. «Navegadores automáticos»: la ejecutan, pero se "
+        "declaran como programa (su /sw.js llega con otro nombre). «Bots declarados»: Google, Bing, los buscadores de IA "
+        "y los demás que dicen su nombre (van abajo, uno a uno).")
     desde_7 = (_ahora_madrid() - timedelta(days=6)).strftime("%Y-%m-%d")
     app_tot = {(n, p): 0 for n in ("instalacion", "app_pagina", "frenado") for p in (7, 30)}
     for dia_e, nombre_e, n_e in eventos_30:
@@ -38693,11 +38758,23 @@ def _visitas_pagina(qs, autorizado=False):
                      [[esc(k), num(v[0]), num(v[1]), _visitas_tamano(v[2]), pct(v[2], total), f"{v[3]:.0f}"]
                       for k, v in datos], nota)
 
+    _ev = lambda k: suma.get("evento", {}).get(k, [0])[0]
+    ig_html = tabla(
+        "Informe gratis: clics hacia /informe-gratis",
+        ["Desde dónde", f"Clics en los últimos {dias} días", "Hoy", "Páginas con la llamada y alguien delante", "Clics por cada 100"],
+        [[esc(etiqueta), num(_ev("clic_" + k)), num(por_dia.get(hoy, {}).get("evento", {}).get("clic_" + k, 0)),
+          num(_ev("visto_" + k)) if _ev("visto_" + k) else "–",
+          f'{100 * _ev("clic_" + k) / _ev("visto_" + k):.1f}'.replace(".", ",") if _ev("visto_" + k) else "–"]
+         for k, etiqueta in _INFORME_GRATIS_EVENTOS],
+        "Clics desde el 26-12-2026; por página y con «alguien delante» (ha movido, tocado, bajado o tecleado), desde el "
+        "28-12-2026: hasta que pasen unos días, «Clics por cada 100» mezcla las dos fechas. La del final de convocatorias "
+        "cuenta aunque no se haya bajado hasta ella. Las solicitudes, en la pestaña de interesados.")
+
     cuerpo = (
         f'<p class="n">Últimos {dias} días (<a href="?dias=7">7</a> · '
         f'<a href="?dias=30">30</a> · <a href="?dias=90">90</a>). '
-        f'Bytes servidos: {_visitas_tamano(tot_p)} a personas y {_visitas_tamano(tot_b)} a bots '
-        f'(<b>{pct(tot_b, tot_b + tot_p)}</b> del total).</p>' + app_html + dias_html + semanas_html
+        f'Bytes servidos: {_visitas_tamano(tot_p)} a lo que parece un navegador y {_visitas_tamano(tot_b)} a bots declarados '
+        f'(<b>{pct(tot_b, tot_b + tot_p)}</b> del total).</p>' + personas_html + ig_html + dias_html + app_html + semanas_html
         + ranking("bot", "Bots por nombre", "Rastreador", 40)
         + ranking("ruta_bot", "Rutas que más piden los bots", "Ruta (sin valores)")
         + ranking("bot_ruta", "Qué páginas pide cada bot", "Bot y ruta (sin valores)", 40,
@@ -38709,11 +38786,6 @@ def _visitas_pagina(qs, autorizado=False):
         + _visitas_senales_html(filas, tabla, num, pct)
         + ranking("estado", "Códigos de respuesta", "Código")
         + ranking("interno", "Tráfico interno (/admin y diagnóstico: flujos de Actions, copias)", "Cliente")
-        + tabla("Informe gratis: clics hacia /informe-gratis", ["Desde dónde", f"Clics en los últimos {dias} días", "Hoy"],
-                [[esc(etiqueta), num(suma.get("evento", {}).get("clic_" + k, [0])[0]),
-                  num(por_dia.get(hoy, {}).get("evento", {}).get("clic_" + k, 0))]
-                 for k, etiqueta in _INFORME_GRATIS_EVENTOS],
-                "Se cuenta desde el 26-12-2026 (los clics anteriores no se guardaban). Solo desde navegadores.")
         + tabla("Portada: clics en el bloque para empresas", ["Botón", f"Clics en los últimos {dias} días", "Hoy"],
                 [[esc(etiqueta), num(suma.get("evento", {}).get("clic_" + k, [0])[0]),
                   num(por_dia.get(hoy, {}).get("evento", {}).get("clic_" + k, 0))]

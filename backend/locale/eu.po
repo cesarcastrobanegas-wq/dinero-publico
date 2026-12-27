@@ -4361,6 +4361,18 @@ msgstr "Doako txostena"
 msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta."
 msgstr "Zure sektoreko txosten bat DOAN egiten dizugu: lizitazio irekiak, nork irabazten duen eta zenbat jaisten den eskaintza."
 
+msgid "Si no lo ves en unos minutos, mira también en «Otros», en «Promociones» y en «Correo no deseado»: en Hotmail y Outlook suele llegar a «Otros». Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días."
+msgstr "Minutu batzuetan ikusten ez baduzu, begiratu «Bestelakoak», «Promozioak» eta «Nahi ez den posta» karpetetan ere: Hotmailen eta Outlooken «Bestelakoak» karpetara iritsi ohi da. Berretsi gabe ez dugu ezer gehiago egiten, eta eskaera bera bakarrik ezabatzen da 7 egunetan."
+
+msgid "Te enviamos gratis un PDF con las licitaciones abiertas de tu sector en tu provincia, qué empresas ganan los contratos y cuánto bajan la oferta."
+msgstr "Doan bidaltzen dizugu PDF bat, zure probintzian zure sektoreko lizitazio irekiekin, kontratuak zein enpresak irabazten dituzten eta eskaintza zenbat jaisten duten."
+
+msgid "¿No has encontrado lo que buscas?"
+msgstr "Ez duzu aurkitu bilatzen duzuna?"
+
+msgid "Ver un ejemplo (PDF)"
+msgstr "Ikusi adibide bat (PDF)"
+
 msgid "Pide tu informe gratis"
 msgstr "Eskatu zure doako txostena"
 
