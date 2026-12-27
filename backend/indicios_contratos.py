@@ -45,6 +45,14 @@ Ajustes del 18-12-2026 (encargo de César, sin cambiar las huellas: lo ya decidi
     claros» de la regla 2: la puntuación de exceso llegaba al máximo justo por debajo de 3 veces el umbral (45.000 €),
     donde empieza el aviso de error de clasificación.
 
+Ajustes del 27-12-2026 (repaso de los 499 candidatos con 70 o más; las huellas no cambian):
+  - Regla 2: un servicio o suministro de menos de 40.000 € cuyo objeto es de obra o instalación (alumbrado, asfaltado,
+    climatización, saneamiento...) lleva el aviso de posible obra mal clasificada y -15 puntos. Como obra cabría en un
+    contrato menor: antes el aviso empezaba en 40.000 € y justo por debajo salían con la puntuación más alta.
+  - Regla 1: dos o más contratos con el mismo objeto e importe al céntimo en días distintos llevan el aviso de posible
+    publicación repetida o pago por periodos y -10 puntos si el candidato no tiene nada más.
+  - La luz «del alumbrado» o «de las instalaciones deportivas» también es una compra periódica (el lugar no cuenta).
+
 Uso:
     python backend/indicios_contratos.py --cache cache.db --salida candidatos.ndjson.gz [--muestra 25]
 Sin --muestra solo imprime recuentos (se ejecuta en GitHub Actions, cuyo registro es público).
@@ -80,6 +88,11 @@ _RE_NO_PERIODICA = re.compile(
     r"\b(INSTALACI|IMPLANTACI|EQUIPAMIENTO|OBRAS?\b|MONTAJE|REFORMA|SUSTITUCI|CAMBIO DE|CALDERA|CALDEIRA|FOTOVOLTAIC|"
     r"PANEL|ALUMBRADO|MATERIAL(ES)? (DE |ELECTRIC)|ANIMAL|ESPECIES|AQUARIUM|PIENSO|COMEDOR|CATERING|MENUS?\b|PUBLICIDAD|"
     r"ANUNCIO|INSERCION|CAMPANA)")
+# 27-12-2026: suministro de energía de un edificio o del alumbrado: el sitio (instalaciones, alumbrado) no la convierte
+# en una instalación. Solo si el objeto EMPIEZA por el suministro y no monta ni cambia nada.
+_RE_ENERGIA_DE_UN_SITIO = re.compile(r"^(CONTRATO (MENOR )?(DE )?)?(SUMINISTRO|CONSUMO|FACTURA\w*) (DE )?(LA )?(ENERGIA ELECTRICA|"
+                                     r"ELECTRICIDAD|LUZ|GAS NATURAL)\b(?!.*\b(INSTALACION (DE|Y)|MONTAJE|SUSTITUCI|CALDERA|"
+                                     r"FOTOVOLTAIC|PANEL|EVENTO|FIESTA|FERIA|GRUPO ELECTROGENO|MATERIAL))")
 # Publicidad institucional en medios (Diari Segre en Lleida...): +42 candidatos en la cola del 18-12, ninguno entre
 # «los más claros». Apagado: repartir la publicidad entre medios es justo algo que merece mirarse. Decide César.
 PUBLICIDAD_MEDIOS_ES_PERIODICA = False
@@ -94,7 +107,7 @@ def es_compra_periodica(descripciones, adjudicatario=""):
     d = [normalizar(x) for x in descripciones]
     if not d:
         return False
-    if all(_RE_PERIODICA.search(x) and not _RE_NO_PERIODICA.search(x) for x in d):
+    if all(_RE_ENERGIA_DE_UN_SITIO.search(x) or (_RE_PERIODICA.search(x) and not _RE_NO_PERIODICA.search(x)) for x in d):
         return True
     return (PUBLICIDAD_MEDIOS_ES_PERIODICA and bool(_RE_MEDIO.search(normalizar(adjudicatario)))
             and all(_RE_PUBLICIDAD.search(x) for x in d))
@@ -104,6 +117,26 @@ AVISO_COMPRA_PERIODICA = ("compra periódica (prensa o suscripción, luz, combus
                           "periodos; repetirla no indica por sí solo un objeto partido")
 AVISO_POSIBLE_OBRA = ("posible obra mal clasificada o importe con IVA: como obra cabría en un contrato menor (menos de "
                       "40.000 € sin IVA); comprobar el tipo y el IVA en la fuente")
+# 27-12-2026: objetos de obra o instalación dentro de servicios y suministros (regla 2)
+_RE_PARECE_OBRA = re.compile(
+    r"\b(OBRAS?|OBRES|INSTALACI(ON|ONES|O|ONS)|INSTALAR|REFORMA|REHABILITACI\w+|REPARACI\w+|ACONDICIONAMIENTO|ADECUACI\w+|"
+    r"PAVIMENT\w+|ASFALT\w+|REASFALT\w+|HORMIGON\w*|FIRMES?|BORDILLO\w*|ALUMBRADO|LUMINARIAS?|FAROLAS?|ENLLUMENAT|CANALIZACI\w+|"
+    r"COLECTOR\w*|SANEAMIENTO|ALCANTARILLADO|ABASTECIMIENTO|ABASTECEMENTO|DEMOLICI\w+|DERRIBO|CUBIERTA|CERRAMIENTO|VALLADO|"
+    r"PERGOLA|CLIMATIZACI\w+|AIRE ACONDICIONADO|CALDERAS?|BOMBEO|ELECTRIFICACI\w+|FOTOVOLTAIC\w+|IMPERMEABILIZACI\w+|"
+    r"RESTAURACI\w+|CONSOLIDACI\w+|REPOBLACI\w+|SKATE|CALISTENIA|MUROS?|TALUD\w*|ARREGLOS?|MONTAJE)\b")
+# ... salvo que el contrato sea redactar, dirigir o asesorar la obra, o comprar material para una instalación deportiva
+_RE_NO_PARECE_OBRA = re.compile(r"\b(HONORARIOS|REDACCI\w+|DIRECCION (DE |FACULTATIVA)|ASISTENCIA TECNICA|CONSULTORIA|"
+                                r"COORDINACION DE SEGURIDAD|MATERIAL DEPORTIVO|MONITOR\w*|CURSOS?|TALLER)\b")
+
+
+def parece_obra(descripcion):
+    """Servicio o suministro cuyo objeto es una obra o una instalación (regla 2, 27-12-2026)."""
+    d = normalizar(descripcion)
+    return bool(_RE_PARECE_OBRA.search(d)) and not _RE_NO_PARECE_OBRA.search(d)
+
+
+AVISO_PUBLICACION_REPETIDA = ("mismo objeto y mismo importe en días distintos: puede ser el mismo contrato publicado dos "
+                              "veces o un pago por periodos; comprobar los expedientes")
 _RE_ESPECTACULO = re.compile(r"CONCIERT|CONCERT|ESPECT|ORQUEST|ARTIST|CACHE|FIESTA|FESTES|FESTIVAL|VERBENA|"
                              r"CHARANGA|DISCOMOVIL|GRUPO MUSICAL|MUSICA EN DIRECTO|PREGON|FUEGOS ARTIFICIALES|"
                              r"ACTUACI\w* (?:\w+ ){0,2}(?:MUSICAL|TEATRAL|ESTELAR)")
@@ -364,7 +397,8 @@ def candidato_regla2(r, muni, t, fecha, imp):
         categoria = "periodica"
         avisos.append(AVISO_COMPRA_PERIODICA)
         puntos["categoria"] = -PENALIZACION["periodica"]
-    if t != "obras" and UMBRAL["obras"] <= imp < UMBRAL["obras"] * FACTOR_IVA:
+    if t != "obras" and (UMBRAL["obras"] <= imp < UMBRAL["obras"] * FACTOR_IVA
+                         or (imp < UMBRAL["obras"] and parece_obra(r["descripcio"]))):
         avisos.append(AVISO_POSIBLE_OBRA)
         puntos["posible_obra_o_iva"] = -15
     if categoria == "emergencia":
@@ -489,6 +523,11 @@ def analizar(cache, hoy):
             if categoria:
                 desglose["categoria"] = -PENALIZACION[categoria]
                 puntos = max(0, puntos - PENALIZACION[categoria])
+            # 27-12-2026: todos con el mismo objeto e importe, y no en el mismo día (esos ya los une deduplicar)
+            if len({(normalizar(c["descripcion"]), round(c["importe"], 2)) for c in grupo}) == 1 and dias:
+                avisos.append(AVISO_PUBLICACION_REPETIDA)
+                desglose["publicacion_repetida"] = -10
+                puntos = max(0, puntos - 10)
             nif_ej = next((c["nif"] for c in grupo if c["nif"]), "")
             avisos_adj, persona_fisica, resta = avisos_adjudicatario(grupo[0]["adjudicatario"], grupo[0]["organismo"],
                                                                      nif_ej)
