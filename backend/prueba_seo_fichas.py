@@ -105,6 +105,21 @@ def main():
     _c, _h, t = get("/gl/?muni=Archena")
     comprobar("Dataset" not in datos(t) and "noindex" in t.split("</head>")[0], "gl: sin Dataset")
 
+    # sitemap: la segunda vez no vuelve a leer las fichas, y un municipio nuevo entra enseguida
+    _c, _h, uno = get("/sitemap.xml")
+    leer, app._db_iter_municipios = app._db_iter_municipios, None     # si las leyera, fallaría
+    try:
+        _c, _h, dos = get("/sitemap.xml")
+    finally:
+        app._db_iter_municipios = leer
+    comprobar(uno == dos and "?muni=Archena<" in uno, "sitemap: igual sin volver a leer las fichas")
+    with app._db_lock:
+        app._db.execute("INSERT INTO municipios (municipio, data, ts, provincia) VALUES (?,?,?,?)",
+                        ("ulea", json.dumps({"municipio": "Ulea", "provincia": "murcia", "contratos": []}), 0, "murcia"))
+        app._db.commit()
+    _c, _h, tres = get("/sitemap.xml")
+    comprobar("?muni=Ulea<" in tres and "?muni=Ulea<" not in uno, "sitemap: el municipio nuevo entra")
+
     print(f"{bien[0]} comprobaciones bien, {len(mal)} mal")
     for m in mal:
         print("  MAL:", m)
