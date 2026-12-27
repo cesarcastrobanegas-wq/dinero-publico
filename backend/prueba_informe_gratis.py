@@ -218,7 +218,7 @@ def main():
     code, h, _b = post("/ca/informe-gratis", **validos)
     comprobar(code == 303 and h.get("Location") == "/ca/informe-gratis/revisa", f"válido: a la página de revisa ({code}, {h.get('Location')})")
     _c, _h, b = get("/ca/informe-gratis/revisa")
-    comprobar(_c == 200 and "carpeta de correu no desitjat" in b, "revisa: en catalán")
+    comprobar(_c == 200 and "«Correu no desitjat»" in b and "«Promocions»" in b and "«Altres»" in b, "revisa: en catalán")
     comprobar(not os.path.exists(os.path.join(BASE_DIR, "informe_gratis.db")), "nada en la carpeta del repositorio")
     con = sqlite3.connect(db_ruta)
     fila = con.execute("SELECT id, nombre, empresa, correo, provincia, sector, cpv, comentario, idioma, estado, "

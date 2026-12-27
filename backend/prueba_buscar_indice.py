@@ -70,6 +70,19 @@ def main():
         r = app.api_buscar(tipo, q, datos, prov)
         return r, app._buscar_indice_estado["con_indice"] == antes + 1
 
+    def pagina(q, prov=None, etiqueta="", exigir=True):
+        """28-12-2026: la página de la búsqueda de la cabecera (/?q=) leyendo solo las fichas posibles tiene que ser la
+        misma, letra a letra, que leyéndolas todas. Devuelve cuántas fichas ha leído y los segundos de cada camino."""
+        pinta = lambda filas: app.render_busqueda_global_html(
+            app._db_iter_municipios(prov, sin_fallidas=True, rowids=filas), q, provincia=prov or "todas")
+        t0 = time.perf_counter()
+        filas = app._buscar_fichas_posibles(app.normalizar(q))
+        con = pinta(filas)
+        t1 = time.perf_counter()
+        comprobar(filas is not None or not exigir, f"página {etiqueta}: no usó el índice")
+        comprobar(con == pinta(None), f"página {etiqueta} ({len(q)} letras{', ' + prov if prov else ''}): distinta")
+        return len(filas or ()), t1 - t0, time.perf_counter() - t1
+
     def comparar(tipo, q, prov=None, etiqueta=""):
         t = time.perf_counter()
         a = de_siempre(tipo, q, prov)
@@ -81,6 +94,8 @@ def main():
         comprobar(usado, f"{etiqueta or tipo}: no usó el índice")
         comprobar(ja == jb, f"{etiqueta or tipo} ({len(q)} letras{', ' + prov if prov else ''}): distinto "
                   f"({len(ja)} frente a {len(jb)} caracteres)")
+        if not real:
+            pagina(q, prov, etiqueta)
         n = len(a.get("resultados") or a.get("grupos") or [])
         return ta, tb, n
 
@@ -127,6 +142,10 @@ def main():
         for tipo, q in consultas:
             comparar(tipo, q)
             comparar(tipo, q, provs[1], f"{tipo} por provincia")
+        for prov in provs:
+            nombre = list(app.MUNICIPIOS_POR_PROVINCIA[prov])[1]
+            comprobar(pagina(nombre, etiqueta="por el nombre del municipio")[0] >= 1, "página: municipio sin ficha")
+        comprobar(pagina("zzqx", etiqueta="sin resultados")[0] == 0, "página sin resultados: no debería leer fichas")
         # una ficha que cambia
         muni0 = list(app.MUNICIPIOS_POR_PROVINCIA[provs[0]])[0]
         with app._db_lock:

@@ -3356,24 +3356,34 @@ _SQL_INDICES_SUBVENCIONES = ("CREATE INDEX IF NOT EXISTS idx_{tabla}_fin ON {tab
                              "CREATE INDEX IF NOT EXISTS idx_{tabla}_prov ON {tabla}(provincia)")
 
 
-def _db_iter_municipios(provincia=None, lote=40, sin_fallidas=False):
+def _db_iter_municipios(provincia=None, lote=40, sin_fallidas=False, rowids=None):
     """Como _db_all_municipios, pero de uno en uno: lee la tabla por lotes de `lote` filas (por rowid, soltando el
     lock entre lotes) y entrega cada ficha ya deserializada. Quien la use no debe guardarse las fichas enteras --
     solo lo que necesite de cada una --, así el pico de memoria es el de un lote y no el de toda la base.
     Introducida 2026-10-03: con el histórico de formales de PLACE, _db_all_municipios() pasaba de 1,9 GB y el
     contenedor de Render (2 GB) se reiniciaba en bucle.
     sin_fallidas=True (06-12-2026): para enseñar o calcular, sin las licitaciones que no llegaron a contrato (ver
-    _sin_fallidas). Los trabajos que reescriben fichas leen sin él."""
+    _sin_fallidas). Los trabajos que reescriben fichas leen sin él.
+    rowids (28-12-2026): si no es None, solo esas filas, en el mismo orden de siempre (ver _buscar_fichas_posibles)."""
     ultimo = 0
+    if rowids is not None:
+        rowids = sorted(set(rowids))
     while True:
         with _db_lock:
-            if provincia:
+            if rowids is not None:
+                trozo, rowids = rowids[:lote], rowids[lote:]
+                if not trozo:
+                    return
+                rows = _db.execute(f"SELECT rowid, data, provincia FROM municipios WHERE rowid IN "
+                                   f"({','.join('?' * len(trozo))}){' AND provincia=?' if provincia else ''} "
+                                   "ORDER BY rowid", (*trozo, *([provincia] if provincia else []))).fetchall()
+            elif provincia:
                 rows = _db.execute("SELECT rowid, data, provincia FROM municipios WHERE rowid>? AND provincia=? "
                                    "ORDER BY rowid LIMIT ?", (ultimo, provincia, lote)).fetchall()
             else:
                 rows = _db.execute("SELECT rowid, data, provincia FROM municipios WHERE rowid>? ORDER BY rowid LIMIT ?",
                                    (ultimo, lote)).fetchall()
-        if not rows:
+        if not rows and rowids is None:
             return
         for rid, data, prov in rows:
             ultimo = rid
@@ -14018,6 +14028,29 @@ def _archivar_menores_fuera_de_ventana():
 
 
 _EQUIV_MENORES_FICHA = {"ts": 0.0, "mapa": None}
+_EQUIV_MENORES_LOCK = threading.Lock()
+
+
+def _equiv_menores_mapa():
+    """Grafías con las que está guardado cada municipio en contratos_menors_locales. Rehacerlo recorre el índice de casi
+    2 millones de filas. 28-12-2026: al caducar (10 min) lo rehacían a la vez todas las fichas que se estaban abriendo,
+    y todas esperaban (hasta 19 s en el registro de lentas); ahora lo rehace una y las demás usan el anterior."""
+    e = _EQUIV_MENORES_FICHA
+    if e["mapa"] is not None and time.time() - e["ts"] <= 600:
+        return e["mapa"]
+    if not _EQUIV_MENORES_LOCK.acquire(blocking=e["mapa"] is None):
+        return e["mapa"]
+    try:
+        if e["mapa"] is None or time.time() - e["ts"] > 600:
+            with _db_leer() as con:
+                filas = con.execute("SELECT DISTINCT municipio, provincia FROM contratos_menors_locales").fetchall()
+            mapa = collections.defaultdict(list)
+            for m, pv in filas:
+                mapa[_clave_municipio_cm(m, pv)].append((m, pv))
+            e.update(ts=time.time(), mapa=mapa)
+        return e["mapa"]
+    finally:
+        _EQUIV_MENORES_LOCK.release()
 
 
 def _db_contratos_menors_por_municipio(municipio, provincia=None):
@@ -14031,15 +14064,7 @@ def _db_contratos_menors_por_municipio(municipio, provincia=None):
     las fuentes que guardan otra grafía ("Valencia" de la fuente propia y "València" del feed). Mapa cacheado 10 min."""
     pares = [(municipio, provincia)] if provincia else []
     if provincia:
-        ahora = time.time()
-        if _EQUIV_MENORES_FICHA["mapa"] is None or ahora - _EQUIV_MENORES_FICHA["ts"] > 600:
-            with _db_leer() as con:
-                filas = con.execute("SELECT DISTINCT municipio, provincia FROM contratos_menors_locales").fetchall()
-            mapa = collections.defaultdict(list)
-            for m, pv in filas:
-                mapa[_clave_municipio_cm(m, pv)].append((m, pv))
-            _EQUIV_MENORES_FICHA.update(ts=ahora, mapa=mapa)
-        pares = _EQUIV_MENORES_FICHA["mapa"].get(_clave_municipio_cm(municipio, provincia)) or pares
+        pares = _equiv_menores_mapa().get(_clave_municipio_cm(municipio, provincia)) or pares
     cols_sql = ("SELECT id, municipio, provincia, fuente, organisme, adjudicatari, nif, "
                 "import_num, data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, ts, "
                 "import_fuente, import_aviso "
@@ -28682,6 +28707,36 @@ def _buscar_indice_parche(ix):
     return firma, parche
 
 
+def _buscar_fichas_posibles(q_norm):
+    """Filas (rowid) de municipios en las que PUEDE haber algo para la búsqueda de la cabecera (/?q=): por el nombre del
+    municipio, de una adjudicataria o de un directivo según el índice en memoria, más todas las que han cambiado desde
+    que se construyó. Quien llama vuelve a mirar cada contrato, así que sobrar no importa; faltar, sí. None si el índice
+    no vale: entonces se recorren todas, como siempre.
+    28-12-2026: esa búsqueda leía las 8.141 fichas cada vez (~15 s en Render, siempre)."""
+    ix = _buscar_indice
+    if ix is None or not _buscar_indice_activo():
+        return None
+    try:
+        with _db_lock:
+            firma = _buscar_indice_firma(cerrojo_cogido=True)
+            if firma is None or firma[1:] != ix.firma[1:] or firma[0][0] != ix.firma[0][0]:
+                return None
+            cambiadas = [] if firma == ix.firma else [r for (r,) in _db.execute(
+                "SELECT rid FROM temp.buscar_indice_cambiadas WHERE n > ?", (ix.firma[0][1],))]
+            if firma != ix.firma and not cambiadas:
+                return None                       # algo cambió y no se sabe qué
+        munis = {m: q_norm in normalizar(m) for m in set(ix.fic_muni)}
+        fichas = {f for f, m in enumerate(ix.fic_muni) if munis[m]}
+        hay_e = bytearray(q_norm in n for n in ix.emp_norm)
+        hay_d = bytearray(q_norm in n for n in ix.dir_norm)
+        ent_dir = ix.ent_dir
+        fichas.update(f for f, e, k in zip(ix.ent_fic, ix.ent_emp, ent_dir) if hay_e[e] or (k >= 0 and hay_d[k]))
+        return sorted({ix.fic_rowid[f] for f in fichas} | set(cambiadas))
+    except Exception as e:
+        print(f"[buscar-indice] fichas posibles: {type(e).__name__}: {e}", flush=True)
+        return None
+
+
 def _buscar_con_parche(ix, parche, firma, tipo, q, q_norm, provincia):
     """_buscar_con_indice con el índice `ix` menos las fichas cambiadas, más esas mismas leídas ahora (`delta`). El
     orden de recorrido de la búsqueda de siempre es (rowid de la ficha, posición del contrato en ella): se rehace con
@@ -36433,7 +36488,7 @@ def _route_get(path, qs, gzip_ok=False):
         if q:
             def _montar_busqueda():
                 datos_snap = _db_iter_municipios(provincia_filtro if provincia_filtro != "todas" else None,
-                                                 sin_fallidas=True)
+                                                 sin_fallidas=True, rowids=_buscar_fichas_posibles(normalizar(q)))
                 return render_busqueda_global_html(datos_snap, q, provincia=provincia_filtro, pagina=pag_q)
 
             pag_q, _ = _rk_pagina(qs.get("pag", ["1"])[0], 10 ** 6, _BUSQUEDA_POR_PAGINA)
