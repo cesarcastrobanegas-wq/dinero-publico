@@ -99,7 +99,7 @@ def main():
     comprobar(app._informe_gratis_portada_html() == "", "apagado: sin bloque en la portada")
     comprobar("/informe-gratis" not in app._header_html(), "apagado: sin enlace en el menú")
     comprobar("/informe-gratis" not in app._footer_html(), "apagado: sin enlace en el pie")
-    comprobar(app._informe_gratis_recuadro_html(ficha=True) == "", "apagado: sin aviso en la ficha de empresa")
+    comprobar(app._informe_gratis_recuadro_html(desde="empresa") == "", "apagado: sin aviso en la ficha de empresa")
     comprobar('id="informe-gratis"' not in app.render_aviso_legal_html(), "apagado: el aviso legal no cambia")
     comprobar(not enviados, "apagado: no sale ningún correo")
     _c, _h, b = get("/sitemap.xml")
@@ -154,7 +154,7 @@ def main():
     comprobar('href="/informe-gratis"' in app._informe_gratis_portada_html(), "encendido: bloque en la portada")
     comprobar(app._header_html().count('href="/informe-gratis"') == 2, "encendido: enlace en el menú (escritorio y móvil)")
     comprobar('href="/informe-gratis"' in app._footer_html(), "encendido: enlace en el pie")
-    comprobar('href="/informe-gratis"' in app._informe_gratis_recuadro_html(ficha=True), "encendido: aviso en la ficha de empresa")
+    comprobar('href="/informe-gratis"' in app._informe_gratis_recuadro_html(desde="empresa"), "encendido: aviso en la ficha de empresa")
     legal = app.render_aviso_legal_html()
     for trozo in ('id="informe-gratis"', "César Castro Banegas", "12 meses", "7 días", "6.1.a", "segunda casilla",
                   "Resend", "aepd.es", "Baja con un clic"):
@@ -218,7 +218,7 @@ def main():
     code, h, _b = post("/ca/informe-gratis", **validos)
     comprobar(code == 303 and h.get("Location") == "/ca/informe-gratis/revisa", f"válido: a la página de revisa ({code}, {h.get('Location')})")
     _c, _h, b = get("/ca/informe-gratis/revisa")
-    comprobar(_c == 200 and "carpeta de correu no desitjat" in b, "revisa: en catalán")
+    comprobar(_c == 200 and "«Correu no desitjat»" in b and "«Promocions»" in b and "«Altres»" in b, "revisa: en catalán")
     comprobar(not os.path.exists(os.path.join(BASE_DIR, "informe_gratis.db")), "nada en la carpeta del repositorio")
     con = sqlite3.connect(db_ruta)
     fila = con.execute("SELECT id, nombre, empresa, correo, provincia, sector, cpv, comentario, idioma, estado, "

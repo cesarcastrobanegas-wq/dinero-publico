@@ -4380,6 +4380,18 @@ msgstr "Informe gratuíto"
 msgid "Te hacemos GRATIS un informe de tu sector: licitaciones abiertas, quién gana y cuánto se baja la oferta."
 msgstr "Facémosche GRATIS un informe do teu sector: licitacións abertas, quen gaña e canto se baixa a oferta."
 
+msgid "Si no lo ves en unos minutos, mira también en «Otros», en «Promociones» y en «Correo no deseado»: en Hotmail y Outlook suele llegar a «Otros». Sin confirmar no hacemos nada más y la solicitud se borra sola en 7 días."
+msgstr "Se non o ves nuns minutos, mira tamén en «Outros», en «Promocións» e en «Correo non desexado»: en Hotmail e Outlook adoita chegar a «Outros». Sen confirmar non facemos nada máis e a solicitude bórrase soa en 7 días."
+
+msgid "Te enviamos gratis un PDF con las licitaciones abiertas de tu sector en tu provincia, qué empresas ganan los contratos y cuánto bajan la oferta."
+msgstr "Enviámosche gratis un PDF coas licitacións abertas do teu sector na túa provincia, que empresas gañan os contratos e canto baixan a oferta."
+
+msgid "¿No has encontrado lo que buscas?"
+msgstr "Non atopaches o que buscas?"
+
+msgid "Ver un ejemplo (PDF)"
+msgstr "Ver un exemplo (PDF)"
+
 msgid "Pide tu informe gratis"
 msgstr "Pide o teu informe gratuíto"
 

@@ -60,10 +60,26 @@ def main():
     # ── convocatorias ───────────────────────────────────────────────────────────────────────────────────────────
     code, _h, t = get("/convocatorias?zona=p:murcia&sector=45")
     comprobar(code == 200 and 'class="ig-recuadro"' in t, f"convocatorias: recuadro ({code})")
-    comprobar("¿Tienes una empresa?" in t and "Pide gratis el informe de tu sector." in t and "nif=" not in t,
+    comprobar("¿Tienes una empresa?" in t and "Te enviamos gratis un PDF con las licitaciones abiertas" in t and "nif=" not in t,
               "convocatorias: el texto encargado, sin NIF")
     comprobar('href="/informe-gratis?provincia=murcia&amp;sector=obras"' in t, "convocatorias: botón con Murcia y obras")
-    comprobar(t.index('class="ig-recuadro"') < t.index('class="fue-card"'), "convocatorias: antes de la tabla")
+    comprobar(t.index('class="ig-recuadro"') < t.index('class="fue-card"') < t.rindex('class="ig-recuadro"')
+              and t.count('class="ig-recuadro"') == 2 and "¿No has encontrado lo que buscas?" in t,
+              "convocatorias: antes de la tabla y al final")
+    comprobar(all(t.count(f'data-dp-evento="{ev}"') == 1 for ev in ("informe_gratis_conv", "informe_gratis_conv_fin")),
+              "convocatorias: cada aviso cuenta sus clics aparte")
+    comprobar(t.count(".ig-recuadro{") == 1 + t.count("@media (max-width:560px){.ig-recuadro{"), "convocatorias: estilos una sola vez")
+    # 28-12-2026: PDF de ejemplo, enlazado desde los avisos y el formulario
+    code, h, pdf = app._route_get_i18n("/static/informe-ejemplo.pdf", {}, gzip_ok=False, query_string="")
+    comprobar(code == 200 and dict(h)["Content-Type"] == "application/pdf" and pdf[:5] == b"%PDF-", f"PDF de ejemplo ({code})")
+    comprobar('href="/static/informe-ejemplo.pdf"' in t and 'data-dp-evento="informe_gratis_ejemplo"' in t
+              and "/static/informe-ejemplo.pdf" in get("/informe-gratis")[2], "enlace al ejemplo en el aviso y en el formulario")
+    comprobar("«Otros»" in get("/informe-gratis/revisa")[2] and "«Promociones»" in get("/informe-gratis/revisa")[2],
+              "revisa tu correo: también «Otros» y «Promociones»")
+    for lang, txt in (("gl", "«Outros»"), ("ca", "«Altres»"), ("eu", "«Bestelakoak»")):
+        comprobar(txt in get(f"/{lang}/informe-gratis/revisa")[2], f"{lang}: revisa tu correo traducido")
+        t2 = get(f"/{lang}/convocatorias")[2]
+        comprobar("¿No has encontrado" not in t2 and "Te enviamos gratis" not in t2 and "Ver un ejemplo" not in t2, f"{lang}: avisos traducidos")
     _c, _h, t = get("/convocatorias")
     comprobar('href="/informe-gratis"' in t and "ig-recuadro" in t, "convocatorias sin filtros: botón sin parámetros")
     if app.SUBVENCIONES_PUBLICAS:
@@ -109,7 +125,7 @@ def main():
     comprobar(code == 200 and t.count('class="ig-recuadro"') == 1, f"ficha: un recuadro ({code})")
     comprobar('href="/informe-gratis?nif=B99000315&amp;provincia=burgos&amp;sector=limpieza" rel="nofollow"' in t,
               "ficha: botón con el NIF, la provincia y el sector de sus contratos, sin seguir")
-    comprobar("¿Es tu empresa?" in t and "Pide gratis el informe de tu sector." in t, "ficha: el texto encargado")
+    comprobar("¿Es tu empresa?" in t and "Te enviamos gratis un PDF con las licitaciones abiertas" in t, "ficha: el texto encargado")
     comprobar(t.index('class="ig-recuadro"') < t.index("Órgano de administración"), "ficha: arriba, tras las cifras")
     comprobar("empresa-informe-gratis" not in t, "ficha: sin la línea antigua del final")
     _c, _h, t = get("/empresa/B99000326")
@@ -143,14 +159,15 @@ def main():
     comprobar(all(t.count("closest('[data-dp-evento]')") == 1 for t in (get("/")[2], get("/empresa/B99000326")[2],
                                                                        get("/convocatorias")[2])),
               "cada página avisa de los clics, una sola vez")
-    for ev in ("informe_gratis_portada", "informe_gratis_ficha", "informe_gratis_menu"):
+    comprobar("function dpGesto(" in get("/convocatorias")[2], "cada página avisa del primer gesto")
+    for ev in ["gesto"] + [p + k for k, _et in app._INFORME_GRATIS_EVENTOS for p in ("", "visto_", "visto_")]:
         comprobar(app._visitas_evento({"HTTP_USER_AGENT": "Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36",
                                        "HTTP_X_FORWARDED_FOR": "192.0.2.44"}, ev), f"{ev}: se cuenta")
     _c, _h, panel = app._visitas_pagina({"dias": ["7"]}, autorizado=True)
     panel = panel.decode("utf-8") if isinstance(panel, bytes) else panel
     comprobar("Informe gratis: clics hacia /informe-gratis" in panel
-              and all(re.search(re.escape(et) + r"</td><td>1</td><td>1</td>", panel) for _k, et in app._INFORME_GRATIS_EVENTOS),
-              "panel de visitas: los tres con su clic")
+              and all(re.search(re.escape(app.esc(et)) + r"</td><td>1</td><td>1</td><td>2</td><td>50,0</td>", panel) for _k, et in app._INFORME_GRATIS_EVENTOS),
+              "panel de visitas: cada llamada con su clic, a cuántos se les ha enseñado y el porcentaje")
     _c, _h, t = get("/robots.txt")
     comprobar(t.count("Disallow: /informe-gratis?nif=\n") == 2 and "Disallow: /ca/informe-gratis?nif=\n" in t
               and "Disallow: /informe-gratis\n" not in t, "robots.txt: cerrado con NIF, abierto a secas")
