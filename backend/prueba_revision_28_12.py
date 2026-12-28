@@ -71,8 +71,10 @@ with app._db_lock:
 for adj in {f[2] for f in filas}:
     app._dir_cache_set(adj, "", adj, PF)
 app._construir_pf_nombres()
-comprobar(app._PF_NOMBRES["entidades"] == frozenset({app._nombre_clave_pf("CENTRAL INVENTADA")}),
-          f"nombres de entidad sin NIF: {app._PF_NOMBRES['entidades']}")
+# La web carga además los ficheros de menores del repositorio: se miran solo los nombres inventados
+entidades = app._PF_NOMBRES["entidades"]
+comprobar([a for a in sorted({f[2] for f in filas}) if app._nombre_clave_pf(a) in entidades] == ["CENTRAL INVENTADA"],
+          "nombres de entidad sin NIF")
 comprobar(app._directivo_menor("CENTRAL INVENTADA", "") == ("", ""), "entidad sin NIF: sigue saliendo como autónomo")
 for adj in ("Persona Inventada Ejemplo", "HERENCIA PRUEBA", "AMBOS CASOS"):
     comprobar(app._directivo_menor(adj, "")[1] == PF, f"{adj}: pierde la etiqueta")

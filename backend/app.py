@@ -11022,13 +11022,13 @@ def _recuperar_historico_perdido():
 # 15-12-2026: estos ficheros del repositorio se reescribieron SOLO para quitar los nombres, NIF y direcciones de
 # particulares en contratos de inmuebles (ver particulares_inmuebles.py). La base de producción ya está anonimizada por
 # el repaso del arranque (_purgar_particulares_inmuebles), así que si estaba aplicada la huella vieja, la nueva cuenta
-# como aplicada: volver a pasarlos añadiría contratos ya archivados o filtrados (backfill) o reemplazaría por la lista
+# como aplicada (28-12-2026: tres de ellos, otra vez, con la regla ampliada): volver a pasarlos añadiría contratos ya archivados o filtrados (backfill) o reemplazaría por la lista
 # vieja del fichero lo que haya entrado después (correcciones de 5 años).
 _HUELLAS_SOLO_ANONIMIZADAS = {
     "backfill_galicia_place_sha": ("a946befa14a56ea3", "004d18173efc389a"),
-    "backfill_ajuntament_place_sha": ("3cdb3b0315dfd4a5", "f1e3f59cc6666324"),
-    "backfill_nombres_place_sha": ("709c2c0820b74791", "47f3977f4cecd821"),
-    "correccion_formales_5anios_sha": ("3cf5b9961e476cf5", "aa84f0641ead337f"),
+    "backfill_ajuntament_place_sha": ("f1e3f59cc6666324", "5fe06f71a06f5ca0"),
+    "backfill_nombres_place_sha": ("47f3977f4cecd821", "1e8d419a4ddef39d"),
+    "correccion_formales_5anios_sha": ("aa84f0641ead337f", "dd3983c0329934f7"),
 }
 
 
