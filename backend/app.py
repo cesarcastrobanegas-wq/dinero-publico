@@ -3652,10 +3652,23 @@ _RE_ENTIDAD = re.compile(
     r"plc|s\.?a\.?r\.?l|a/s|oy|kft|sp\.? z o\.?o)\b", re.I)
 
 
+# 28-12-2026 (revisión de César: «SUMINISTROS ... SLL» salía como autónomo): formas que _SUFIJOS_EMPRESA no ve, con la
+# puntuación quitada: S.L.L., S.A.L., «S L», «SL UNIPERSONAL», «S COOP GALEGA», SCCL... Solo al FINAL del nombre («Sa» y
+# «Sal» también son apellidos); «cruz roja», en cualquier sitio.
+_RE_FORMA_FINAL = re.compile(
+    r"\b(?:s l l|s l u|s l p|s l n e|s a l|s a u|s l|s a|s c|sll|sal|slu|slne|sau|slp|sl|sa|sccl|scg|scoop|se|s coop\w*)"
+    r"(?: (?:unipersonal|laboral|profesional|limitada|galega|gallega|pequena|valenciana|andaluza|madrilena|ltda|"
+    r"en liquidacion|en constitucion|sociedad unipersonal|v|and|mad|p))*$|\b(?:cruz roja|creu roja)\b")
+
+
+def _forma_final_de_sociedad(empresa):
+    return bool(_RE_FORMA_FINAL.search(" ".join(re.findall(r"[a-z0-9]+", normalizar(empresa or "")))))
+
+
 def _parece_sociedad(empresa, nif=""):
     """NIF de persona jurídica, forma jurídica o palabra de entidad en el nombre: NUNCA es un autónomo."""
     return (bool(_RE_NIF_SOCIEDAD.match((nif or "").upper().strip())) or bool(_SUFIJOS_EMPRESA.search(empresa or ""))
-            or bool(_RE_ENTIDAD.search(empresa or "")))
+            or bool(_RE_ENTIDAD.search(empresa or "")) or _forma_final_de_sociedad(empresa))
 
 
 # ─── ADMINISTRADORES DEL BORME (rama wip/administradores-borme-v2, PENDIENTE de confirmación de César) ─────────────
@@ -19477,7 +19490,7 @@ def _purgar_nombres_dni():
 _PINM_SETTING = "particulares_inmuebles_version"
 _PINM_LIKE_MENORES = " OR ".join(f"descripcio LIKE '%{w}%'" for w in (
     "dquisici", "dquirir", "ompra", "rrend", "lquil", "rriendo", "ermuta", "xpropia", "ustiprecio", "sufructo",
-    "ervidumbre", "uperficie", "esión", "esion", "cupación temporal", "cupacion temporal", "enta", "ender", "najena",
+    "loguer", "logar", "lienaci", "demanial", "ervidumbre", "uperficie", "esión", "esion", "cupación temporal", "cupacion temporal", "enta", "ender", "najena",
     "atastral"))
 
 
@@ -22590,7 +22603,8 @@ def _render_fila_contrato(c, municipio_label=None, municipio=None, provincia=Non
     licitación (0 si no), ver _adjudicatarias_repetidas."""
     if nombre_sin_dni(c.get("empresa")) != c.get("empresa"):   # 07-11-2026: por si quedara alguno en la base
         c = dict(c, empresa=nombre_sin_dni(c.get("empresa")))
-    if c.get("empresa") != PINM.ETIQUETA and PINM.es_particular_inmueble(c.get("empresa"), c.get("nif"), c.get("titulo")):
+    if c.get("empresa") != PINM.ETIQUETA and PINM.es_particular_inmueble(c.get("empresa"), c.get("nif"), c.get("titulo"),
+                                                                        c.get("tipo_place") or ""):
         c = dict(c)                                            # 15-12-2026: ídem, particulares de inmuebles
         PINM.anonimizar_contrato(c)
     imp = c.get("importe", "") or "No localizado"
@@ -25241,7 +25255,7 @@ _AUTONOMOS_PROVINCIAS = None
 _RE_DNI = re.compile(r"^\d{8}[A-Z]$")
 _RE_NIE = re.compile(r"^[XYZ]\d{7}[A-Z]$")
 _RE_DNI_ENMASCARADO = re.compile(r"^(\*{3}\d{4}\*{2}|\*{4}\d{4}\*)$")      # como los deja enmascarar_nif.py
-_PF_NOMBRES = {"ts": 0.0, "datos": None, "construyendo": False}   # datos: frozenset de (provincia, nombre normalizado)
+_PF_NOMBRES = {"ts": 0.0, "datos": None, "entidades": frozenset(), "construyendo": False}   # datos: frozenset de (provincia, nombre normalizado)
 _PF_NOMBRES_LOCK = threading.Lock()
 _PF_NOMBRES_TTL = 6 * 3600
 
@@ -25260,12 +25274,14 @@ def _construir_pf_nombres():
     la tabla no tiene índice por provincia sola, ~3 min y +180 MB con todas). Guarda solo los (provincia, nombre) que
     figuran con DNI/NIE y nunca con NIF de sociedad."""
     try:
-        tipos = {}
+        tipos, comunidades = {}, set()
         # conexión propia de solo lectura: el recorrido dura unos segundos y no debe bloquear _db_lock (las peticiones)
         con = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True, timeout=30)
         try:
             filas = con.execute("SELECT provincia, nif, adjudicatari FROM contratos_menors_locales "
                                 "WHERE nif<>'' AND nif IS NOT NULL").fetchall()
+            sin_nif = con.execute("SELECT DISTINCT adjudicatari FROM contratos_menors_locales "
+                                  "WHERE nif='' OR nif IS NULL").fetchall()
         finally:
             con.close()
         for prov, nif, adj in filas:
@@ -25277,11 +25293,21 @@ def _construir_pf_nombres():
                 continue
             k = (prov or "", _nombre_clave_pf(adj))
             tipos[k] = t if tipos.get(k) in (None, t) else "ambos"
+            if t == "soc" and n[0] == "E":
+                comunidades.add(k[1])
         del filas
         datos = frozenset(k for k, t in tipos.items() if t == "pf")
-        del tipos
+        # 28-12-2026: nombres de las filas SIN NIF que en otra fila (de cualquier provincia) llevan NIF de entidad y nunca
+        # DNI/NIE: no son autónomos (_directivo_menor). Sin la letra E (comunidades de bienes, herencias: son personas).
+        ent, no_ent = set(), {k[1] for k, t in tipos.items() if t != "soc"} | comunidades
+        for (_prov, nombre), t in tipos.items():
+            if t == "soc" and nombre not in no_ent:
+                ent.add(nombre)
+        del tipos, no_ent
+        entidades = frozenset(ent & {_nombre_clave_pf(a) for (a,) in sin_nif if a})
+        del ent, sin_nif
         with _PF_NOMBRES_LOCK:
-            _PF_NOMBRES.update(ts=time.time(), datos=datos)
+            _PF_NOMBRES.update(ts=time.time(), datos=datos, entidades=entidades)
         print(f"[menores] personas físicas por nombre: {len(datos)} nombres", flush=True)
     except Exception as e:
         print(f"[menores] personas físicas por nombre: ERROR ({type(e).__name__}: {e})", flush=True)
@@ -25426,7 +25452,8 @@ def _directivo_menor(adjudicatari, nif=""):
         if b:
             return b
     nombre, cargo = _dir_cache_get(adjudicatari, "")
-    if cargo == _CARGO_PERSONA_FISICA and _parece_sociedad(adjudicatari, n):
+    if cargo == _CARGO_PERSONA_FISICA and (_parece_sociedad(adjudicatari, n)
+                                           or not n and _nombre_clave_pf(adjudicatari) in _PF_NOMBRES["entidades"]):
         return "", ""
     return nombre, cargo
 
@@ -26484,6 +26511,9 @@ def _reglas_bloques_html(d, quien):
             empresa = nombre_sin_dni(c.get("empresa") or "")
             quien_c = (f'<br><span class="lid">{_empresa_nombre_html(empresa, c.get("nif", ""))}</span>'
                        if empresa and empresa not in _EMPRESA_NO_ATRIBUIBLE else "")
+            if empresa == PINM.ETIQUETA:                       # 28-12-2026: como en la tabla de contratos
+                quien_c = (f'<br><span class="noloc-nota">'
+                           f'{_t("Contrato sobre un inmueble: no publicamos el nombre del particular.")}</span>')
             imp = c.get("importe_num") or 0.0
             filas.append(f'<tr><td>{enlace}{quien_c}</td><td>{fmt_eur(str(imp)) if imp else "—"}</td>'
                          f'<td><span class="lid">{esc(c.get("fuente") or "PLACE")}</span></td></tr>')

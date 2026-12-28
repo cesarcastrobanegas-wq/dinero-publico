@@ -20,14 +20,25 @@ Un contrato entra en la regla si:
      S.A., cooperativa...), ni palabra de entidad (ayuntamiento, fundación, banco, parroquia...). Las comunidades de
      bienes y las herencias («Herederos de ...», NIF E) cuentan como particulares: su nombre es el de personas.
 
+28-12-2026 (caso visto por César en un pueblo de Cáceres): entran también
+  - ejidos, dehesas, montes, pastos, cotos y cortijos, y las formas en catalán («arrendament», «alienació», «finca»...);
+  - lo que la administración VENDE o CEDE (regla R1 de reglas_importes: bloque «Ingresos por ventas y cesiones») si es
+    un inmueble, un aprovechamiento del campo, la caza o una sepultura, lo diga como lo diga el título. Los negocios
+    (bares, quioscos, puestos de mercado, atracciones...) NO: quien explota un bien público se sigue publicando.
+
 Ni este módulo ni sus pruebas imprimen o guardan un nombre: solo recuentos. No importa la web (lo usan también los
 generadores y enmascarar_nif.py).
 """
 import re
 import unicodedata
 
+try:                                   # bajo gunicorn la app es un paquete («backend.app»)
+    from . import reglas_importes as RIMP
+except ImportError:
+    import reglas_importes as RIMP
+
 # Cambiar VERSION cuando cambie la regla: la web vuelve a repasar una vez todo lo guardado al arrancar
-VERSION = "2026-12-15"
+VERSION = "2026-12-28"
 ETIQUETA = "Particular (persona física)"
 # Traducciones (las mismas que i18n; aquí para que el módulo no dependa de la web)
 ETIQUETA_I18N = {"es": ETIQUETA, "gl": "Particular (persoa física)", "ca": "Particular (persona física)",
@@ -53,15 +64,21 @@ def _plano(t):
 _VERBO = (r"(?:adquisicion(?:es)?|adquirir|compra(?:[ -]?venta)?s?|comprar|arrendamientos?|arrendar|alquiler(?:es)?|"
           r"alquilar|arriendos?|subarriendo|permuta|expropiacion(?:es)?|justiprecio|ocupacion temporal|"
           r"cesion (?:de )?uso|cesion temporal|usufructo|derecho de superficie|servidumbres?|ventas?|vender|"
-          r"enajenacion(?:es)?|enajenar)")
+          r"enajenacion(?:es)?|enajenar|"
+          r"adquisicio|arrendaments?|lloguers?|llogar|compravenda|alienaci(?:o|ons)|venda)")
 _RELLENO = (r"(?:de|del|la|el|los|las|un|una|unos|unas|al|a|en|y|e|o|u|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|"
             r"diez|varios|varias|diversos|diversas|siguientes?|titulo|oneroso|onerosa|gratuito|pleno|dominio|"
             r"parcial|parte|porcion(?:es)?|aprovechamiento|agricolas?|pastos|uso|regimen|sobre|nuevo|nueva|"
+            r"d|l|dels|els|les|i|per|"
+            r"concurso|abierto|negociado|simultanea|"
+            r"(?:por|a favor) (?:el |este |del )?ayuntamiento(?: de (?:la |el |los |las )?\w+)?|"
             r"directa|mediante|procedimiento|directo|privado|privada|contrato|n|no|num|\d+(?:[.,]\d+)?)")
 _BIEN = (r"(?:(?:siguientes? )?bien(?:es)?(?: inmuebles?)?\b|inmuebles?|fincas?|solar(?:es)?|terrenos?|parcelas?|"
          r"viviendas?|casas?|edificios?|edificaci(?:on|ones)|naves?|pisos?|bajos? comercial(?:es)?|garajes?|"
          r"cocheras?|corral(?:es)?|pajar(?:es)?|huertos?|huertas?|cuevas?|almacen(?:es)?|trasteros?|"
          r"plazas? de (?:garaje|aparcamiento)|locale?s?|rusticas?|urbanas?|cuota indivisa|participacion indivisa|"
+         r"(?:ejidos?|dehesas?|montes?|pastos|pastizal(?:es)?|cotos?|cortijos?|caserios?|finques|parcel\W?l(?:a|es)|"
+         r"terrenys?|habitatges?|naus?|locals|immobles?|edificis?|garatges?)\b|"
          r"\d+(?:[.,]\d+)? ?(?:m2|m²|metros cuadrados|ha|hectareas))")
 _RE_OBJETO = re.compile(r"\b" + _VERBO + r"\b(?:\W+" + _RELLENO + r"\b){0,7}\W+" + _BIEN)
 _RE_VERBO = re.compile(r"\b" + _VERBO + r"\b")
@@ -88,6 +105,38 @@ def objeto_es_inmueble(objeto):
     return bool(_RE_OBJETO.search(t) or _RE_CATASTRAL.search(t))
 
 
+# ── 1 bis. Lo que la administración vende o cede (28-12-2026) ────────────────────────────────────────────────────
+_RE_SEPULTURA = re.compile(r"\b(?:panteon(?:es)?|sepulturas?|sepultures|nichos?|ninxols?|columbarios?|"
+                           r"derechos? funerarios?|unidades de enterramiento)\b")
+_RE_CAMPO = re.compile(r"\b(?:pastos?|pastures?|dehesas?|ejidos?|montes?|rastrojeras?|cultivos?|rusticas?|rustegues|"
+                       r"agricolas?|agrari[ao]s?|labor|corcho|lenas?|madera|pinar(?:es)?|olivar(?:es)?|huert[ao]s?|"
+                       r"apicolas?|colmenas?|colmenar(?:es)?|prados?|tierras|poligono \d+|caza|cinegetic[ao]s?|"
+                       r"cotos?|corzos?|jabali(?:es)?|recechos?)\b")
+_RE_NEGOCIO = re.compile(r"\b(?:bar|bares|bars|cafeterias?|cafe|quioscos?|kioscos?|quiosc|cantinas?|restaurantes?|"
+                         r"restaurants?|chiringuitos?|puestos?|parad[ae]s?|mercados?|mercadillos?|mercats?|barras?|"
+                         r"terrazas?|ferias?|fira|atracciones|casetas?|hotel|hostal|albergues?|camping|piscinas?|"
+                         r"tanatorios?|gimnasio|playas?|platja|hamacas|discoteca|taxis?|tiendas?|botiga|churrerias?|"
+                         r"negocio|hospederias?|guarderias?|empreses|empresas?|empresarial(?:es)?|industrial(?:es)?|oficinas?|vivero|estacion|antenas?|"
+                         r"telecomunicaciones|fotovoltaic[ao]s?|residencia|clinica|farmacia|peluqueria)\b")
+_RE_PROPIEDAD = re.compile(r"\b(?:viviendas?|habitatges?|solar(?:es|s)?|parcelas?|parcel\W?l(?:a|es)|naves?|naus?|"
+                           r"local(?:es|s)?|fincas?|finques|terrenos?|terrenys?|inmuebles?|immobles?|edificios?|"
+                           r"edificis?|casas?|pisos?|garajes?|garatges?|trasteros?|cortijos?|caserios?|corral(?:es)?|"
+                           r"sobrantes?)\b")
+
+
+def objeto_es_bien_cedido(objeto, tipo_place=""):
+    """¿La administración vende o cede (R1) un inmueble, un aprovechamiento del campo, la caza o una sepultura? No, si
+    es para un negocio abierto al público: ahí el adjudicatario explota un bien público y su nombre interesa."""
+    if not objeto or not RIMP.es_venta_cesion({"titulo": objeto, "tipo_place": tipo_place}):
+        return False
+    t = _plano(objeto)
+    if _RE_SERVICIO_AJENO.search(t):
+        return False
+    if _RE_SEPULTURA.search(t):
+        return True
+    return not _RE_NEGOCIO.search(t) and bool(_RE_CAMPO.search(t) or _RE_PROPIEDAD.search(t))
+
+
 # ── 2. Adjudicatario: ¿persona física? ───────────────────────────────────────────────────────────────────────────
 # NIF de persona jurídica o entidad (letra inicial) — la E (comunidad de bienes, herencia) NO cuenta como jurídica
 _RE_NIF_JURIDICA = re.compile(r"^(?:ES)?[ABCDFGHJNPQRSUVW]\d{7}[0-9A-J]$")
@@ -105,7 +154,7 @@ _RE_ENTIDAD = re.compile(
     r"universidad|colegio|camara|confederacion|mutua|inmobiliaria|promociones|construcciones|inversiones|"
     r"gestion|grupo|holding|patrimonio|patrimonial|servicios|energia|electrica|iberdrola|endesa|naturgy|"
     r"telefonica|renfe|correos|empresa|compania|cia|corporacion|instituto|institut|agencia|entidad publica|"
-    r"s\.?a\.?t\.?|sat)\b")
+    r"cazadores|cacadors|societat|s\.?a\.?t\.?|sat)\b")
 _NOMBRES_NO_PERSONA = ("no localizada", "desierto", "desierta", "varias empresas", "—", "-", "")
 
 
@@ -125,8 +174,9 @@ def adjudicatario_es_particular(nombre, nif=""):
     return True
 
 
-def es_particular_inmueble(nombre, nif, objeto):
-    return adjudicatario_es_particular(nombre, nif) and objeto_es_inmueble(objeto)
+def es_particular_inmueble(nombre, nif, objeto, tipo_place=""):
+    return adjudicatario_es_particular(nombre, nif) and (objeto_es_inmueble(objeto)
+                                                         or objeto_es_bien_cedido(objeto, tipo_place))
 
 
 # ── 3. Dirección dentro del objeto ───────────────────────────────────────────────────────────────────────────────
@@ -136,10 +186,20 @@ _RE_DIRECCION = re.compile(
     r"paseo|pº|travesia|travesía|trv\.?|ronda|partida|paraje|pol[ií]gono|barrio|urbanizaci[oó]n|pasaje|callej[oó]n|"
     r"cuesta|glorieta|rambla|carrer|r[uú]a|lugar)\b"
     r"|\breferencia catastral\b|\bref\.? catastral\b|\bpol[ií]gono\s+\d+")
-_RE_FIN_DIRECCION = re.compile(r"(?i)\s*(?:\(|,\s*(?:para|con destino|destinad|a fin|que|por)\b|\s+(?:para|con destino a|destinad[oa]s? a|a fin de)\b|\.(?:\s|$)|$)")
+_RE_FIN_DIRECCION = re.compile(r"(?i)\s*(?:\(|,\s*(?:para|con destino|destinad|a fin|que|por)\b|\s+(?:para|con destino a|destinad[oa]s? a|a fin de)\b|\.(?!\s*\d)(?:\s|$)|$)")
 
 
 def quitar_direccion(objeto):
+    """Ver _quitar_una_direccion. Hasta que no cambie nada: un segundo repaso nunca encuentra otra dirección."""
+    for _ in range(5):
+        nuevo = _quitar_una_direccion(objeto)
+        if nuevo == objeto:
+            break
+        objeto = nuevo
+    return objeto
+
+
+def _quitar_una_direccion(objeto):
     """«Adquisición de inmueble sito en Calle Mayor nº 3 de X, para ...» -> «Adquisición de inmueble sito en [dirección
     omitida], para ...». Devuelve el texto (igual si no hay dirección)."""
     if not isinstance(objeto, str) or not objeto:
@@ -152,8 +212,9 @@ def quitar_direccion(objeto):
     fin = fin.start() if fin else len(objeto)
     if fin <= ini:
         return objeto
-    sep = "" if ini == m.end() else " "
-    return (objeto[:ini].rstrip() + (" " if ini == m.end() else " ") + DIRECCION_OMITIDA + objeto[fin:]).replace("  ", " ")
+    # Todos los espacios seguidos, de una vez: con .replace("  ", " ") tres espacios quedaban en dos, el repaso siguiente
+    # volvía a «cambiar» el contrato y el flujo semanal lo tomaba por un particular sin tapar (20-12 y 27-12-2026)
+    return re.sub(r" {2,}", " ", objeto[:ini].rstrip() + " " + DIRECCION_OMITIDA + objeto[fin:])
 
 
 # ── 4. Aplicar a un contrato (dict) o a un JSON entero ───────────────────────────────────────────────────────────
@@ -182,7 +243,7 @@ def anonimizar_contrato(d, objeto_padre=""):
         return False
     _, nif = _campo(d, CLAVES_NIF)
     ko, objeto = _campo(d, CLAVES_OBJETO)
-    if not es_particular_inmueble(nombre, nif, objeto or objeto_padre):
+    if not es_particular_inmueble(nombre, nif, objeto or objeto_padre, d.get("tipo_place") or ""):
         return False
     for k in CLAVES_NOMBRE:
         if isinstance(d.get(k), str) and d[k]:
@@ -221,11 +282,14 @@ def anonimizar_json(o):
 # leerlas: un verbo y un bien dentro del MISMO texto entre comillas. Lo que pasa el filtro se mira con la regla de verdad.
 _RE_CRUDO = re.compile(
     r'(?i)"[^"]{0,400}?(?:adquisici|adquirir|compra|arrend|alquil|arriendo|permuta|expropia|justiprecio|usufructo|'
-    r'servidumbre|superficie|cesi[oó]n|ocupaci[oó]n temporal|venta|vender|enajena)[^"]{0,400}?'
+    r'servidumbre|superficie|lloguer|llogar|compravenda|alienaci|venda|demanial|cesi[oó]n|ocupaci[oó]n temporal|venta|vender|enajena)[^"]{0,400}?'
     r'(?:inmueble|finca|solar|terreno|parcela|vivienda|casa|edific|nave|piso|bajo|garaje|cochera|corral|pajar|huert|'
-    r'cueva|almac|trastero|aparcamiento|local|r[uú]stica|urbana|indivisa|m2|m²|metros|hect|catastral|bien)')
+    r'finques|parcel|terreny|habitatge|nau|immoble|garatge|ejido|dehesa|monte|pasto|coto|cortijo|caser|caza|'
+    r'cineg|corzo|jabal|cultivo|agr[ií]cola|agrari|labor|corcho|leña|madera|pinar|olivar|colmen|prado|tierra|sobrante|'
+    r'pante[oó]n|sepult|nicho|n[ií]nxol|columbari|funerari|enterramiento|cueva|almac|trastero|aparcamiento|local|r[uú]stica|urbana|indivisa|m2|m²|metros|hect|catastral|bien)')
 
 
 def puede_tener(crudo):
     """¿Puede haber en este texto crudo algún contrato de la regla? (rápido; False = seguro que no)"""
-    return bool(crudo) and bool(_RE_CRUDO.search(crudo))
+    # Código 50 de PLACE (contrato patrimonial): puede ser una cesión sin ningún verbo («Pastos del monte X»)
+    return bool(crudo) and ('"tipo_place": "50"' in crudo or bool(_RE_CRUDO.search(crudo)))

@@ -135,6 +135,50 @@ class Flujo(unittest.TestCase):
         self.assertEqual(fm.generado_de(crudo), "2026-10-25")
 
 
+class Privacidad(unittest.TestCase):
+    """28-12-2026: un fichero que no pasa la comprobación de datos personales no deja sin guardar a los demás."""
+
+    def test_solo_se_descarta_el_que_no_pasa(self):
+        import enmascarar_nif as enm
+        tmp = temporal_pruebas.mkdtemp(prefix="flujo_privacidad_")
+        back = os.path.join(tmp, "backend")
+        os.makedirs(back)
+        ruta = {n: os.path.join(back, f"contratos_menores_{n}.json.gz") for n in ("buena", "mala", "rota", "quieta")}
+        for r in ruta.values():
+            open(r, "wb").write(fichero(contratos(3), "2026-10-25"))
+        git = ["git", "-C", tmp, "-c", "user.name=prueba", "-c", "user.email=prueba@ejemplo.test"]
+        for orden in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "inicial"]):
+            subprocess.run(git + orden, check=True)
+        # tres espacios tras la dirección: el caso que paró el flujo dos semanas (datos inventados)
+        inmueble = {"id": "x", "adjudicatari": "Persona Inventada Ejemplo", "nif": "",
+                    "descripcio": "alquiler del local ubicado en calle Ficticia nº.   99  9º b, para el año 2026"}
+        for n in ("buena", "mala"):
+            open(ruta[n], "wb").write(fichero(contratos(4) + [dict(inmueble)], "2026-12-27"))
+        open(ruta["rota"], "wb").write(b"esto no es un gzip")
+        de_verdad, base = enm.main, fm.BASE_DIR
+
+        def con_una_mala(argv):
+            return 1 if "--comprobar" in argv and "_mala." in argv[-1] else de_verdad(argv)
+        enm.main, fm.BASE_DIR = con_una_mala, back
+        try:
+            descartados = fm.revisar_privacidad()
+        finally:
+            enm.main, fm.BASE_DIR = de_verdad, base
+        self.assertEqual(sorted(descartados), ["mala", "rota"])
+        cambiados = subprocess.run(git + ["status", "--porcelain"], capture_output=True, text=True).stdout.split()
+        self.assertEqual(cambiados, ["M", "backend/contratos_menores_buena.json.gz"])
+        with gzip.open(ruta["buena"], "rt", encoding="utf-8") as fh:
+            crudo = fh.read()
+        self.assertNotIn("Inventada", crudo)
+        self.assertNotIn("Ficticia", crudo)
+        self.assertEqual(de_verdad(["--texto", "--comprobar", ruta["buena"]]), 0)
+
+    def test_el_flujo_lo_usa(self):
+        yml = os.path.join(os.path.dirname(BASE_DIR), ".github", "workflows", "menores-fuentes-semanal.yml")
+        texto = open(yml, encoding="utf-8").read()
+        self.assertLess(texto.index("--revisar-privacidad"), texto.index("git add backend/contratos_menores_"))
+
+
 class Decidir(unittest.TestCase):
     def test_reglas(self):
         antes = contratos(30)

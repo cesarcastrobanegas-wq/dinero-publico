@@ -217,7 +217,49 @@ def ejecutar(nombre):
     return {"fuente": nombre, "estado": estado, "detalle": detalle, "segundos": round(time.time() - t0)}
 
 
+def revisar_privacidad(patron="backend/contratos_menores_*.json.gz"):
+    """Antes de guardar (el repositorio es público): tapa los DNI/NIE y los particulares de TODOS los ficheros de menores
+    y comprueba uno a uno los que han cambiado. El que no pase se descarta (vuelve el que ya estaba guardado) y los demás
+    siguen: el 20-12 y el 27-12-2026 un solo contrato de Euskadi dejó sin guardar todas las fuentes. Nunca se queda para
+    guardar un fichero que no pasa. Devuelve los descartados."""
+    import enmascarar_nif as enm
+
+    raiz = os.path.dirname(BASE_DIR)
+    enm.main(["--texto", "--aplicar", os.path.join(raiz, *patron.split("/"))])
+    r = subprocess.run(["git", "status", "--porcelain", "--", *patron.split("*")[0].rsplit("/", 1)[:1]], cwd=raiz,
+                       capture_output=True, text=True, check=True)
+    base = os.path.basename(patron).split("*")
+    cambiados = [l[3:].strip().strip('"') for l in r.stdout.splitlines()]
+    cambiados = [c for c in cambiados if os.path.basename(c).startswith(base[0]) and c.endswith(base[-1])]
+    descartados = []
+    for ruta_rel in cambiados:
+        ruta = os.path.join(raiz, ruta_rel)
+        if not os.path.exists(ruta):
+            continue
+        try:
+            with open(ruta, "rb") as f:
+                registros_de(f.read())       # enmascarar_nif se salta los que no puede leer: aquí no valen
+            mal = enm.main(["--texto", "--comprobar", ruta]) != 0
+        except Exception as e:
+            print(f"{ruta_rel}: no se pudo comprobar ({type(e).__name__})", flush=True)
+            mal = True
+        if mal:
+            restaurar(ruta_rel, anterior(ruta_rel) is not None)
+            descartados.append(os.path.basename(ruta_rel)[len("contratos_menores_"):-len(".json.gz")])
+    if descartados:
+        print("::warning::No pasan la comprobación de datos personales y no se guardan (se conserva su fichero anterior): "
+              + ", ".join(descartados), flush=True)
+    print(f"Privacidad: {len(cambiados)} ficheros cambiados, {len(descartados)} descartados.", flush=True)
+    return descartados
+
+
 def main():
+    if "--revisar-privacidad" in sys.argv:
+        descartados = revisar_privacidad()
+        if os.environ.get("GITHUB_STEP_SUMMARY") and descartados:
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                f.write("\n### Descartadas por la comprobación de datos personales\n" + ", ".join(descartados) + "\n")
+        return
     solo = []
     if "--solo" in sys.argv:
         solo = [x.strip() for x in sys.argv[sys.argv.index("--solo") + 1].split(",") if x.strip()]
