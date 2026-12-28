@@ -14034,10 +14034,19 @@ _EQUIV_MENORES_LOCK = threading.Lock()
 def _equiv_menores_mapa():
     """Grafías con las que está guardado cada municipio en contratos_menors_locales. Rehacerlo recorre el índice de casi
     2 millones de filas. 28-12-2026: al caducar (10 min) lo rehacían a la vez todas las fichas que se estaban abriendo,
-    y todas esperaban (hasta 19 s en el registro de lentas); ahora lo rehace una y las demás usan el anterior."""
+    y todas esperaban (hasta 19 s en el registro de lentas); ahora, si hay uno anterior, se usa ese y el nuevo se hace
+    en otro hilo (a quien le tocaba rehacerlo su ficha le tardaba ~5 s). Solo se espera la primera vez."""
     e = _EQUIV_MENORES_FICHA
-    if e["mapa"] is not None and time.time() - e["ts"] <= 600:
-        return e["mapa"]
+    if e["mapa"] is None:
+        return _equiv_menores_rehacer()
+    if time.time() - e["ts"] > 600 and not _EQUIV_MENORES_LOCK.locked():
+        threading.Thread(target=_equiv_menores_rehacer, name="equiv-menores", daemon=True).start()
+    return e["mapa"]
+
+
+def _equiv_menores_rehacer():
+    """Rehace el mapa de _equiv_menores_mapa si hace falta (de uno en uno) y lo devuelve."""
+    e = _EQUIV_MENORES_FICHA
     if not _EQUIV_MENORES_LOCK.acquire(blocking=e["mapa"] is None):
         return e["mapa"]
     try:

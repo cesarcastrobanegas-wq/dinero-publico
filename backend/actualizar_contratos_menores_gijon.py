@@ -28,6 +28,7 @@ import gzip
 import io
 import json
 import os
+import re
 import time
 import urllib.request
 from datetime import datetime
@@ -47,15 +48,32 @@ def _num(txt):
     t = (txt or "").strip()
     if not t:
         return None
+    # 28-12-2026: el TSV pasó de «1.234,56» a «1234.56». Con coma, el formato de antes; sin coma, el punto es el decimal,
+    # salvo que haya varios puntos o tres cifras detrás («1.234»: no se sabe si son miles), que no se dan por buenos.
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif "." in t and not re.fullmatch(r"-?\d*\.\d{1,2}", t):
+        return None
     try:
-        return float(t.replace(".", "").replace(",", "."))
+        return float(t)
     except ValueError:
         return None
 
 
+# 28-12-2026: desde el 7-12 el TSV trae las fechas como «09-JUL-18» (antes, «09/07/18») y ninguna fila valía. Los meses,
+# a mano y no con %b, que depende del idioma del sistema; también en español, por si vuelve a cambiar.
+_MESES = {m: i for lista in ("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC", "ENE FEB MAR ABR MAY JUN JUL AGO SEP OCT NOV DIC")
+          for i, m in enumerate(lista.split(), 1)}
+
+
 def _fecha(txt):
+    t = (txt or "").strip().upper()
+    d, _, resto = t.partition("-")
+    mes, _, anio = resto.partition("-")
+    if mes in _MESES:
+        t = f"{d}/{_MESES[mes]:02d}/{anio}"
     try:
-        return datetime.strptime((txt or "").strip(), "%d/%m/%y").strftime("%Y-%m-%d")
+        return datetime.strptime(t, "%d/%m/%y").strftime("%Y-%m-%d")
     except ValueError:
         return ""
 
