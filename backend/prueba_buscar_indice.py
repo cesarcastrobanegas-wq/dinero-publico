@@ -146,6 +146,19 @@ def main():
             nombre = list(app.MUNICIPIOS_POR_PROVINCIA[prov])[1]
             comprobar(pagina(nombre, etiqueta="por el nombre del municipio")[0] >= 1, "página: municipio sin ficha")
         comprobar(pagina("zzqx", etiqueta="sin resultados")[0] == 0, "página sin resultados: no debería leer fichas")
+        # 28-12-2026: el mapa de grafías de los menores: caducado, se da el anterior al momento y otro hilo lo rehace
+        e = app._EQUIV_MENORES_FICHA
+        e.update(ts=0.0, mapa=None)
+        primero = app._equiv_menores_mapa()
+        comprobar(primero is not None and e["ts"] > 0, "mapa de grafías: la primera vez se hace en el momento")
+        e["ts"] = 1.0
+        with app._EQUIV_MENORES_LOCK:           # alguien lo está rehaciendo: nadie espera
+            comprobar(app._equiv_menores_mapa() is primero and e["ts"] == 1.0, "mapa de grafías: no se espera")
+        comprobar(app._equiv_menores_mapa() is primero, "mapa de grafías: caducado, se da el anterior")
+        fin = time.time() + 30
+        while e["ts"] == 1.0 and time.time() < fin:
+            time.sleep(0.05)
+        comprobar(e["mapa"] is not primero and dict(e["mapa"]) == dict(primero), "mapa de grafías: rehecho en otro hilo")
         # una ficha que cambia
         muni0 = list(app.MUNICIPIOS_POR_PROVINCIA[provs[0]])[0]
         with app._db_lock:
