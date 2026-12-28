@@ -66,6 +66,36 @@ class Regla(unittest.TestCase):
                   ""):
             self.assertFalse(P.objeto_es_inmueble(t), t)
 
+    def test_campo_y_catalan(self):                            # 28-12-2026
+        for t in ("Arrendamiento del Ejido y de la Dehesa Boyal", "Arrendamiento del coto de caza",
+                  "Alienació de la finca registral 9", "Arrendament d'habitatge",
+                  "Adquisición directa por el Ayuntamiento de Ficticio de la vivienda sita en C/ Inventada 9",
+                  "Arrendamiento mediante concurso de fincas rústicas"):
+            self.assertTrue(P.objeto_es_inmueble(t), t)
+        for t in ("Alquiler de montera", "Compra de cotonetes", "Lloguer de material nàutic", "Limpieza del monte",
+                  "Adquisición por el Ayuntamiento de Ficticio de material para las viviendas"):
+            self.assertFalse(P.objeto_es_inmueble(t), t)
+
+    def test_lo_que_vende_o_cede(self):                        # 28-12-2026: bloque «Ingresos por ventas y cesiones»
+        for t, tipo in (("Aprovechamiento de pastos del Monte nº 99", "50"), ("Subasta coto de caza X99999", "50"),
+                        ("Enajenación por lotes de dos solares", ""), ("Concesión demanial de sepulturas", ""),
+                        ("Arrendamiento del Ejido y de la Dehesa Boyal", "50")):
+            self.assertTrue(P.es_particular_inmueble(NOMBRE, "", t, tipo), t)
+            self.assertFalse(P.es_particular_inmueble("GANADOS FICTICIOS SL", "", t, tipo), t)
+            self.assertTrue(P.puede_tener(json.dumps({"titulo": t, "tipo_place": tipo}, ensure_ascii=False)), t)
+        for t, tipo in (("Concesión demanial del bar de la piscina", "50"), ("Arrendamiento Quiosco del Parque", "50"),
+                        ("Concesión del puesto nº 9 del Mercado de Abastos", "50"), ("Enajenación de un vehículo", "50"),
+                        ("Aprovechamiento de pastos: limpieza del camino", "2")):
+            self.assertFalse(P.es_particular_inmueble(NOMBRE, "", t, tipo), t)
+
+    def test_segundo_repaso_no_cambia_nada(self):              # 28-12-2026: paró el flujo semanal dos semanas
+        for t in ("alquiler del local ubicado en calle Ficticia nº.   99  9º b, para el año 2026",
+                  "Arrendamiento de local en calle Ficticia 9. Otro local en plaza Inventada 8"):
+            c = contrato(t)
+            self.assertTrue(P.anonimizar_contrato(c))
+            self.assertFalse(P.anonimizar_contrato(c), c["titulo"])
+            self.assertNotIn("9º b", c["titulo"])
+
     def test_adjudicatario(self):
         self.assertTrue(P.adjudicatario_es_particular(NOMBRE, ""))
         self.assertTrue(P.adjudicatario_es_particular(NOMBRE, "***4567**"))
