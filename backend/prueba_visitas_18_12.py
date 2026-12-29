@@ -117,7 +117,7 @@ def main():
             mal.append(f"la IP {ip} ha llegado a la base")
     _c, _h, cuerpo = app._visitas_pagina({}, autorizado=True)
     panel = cuerpo.decode("utf-8") if isinstance(cuerpo, bytes) else cuerpo
-    for texto in ("Visitantes con JavaScript (personas, aprox.)", "Únicos con JavaScript",
+    for texto in ("Visitantes con JavaScript (personas y programas)", "Únicos con JavaScript",
                   "Señales de navegador en las páginas de «personas»", "Páginas de «personas» por hora"):
         if texto not in panel:
             mal.append(f"el panel no enseña «{texto}»")

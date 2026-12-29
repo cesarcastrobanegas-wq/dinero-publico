@@ -121,12 +121,41 @@ def main():
     con.close()
     app._empresas_construir()
     app.DB_FILE = db_real
+    # 29-12-2026: en la ficha, las licitaciones abiertas de su provincia bajo el nombre y el informe en un enlace debajo
+    def pon_licitaciones(burgos, soria):
+        with app._db_lock:
+            app._db.execute("DELETE FROM licitaciones")
+            app._db.executemany("INSERT INTO licitaciones (id, estado, fin_plazo, provincia, titulo) VALUES (?,?,?,?,?)",
+                                [(f"b{i}", "PUB", "2999-01-01 10:00", "burgos", "x") for i in range(burgos)]
+                                + [(f"s{i}", "PUB", "2999-01-01 10:00", "soria", "x") for i in range(soria)]
+                                + [("vieja", "PUB", "2020-01-01 10:00", "burgos", "x"), ("dup", "DUP", "2999-01-01 10:00", "burgos", "x")])
+            app._db.commit()
+        app._lic_provincia_memo.update(ts=0.0, n={})
+    pon_licitaciones(0, 0)
     code, _h, t = get("/empresa/B99000315")
-    comprobar(code == 200 and t.count('class="ig-recuadro"') == 1, f"ficha: un recuadro ({code})")
+    comprobar(code == 200 and "lic-ficha" not in t, "sin licitaciones: la ficha sale sin aviso")
+    pon_licitaciones(0, 1)
+    t = get("/empresa/B99000315")[2]
+    comprobar("<b>1 licitación abierta ahora en toda España</b>" in t and 'class="lic-ver" href="/convocatorias"' in t
+              and ">Ver la licitación</a>" in t and "Es la provincia" not in t, "sin ninguna en su provincia: las de toda España")
+    pon_licitaciones(3, 1)
+    code, _h, t = get("/empresa/B99000315")
+    comprobar("<b>3 licitaciones abiertas ahora en Burgos</b>" in t and ">Ver las 3 licitaciones</a>" in t
+              and 'class="lic-ver" href="/convocatorias?zona=p:burgos" data-dp-evento="ficha_licitaciones"' in t,
+              "ficha: las abiertas de su provincia, sin las cerradas ni las repetidas")
+    comprobar("3 convocatorias" in get("/convocatorias?zona=p:burgos")[2], "el número es el mismo que el de la lista a la que lleva")
+    comprobar(t.count('class="lic-ficha"') == 1 and 'class="ig-recuadro"' not in t and "¿Es tu empresa?" not in t, "ficha: un aviso, sin el antiguo")
+    comprobar("position:" not in app._LIC_FICHA_CSS and "f5b700" not in app._LIC_FICHA_CSS and "@media (max-width:560px)" in app._LIC_FICHA_CSS,
+              "ficha: nada fijo ni con colores de anuncio")
+    for lang, txt in (("gl", "3 licitacións abertas agora en Burgos"), ("ca", "3 licitacions obertes ara a Burgos"),
+                      ("eu", "Orain irekitako lizitazioak: 3 (Burgos)")):
+        t2 = get(f"/{lang}/empresa/B99000315")[2]
+        comprobar(txt in t2 and "¿Las prefieres" not in t2 and "Es la provincia" not in t2 and f'href="/{lang}/convocatorias?zona=p:burgos"' in t2,
+                  f"{lang}: aviso traducido")
     comprobar('href="/informe-gratis?nif=B99000315&amp;provincia=burgos&amp;sector=limpieza" rel="nofollow"' in t,
               "ficha: botón con el NIF, la provincia y el sector de sus contratos, sin seguir")
-    comprobar("¿Es tu empresa?" in t and "Te enviamos gratis un PDF con las licitaciones abiertas" in t, "ficha: el texto encargado")
-    comprobar(t.index('class="ig-recuadro"') < t.index("Órgano de administración"), "ficha: arriba, tras las cifras")
+    comprobar("¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?" in t and ">Pedir el informe gratis</a>" in t, "ficha: el informe, debajo")
+    comprobar(t.index("NIF B99000315</p>") < t.index('class="lic-ficha"') < t.index('class="stats-row"'), "ficha: bajo el nombre, antes de las cifras")
     comprobar("empresa-informe-gratis" not in t, "ficha: sin la línea antigua del final")
     _c, _h, t = get("/empresa/B99000326")
     comprobar('href="/informe-gratis?nif=B99000326&amp;provincia=burgos"' in t, "ficha sin sector claro: NIF y provincia")
@@ -174,7 +203,8 @@ def main():
 
     app.INFORME_GRATIS_ACTIVO = False
     _c, _h, t = get("/empresa/B99000315")
-    comprobar("ig-recuadro" not in t, "apagado: sin recuadro en la ficha")
+    comprobar("ig-recuadro" not in t and "informe_gratis_empresa" not in t and 'class="lic-ficha"' in t,
+              "apagado: en la ficha, solo las licitaciones")
 
     print(f"{bien[0]} comprobaciones bien, {len(mal)} mal")
     for m in mal:
