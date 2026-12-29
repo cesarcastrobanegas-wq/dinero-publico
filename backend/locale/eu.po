@@ -4462,7 +4462,7 @@ msgstr "Ikusi lizitazioa"
 
 #: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
 msgid "¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?"
-msgstr "PDF batean nahiago dituzu, nork irabazten duen eta eskaintza zenbat jaisten den jakiteko?"
+msgstr "PDFan nahi dituzu, irabazleekin eta beherapenekin?"
 
 #: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
 msgid "También se suma por día de qué tipo de sitio llega cada visita (Google, una red social, directamente u otros) y por qué tipo de página entra. No se guarda la dirección de la página de la que se viene. Para no contar dos veces la misma visita se usa, solo en la memoria del servidor, un resumen de la dirección IP y del navegador hecho con una clave aleatoria que cambia cada día; se borra tras 30 minutos sin actividad."
