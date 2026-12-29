@@ -30,7 +30,7 @@ FICHEROS_GRANDES_APARTE = ("contratos_menores_",)   # se cargan por la purga del
 class Ficheros(unittest.TestCase):
     def test_ningun_particular_en_los_ficheros(self):
         vistos = 0
-        for ruta in sorted(glob.glob(os.path.join(AQUI, "*.json.gz"))):
+        for ruta in sorted(glob.glob(os.path.join(AQUI, "*.json.gz")) + glob.glob(os.path.join(AQUI, "*", "*.json.gz"))):
             if os.path.basename(ruta).startswith(FICHEROS_GRANDES_APARTE):
                 continue
             try:
@@ -40,21 +40,26 @@ class Ficheros(unittest.TestCase):
                 continue
             vistos += 1
             self.assertEqual(P.anonimizar_json(datos), 0, os.path.basename(ruta))
-        self.assertGreater(vistos, 5)
+        self.assertGreater(vistos, 45)       # 29-12-2026: también las carpetas (backfill_formales_place_prov: 43 ficheros)
+        self.assertGreaterEqual(len(glob.glob(os.path.join(AQUI, "backfill_formales_place_prov", "*.json.gz"))), 43)
 
     def test_huellas_nuevas_son_las_de_los_ficheros(self):
         src = open(os.path.join(AQUI, "app.py"), encoding="utf-8").read()
         m = re.search(r"_HUELLAS_SOLO_ANONIMIZADAS = \{(.*?)\n\}", src, re.S)
-        tabla = dict(re.findall(r'"(\w+)": \("\w+", "(\w+)"\)', m.group(1)))
+        tabla = dict(re.findall(r'"([\w:]+)": \("\w+", "(\w+)"\)', m.group(1)))
         fichero = {"backfill_galicia_place_sha": "backfill_galicia_place", "backfill_ajuntament_place_sha":
                    "backfill_ajuntament_place", "backfill_nombres_place_sha": "backfill_nombres_place",
                    "correccion_formales_5anios_sha": "correcciones_formales_5anios"}
+        for ruta in glob.glob(os.path.join(AQUI, "backfill_formales_place_prov", "*.json.gz")):     # 29-12-2026
+            prov = os.path.basename(ruta)[:-len(".json.gz")]
+            if prov != "ceuta":              # no llevaba ningún particular: no se ha reescrito
+                fichero["backfill_formales_place_sha::" + prov] = "backfill_formales_place_prov/" + prov
         self.assertEqual(set(tabla), set(fichero))
         for clave, nueva in tabla.items():
             with open(os.path.join(AQUI, fichero[clave] + ".json.gz"), "rb") as f:
                 self.assertEqual(hashlib.sha256(f.read()).hexdigest()[:16], nueva, clave)
-        # Las cuatro funciones que aplican esos ficheros pasan por _huella_ya_aplicada
-        self.assertEqual(src.count("if fila and _huella_ya_aplicada("), 4)
+        # Las cinco funciones que aplican esos ficheros pasan por _huella_ya_aplicada
+        self.assertEqual(src.count("if fila and _huella_ya_aplicada("), 5)
 
 
 class ConApp(unittest.TestCase):

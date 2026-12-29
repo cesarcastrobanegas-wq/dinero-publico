@@ -11022,13 +11022,56 @@ def _recuperar_historico_perdido():
 # 15-12-2026: estos ficheros del repositorio se reescribieron SOLO para quitar los nombres, NIF y direcciones de
 # particulares en contratos de inmuebles (ver particulares_inmuebles.py). La base de producción ya está anonimizada por
 # el repaso del arranque (_purgar_particulares_inmuebles), así que si estaba aplicada la huella vieja, la nueva cuenta
-# como aplicada (28-12-2026: tres de ellos, otra vez, con la regla ampliada): volver a pasarlos añadiría contratos ya archivados o filtrados (backfill) o reemplazaría por la lista
+# como aplicada (28 y 29-12-2026: otra vez, con la regla ampliada): volver a pasarlos añadiría contratos ya archivados o filtrados (backfill) o reemplazaría por la lista
 # vieja del fichero lo que haya entrado después (correcciones de 5 años).
 _HUELLAS_SOLO_ANONIMIZADAS = {
     "backfill_galicia_place_sha": ("a946befa14a56ea3", "004d18173efc389a"),
     "backfill_ajuntament_place_sha": ("f1e3f59cc6666324", "5fe06f71a06f5ca0"),
-    "backfill_nombres_place_sha": ("47f3977f4cecd821", "1e8d419a4ddef39d"),
-    "correccion_formales_5anios_sha": ("aa84f0641ead337f", "dd3983c0329934f7"),
+    "backfill_nombres_place_sha": ("1e8d419a4ddef39d", "de61e9f30b7918b7"),
+    "correccion_formales_5anios_sha": ("dd3983c0329934f7", "76695250c4293165"),
+    # 29-12-2026: histórico de formales de PLACE, un fichero por provincia
+    "backfill_formales_place_sha::a_coruna": ("3e6ef20c779d07dd", "d5bc2e14fcdb3a7d"),
+    "backfill_formales_place_sha::albacete": ("7b8359a4022f3e30", "61698ea0cb36f4e2"),
+    "backfill_formales_place_sha::alicante": ("96ba428095514748", "f6889efedac4511f"),
+    "backfill_formales_place_sha::almeria": ("aa01dad9bc038cf4", "ba988502c09306cd"),
+    "backfill_formales_place_sha::asturias": ("e2e4258d33f10569", "ed6e9c2754de39dd"),
+    "backfill_formales_place_sha::avila": ("fa362e1dd28d2837", "7dc8e86d2180001d"),
+    "backfill_formales_place_sha::badajoz": ("28172c6f441c4189", "c11f819f34882fef"),
+    "backfill_formales_place_sha::baleares": ("04531eccd4df4fcb", "e13fca1448ca91ad"),
+    "backfill_formales_place_sha::burgos": ("ec990814f22a6d1b", "66c759b58b7f00cc"),
+    "backfill_formales_place_sha::caceres": ("5d6d4b99ff98fd23", "1b8a1a6b7ed9e860"),
+    "backfill_formales_place_sha::cadiz": ("fb71955f1e327115", "50f08e7d78c5b273"),
+    "backfill_formales_place_sha::cantabria": ("8af3afcc48b4d936", "c5d280b764aaf31b"),
+    "backfill_formales_place_sha::castellon": ("fa763af84f304eb1", "02af30683cb1e814"),
+    "backfill_formales_place_sha::ciudad_real": ("3a825aa135596de9", "d8555eeb0295c820"),
+    "backfill_formales_place_sha::cordoba": ("64558fbad3bf5283", "67d2823a7e842e30"),
+    "backfill_formales_place_sha::cuenca": ("3fc1e3ca32f19811", "4627d518604570fe"),
+    "backfill_formales_place_sha::granada": ("7ae22ca115b0026f", "ca05b32012fe86ab"),
+    "backfill_formales_place_sha::guadalajara": ("d6f9d2eae4bafd2e", "e42cde15df547566"),
+    "backfill_formales_place_sha::huelva": ("07af3f1bff894d5b", "a3637a9ba64cb5ba"),
+    "backfill_formales_place_sha::huesca": ("538755841015758d", "680eb076cded5b9a"),
+    "backfill_formales_place_sha::jaen": ("0c60f30fe8ad9b20", "04cada6c275792d5"),
+    "backfill_formales_place_sha::la_rioja": ("45f4f2b89f9ff786", "4bb126ccac7abcae"),
+    "backfill_formales_place_sha::las_palmas": ("2f0dfec8f50406a7", "d9cdf906cf7283ce"),
+    "backfill_formales_place_sha::leon": ("1f4feec3040736b4", "079c63fabcd2aa06"),
+    "backfill_formales_place_sha::lugo": ("51435d7dddde965c", "615ce283478ce964"),
+    "backfill_formales_place_sha::madrid": ("d29280039e68bda8", "1ec94e9d5b5d263f"),
+    "backfill_formales_place_sha::malaga": ("6e3ecbc02890e579", "19bfffe8e0e3731f"),
+    "backfill_formales_place_sha::melilla": ("01a2d635c300f700", "02802836a623913b"),
+    "backfill_formales_place_sha::ourense": ("fa94275316672821", "e58762839f48f13b"),
+    "backfill_formales_place_sha::palencia": ("6c332fa90f7884b6", "e68199f160b3eb97"),
+    "backfill_formales_place_sha::pontevedra": ("fba357fe9b572a8f", "7a8290b9998b6d1b"),
+    "backfill_formales_place_sha::salamanca": ("62db0bb817ef289b", "50962250b7f16173"),
+    "backfill_formales_place_sha::santa_cruz_tenerife": ("b017cda1daaa815b", "b4d9ff1fad47658b"),
+    "backfill_formales_place_sha::segovia": ("a16355dd0faac66e", "2ad4081b0f0b1ce6"),
+    "backfill_formales_place_sha::sevilla": ("fce76b548a21ff2f", "3fb95cf6c4598401"),
+    "backfill_formales_place_sha::soria": ("92426c0b8a72aada", "773f96564ebd43db"),
+    "backfill_formales_place_sha::teruel": ("7116593554ac626e", "1caee82c876af732"),
+    "backfill_formales_place_sha::toledo": ("248f934313de63f6", "6e6ab5019910c70b"),
+    "backfill_formales_place_sha::valencia": ("68bfc5e1ee939005", "5d19d0e41bb6305e"),
+    "backfill_formales_place_sha::valladolid": ("022f410589a5c91c", "5a47e9ee1cd1f8a3"),
+    "backfill_formales_place_sha::zamora": ("ce195c26b6a43b05", "d3543c9568193264"),
+    "backfill_formales_place_sha::zaragoza": ("bb1377cfb41d8e31", "5ae8728f8e537ba5"),
 }
 
 
@@ -11410,10 +11453,11 @@ def _aplicar_formales_por_provincia(directorio, prefijo_clave, etiqueta):
             clave_hash = prefijo_clave + nombre_fichero
             with _db_lock:
                 fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (clave_hash,)).fetchone()
-            if fila and fila[0] == huella:
+            if fila and _huella_ya_aplicada(clave_hash, fila[0], huella):
                 continue
             datos = json.loads(_gzip.decompress(crudo).decode("utf-8"))
             del crudo
+            PINM.anonimizar_json(datos)     # 29-12-2026: los lotes que llegan por POST pueden traer particulares
             sin_fila = []
             for muni, contratos in datos["municipios"].items():
                 key = clave_municipio(muni, provincia)
@@ -19499,7 +19543,7 @@ def _purgar_nombres_dni():
 _PINM_SETTING = "particulares_inmuebles_version"
 _PINM_LIKE_MENORES = " OR ".join(f"descripcio LIKE '%{w}%'" for w in (
     "dquisici", "dquirir", "ompra", "rrend", "lquil", "rriendo", "ermuta", "xpropia", "ustiprecio", "sufructo",
-    "loguer", "logar", "lienaci", "demanial", "ervidumbre", "uperficie", "esión", "esion", "cupación temporal", "cupacion temporal", "enta", "ender", "najena",
+    "rivativ", "loguer", "logar", "lienaci", "demanial", "ervidumbre", "uperficie", "esión", "esion", "cupación temporal", "cupacion temporal", "enta", "ender", "najena",
     "atastral"))
 
 
