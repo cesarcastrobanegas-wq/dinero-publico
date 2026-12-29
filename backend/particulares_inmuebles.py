@@ -26,9 +26,13 @@ Un contrato entra en la regla si:
     un inmueble, un aprovechamiento del campo, la caza o una sepultura, lo diga como lo diga el título. Los negocios
     (bares, quioscos, puestos de mercado, atracciones...) NO: quien explota un bien público se sigue publicando.
 
+29-12-2026 (caso visto en Almuñécar): también la concesión del USO PRIVATIVO DE UN VIAL (un trozo de calle o de camino
+junto a una casa). Solo si el vial es lo que se cede: un quiosco, un bar o un puesto en la calle siguen a la vista.
+
 Ni este módulo ni sus pruebas imprimen o guardan un nombre: solo recuentos. No importa la web (lo usan también los
 generadores y enmascarar_nif.py).
 """
+import hashlib
 import re
 import unicodedata
 
@@ -38,12 +42,13 @@ except ImportError:
     import reglas_importes as RIMP
 
 # Cambiar VERSION cuando cambie la regla: la web vuelve a repasar una vez todo lo guardado al arrancar
-VERSION = "2026-12-28"
+VERSION = "2026-12-29"
 ETIQUETA = "Particular (persona física)"
 # Traducciones (las mismas que i18n; aquí para que el módulo no dependa de la web)
 ETIQUETA_I18N = {"es": ETIQUETA, "gl": "Particular (persoa física)", "ca": "Particular (persona física)",
                  "eu": "Partikularra (pertsona fisikoa)"}
 DIRECCION_OMITIDA = "[dirección omitida]"
+NOMBRE_OMITIDO = "[nombre omitido]"
 
 CLAVES_NOMBRE = ("empresa", "adjudicatario", "adjudicatari", "adjudicataria", "adj", "beneficiario")
 CLAVES_NIF = ("nif", "nif_adjudicatario", "cif")
@@ -137,6 +142,17 @@ def objeto_es_bien_cedido(objeto, tipo_place=""):
     return not _RE_NEGOCIO.search(t) and bool(_RE_CAMPO.search(t) or _RE_PROPIEDAD.search(t))
 
 
+# ── 1 ter. Uso privativo de un vial (29-12-2026) ─────────────────────────────────────────────────────────────────
+_RE_USO_VIAL = re.compile(r"\buso privativo\W+(?:(?:de|del|un|una|el|la|bien|dominio|publico|municipal|demanial|tramo|parte)"
+                          r"\W+){0,8}(?:vial|viales|camino|callejon|calle)\b")
+
+
+def objeto_es_uso_de_vial(objeto):
+    """¿Se cede el uso privativo de un vial, y no para un negocio?"""
+    t = _plano(objeto)
+    return bool(_RE_USO_VIAL.search(t)) and not (_RE_NEGOCIO.search(t) or _RE_SERVICIO_AJENO.search(t))
+
+
 # ── 2. Adjudicatario: ¿persona física? ───────────────────────────────────────────────────────────────────────────
 # NIF de persona jurídica o entidad (letra inicial) — la E (comunidad de bienes, herencia) NO cuenta como jurídica
 _RE_NIF_JURIDICA = re.compile(r"^(?:ES)?[ABCDFGHJNPQRSUVW]\d{7}[0-9A-J]$")
@@ -176,7 +192,8 @@ def adjudicatario_es_particular(nombre, nif=""):
 
 def es_particular_inmueble(nombre, nif, objeto, tipo_place=""):
     return adjudicatario_es_particular(nombre, nif) and (objeto_es_inmueble(objeto)
-                                                         or objeto_es_bien_cedido(objeto, tipo_place))
+                                                         or objeto_es_bien_cedido(objeto, tipo_place)
+                                                         or objeto_es_uso_de_vial(objeto))
 
 
 # ── 3. Dirección dentro del objeto ───────────────────────────────────────────────────────────────────────────────
@@ -217,6 +234,105 @@ def _quitar_una_direccion(objeto):
     return re.sub(r" {2,}", " ", objeto[:ini].rstrip() + " " + DIRECCION_OMITIDA + objeto[fin:])
 
 
+# ── 3 bis. Nombre dentro del objeto (29-12-2026) ─────────────────────────────────────────────────────────────────
+_NO_CUENTAN = {"del", "los", "las", "don", "dona", "herederos", "herencia", "hermanos", "hnos", "viuda"}
+_RE_PERSONAJE = re.compile(r"(?i)\bcasa natal de(?:\s+\w+)?\s*$")      # la casa natal de alguien ilustre: no es el dueño
+_RE_TRATO = re.compile(r"(?i)(?:\b(?:d|fco|dª|dña|don|doña|mª|m|sr|sra)\b[.ª]*\s*)+$")
+
+
+def quitar_nombre(objeto, nombre):
+    """«Arrendamiento inmueble Ana Pérez Gil para ...» -> «Arrendamiento inmueble [nombre omitido] para ...», si son
+    palabras del adjudicatario: dos o más seguidas, en cualquier orden y con una palabra suelta en medio como mucho."""
+    if not isinstance(objeto, str) or not objeto or not nombre:
+        return objeto
+    propias = {w for w in re.findall(r"\w+", _plano(nombre)) if len(w) > 2 and w not in _NO_CUENTAN}
+    if len(propias) < 2:
+        return objeto
+    pal = [(m.start(), m.end(), _plano(m.group()) in propias, _plano(m.group())) for m in re.finditer(r"\w+", objeto)]
+    tramos, i = [], 0
+    while i < len(pal):
+        if not pal[i][2]:
+            i += 1
+            continue
+        j = i
+        while True:
+            if j + 1 < len(pal) and pal[j + 1][2]:
+                j += 1
+            elif j + 2 < len(pal) and pal[j + 2][2]:
+                j += 2
+            else:
+                break
+        if len({w for _, _, suya, w in pal[i:j + 1] if suya}) >= 2:
+            ini = pal[i][0]
+            trato = _RE_TRATO.search(objeto, 0, ini)
+            if not _RE_PERSONAJE.search(objeto, 0, ini):
+                tramos.append((trato.start() if trato else ini, pal[j][1]))
+        i = j + 1
+    for ini, fin in reversed(tramos):
+        objeto = objeto[:ini] + NOMBRE_OMITIDO + objeto[fin:]
+    return objeto
+
+
+# Títulos que ya estaban guardados con el adjudicatario tapado pero con el nombre dentro del propio título: al no saber
+# ya el nombre, se reconocen por la huella del título entero. {huella: título sin el nombre}
+_TITULOS_CON_NOMBRE = {
+    "0041c01a226876c1d53692fc": "Contracte d'arrendament de la [nombre omitido].",
+    "00d4d08f8953a39601ddca93": "[nombre omitido]:  Compra finques números 5996 y 6009 de ARTES. Notari de MANRESA,DON FRANCISCO DE BORJA MORGADES DE OLIVAR,",
+    "03d4b8f76fb9e97a1c0b4955": "alquiler vivienda Plaza de Españanº3, [nombre omitido]",
+    "2bd65344e8643295e6f62e3c": "ARRENDAMIENTO LOCAL DESTINADO A CONSULTORIO MEDICO EN PATIÑO A FAVOR DE [nombre omitido] (1/9/22 AL 31/12/22)",
+    "2c3985b701f6cccb626a28f4": "[nombre omitido], LLOGUER TERRENY EL VIVER, 1R TRIMESTRE 2022",
+    "2ca0ff6c54ce810375b4197c": "Contrato patrimonial arrendamiento inmuebles [nombre omitido] para aparcamiento de vehículos.",
+    "2e6ef40afe7e899b4c0e5d6f": "[nombre omitido] - Lloguer local C/ Tarragona 39 Maig",
+    "34a2050f83993b4bb9797a93": "X2020002133 ARRENDAMENT [nombre omitido] SETEMBRE 21",
+    "3e498a365cc02e26d3e202bc": "Contrato patrimonial - Arrendamiento inmueble hnos. [nombre omitido] para acopio contenedores municipales.",
+    "41c567862832d8be3c6b7f09": "[nombre omitido] 01/01/21 A 08/04",
+    "486c65abf9db21cf50a34b98": "ARRENDAMIENTO LOCAL DESTINADO A CONSULTORIO MEDICO EN PATIÑO A FAVOR DE [nombre omitido] (1/9/22 AL 31/12/22).",
+    "48bccc0cf28365e96bf881b1": "[nombre omitido], LLOGUER TERRENY RUSTIC EL VIVER, 2T 2022 ( ABRIL A JUNY 22)",
+    "4e4a7dc8db8f33f618c37c99": "Arrendament de la finca [nombre omitido] per a destinar-la a aparcament públic municipal",
+    "506683dba065c378cc514467": "Contrato patrimonial arrendamiento inmuebles [nombre omitido] para aparcamiento de vehículos,",
+    "50e63c0590472c1801cd6325": "Servicio alquiler edificio [nombre omitido] para realización evento de la Aldes",
+    "572aba890d5893387810d28d": "Contrato Mayor - Contrato patrimonial \"Arrendamiento inmueble [nombre omitido] para aparcamiento vehículos\"",
+    "58797b834db696e037a720c7": "Adquisición terrenos junto  a recinto ferial para aparcamiento de vehículos a [nombre omitido], parcela 5.438, pol 036",
+    "5f3ec8083cc8050b6b3efa22": "[nombre omitido], LLOGUER FINCA COLINDANT ESCOLA 21 ABRIL",
+    "6e057cd5bb6ab84f5ba1d07c": "X2020002133 ARRENDAMENT [nombre omitido] JULIOL",
+    "70b48692d1552b5f66810566": "X2020002133 ARRENDAMENT [nombre omitido] 2021 AGOST",
+    "7bc98763bf45bf47299b76b2": "[nombre omitido] - LLOGUER LOCAL C/TARRAGONA AGOST",
+    "7d758995311fdebf2d4917c2": "[nombre omitido] DESEMBRE 2021",
+    "8213f588456be9644ea8f1ec": "Contrato menor de servicio de alquiler nave Paseo de las Huertas &quot;La Fragua&quot; días 26,27 y 28 abril para la recreación de la Batalla a [nombre omitido].",
+    "83ae3c3352d2621019c109e3": "ARRENDAMIENTO LOCAL DESTINADO A CONSULTORIO MEDICO EN PATIÑO A FAVOR DE [nombre omitido] (1/1/23 AL 31/8/27)",
+    "882ccc491bd10c3d89885e16": "X2024002371 [nombre omitido] -LLOGUER SOLAR C.CAPELLES",
+    "8fc3bc863d758c8b8f3ed206": "Contrato patrimonial - arrendamiento inmueble de [nombre omitido], para aparcamiento de vehículos.",
+    "902fe614853a645c4fdab027": "[nombre omitido] - COMPRA VENDA SOLAR C/ LA CREU",
+    "92ae62d1dc869c3a7ae7cd4d": "Contrato Mayor - Contrato patrimonial \"Arrendamiento inmueble [nombre omitido] para aparcamiento vehículos\"",
+    "945f901d6ce865a9751beaf3": "Adjudicacion contrato [nombre omitido] (A la compra) Vivienda de mayores segun albaranes 44, 48, 51 y 52 (presup. 2022)",
+    "9af3c4bbe4658048d386c06c": "[nombre omitido], LLOGUER TERRENYS EL VIVER, 1R TRIMESTRE 2023",
+    "a1a91ee1901c0af5fca99914": "[nombre omitido], LLOGUER TERRENY EL VIVER, ZONA APARCAMENT I RESIDUS, 1T 2024",
+    "a1cc74a2f03ce18850e6c3de": "Contrato menor de servicio de alquiler nave Paseo de las Huertas nº 43 \"La Fragua\" los días 24,25 y 26 abril para la recreación de la Batalla a [nombre omitido], cofinanciado con Diputación AB",
+    "a1f15bb57433350a0f743f73": "Contrato Mayor - Contrato patrimonial \"Arrendamiento inmuebles [nombre omitido] para aparcamiento vehículos\"",
+    "aadda9a3e7cf23a07914df1b": "Adjudicacion contrato [nombre omitido] (A la compra) Vivienda de mayores segun albaran 1 (presup. 2023)",
+    "ad72a50885270e7233312dd0": "[nombre omitido]: LLOGUER NAVERA I AIGUA FESTA DE LA VEREMA",
+    "afd387bba72033b0f0f405d5": "Orden de pedido [nombre omitido] (A la compra) Vivienda de Mayores (Según albaranes !3, 14,15)",
+    "b4a51d709448a4976b50a678": "X2020002133 ARRENDAMENT [nombre omitido] OCTUBRE 21",
+    "b9a99c81cebf5667c594f1e2": "[nombre omitido], LLOGUER TERRENY EL VIVER PER PARQUING, 2T 2023",
+    "c261e40eeab2a55bff7468d2": "ARRENDAMIENTO LOCAL DESTINADO A CONSULTORIO MEDICO EN PATIÑO A FAVOR DE [nombre omitido] (1/1/23 AL 31/8/27)",
+    "cb32f14f345582786e914e1b": "[nombre omitido], LLOGUER TERRENYS EL VIVER, 4T 2024",
+    "cb3d7de08445b129fa40a41e": "arrendamiento inmueble Plaza de España nº 4 1ºC [nombre omitido], adjudicación directa",
+    "d4eaff910d65986ac5702f35": "[nombre omitido] - Lloguer local C/ Tarragona 39 baix",
+    "dd5306e45279dbf33ff7d5c9": "ARRENDAMIENTO LOCAL DESTINADO A CONSULTORIO MEDICO EN PATIÑO A FAVOR DE [nombre omitido], DEL 1/1/22 AL 31/8/22.",
+    "e3280d73cfb0b3c696d2d433": "Arrendamiento inmueble de hermanos [nombre omitido] para aparcamiento vehículos.",
+    "ebad30bb20a89c2424f1fb99": "Contrato menor de servicio de alquiler nave Paseo de las Huertas nº 43 &quot;La Fragua&quot; los días 25,26 y 27 abril para la recreación de la Batalla a [nombre omitido], cofinanciado con Diputación AB",
+    "ec01a62de0b65f093a94f84c": "Contrato Mayor - Contrato patrimonial \"Arrendamiento inmueble [nombre omitido] para aparcamiento vehículos\"",
+    "f1b5af6e6f3de54224d666ad": "[nombre omitido], LLOGUER TERRENY EL VIVER, 3T 2022",
+    "f82f93c6803d79ffc926c1f2": "Contracte [nombre omitido] redacció memòria adquisició immoble per a Gimnas Pla Inversions 2022",
+}
+
+
+def _titulo_sin_nombre(objeto):
+    if not isinstance(objeto, str) or not objeto:
+        return objeto
+    return _TITULOS_CON_NOMBRE.get(hashlib.sha256(objeto.encode("utf-8")).hexdigest()[:24], objeto)
+
+
 # ── 4. Aplicar a un contrato (dict) o a un JSON entero ───────────────────────────────────────────────────────────
 def _campo(d, claves):
     for k in claves:
@@ -236,7 +352,7 @@ def anonimizar_contrato(d, objeto_padre=""):
         # Ya anonimizado: que no quede la dirección (un repaso anterior con otra versión de la regla)
         ko, objeto = _campo(d, CLAVES_OBJETO)
         if ko:
-            nuevo = quitar_direccion(objeto)
+            nuevo = _titulo_sin_nombre(quitar_direccion(objeto))
             if nuevo != objeto:
                 d[ko] = nuevo
                 return True
@@ -255,7 +371,7 @@ def anonimizar_contrato(d, objeto_padre=""):
         if k in d and d[k]:
             d[k] = ""
     if ko:
-        d[ko] = quitar_direccion(objeto)
+        d[ko] = _titulo_sin_nombre(quitar_direccion(quitar_nombre(objeto, nombre)))
     d["particular_inmueble"] = True
     return True
 
@@ -282,8 +398,8 @@ def anonimizar_json(o):
 # leerlas: un verbo y un bien dentro del MISMO texto entre comillas. Lo que pasa el filtro se mira con la regla de verdad.
 _RE_CRUDO = re.compile(
     r'(?i)"[^"]{0,400}?(?:adquisici|adquirir|compra|arrend|alquil|arriendo|permuta|expropia|justiprecio|usufructo|'
-    r'servidumbre|superficie|lloguer|llogar|compravenda|alienaci|venda|demanial|cesi[oó]n|ocupaci[oó]n temporal|venta|vender|enajena)[^"]{0,400}?'
-    r'(?:inmueble|finca|solar|terreno|parcela|vivienda|casa|edific|nave|piso|bajo|garaje|cochera|corral|pajar|huert|'
+    r'servidumbre|superficie|lloguer|llogar|compravenda|alienaci|venda|demanial|cesi[oó]n|ocupaci[oó]n temporal|venta|vender|enajena|privativ)[^"]{0,400}?'
+    r'(?:vial|camino|calle|inmueble|finca|solar|terreno|p[aà]rcel|ap[ií]col|vivienda|casa|edific|nave|piso|bajo|garaje|cochera|corral|pajar|huert|'
     r'finques|parcel|terreny|habitatge|nau|immoble|garatge|ejido|dehesa|monte|pasto|coto|cortijo|caser|caza|'
     r'cineg|corzo|jabal|cultivo|agr[ií]cola|agrari|labor|corcho|leña|madera|pinar|olivar|colmen|prado|tierra|sobrante|'
     r'pante[oó]n|sepult|nicho|n[ií]nxol|columbari|funerari|enterramiento|cueva|almac|trastero|aparcamiento|local|r[uú]stica|urbana|indivisa|m2|m²|metros|hect|catastral|bien)')
