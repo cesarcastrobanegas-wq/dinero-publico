@@ -4454,3 +4454,35 @@ msgstr "Hem rebut la teva sol·licitud d'informe de contractació pública per a
 
 msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en 2 o 3 días laborables."
 msgstr "Gràcies. Hem rebut la teva sol·licitud i t'enviarem l'informe al teu correu en 2 o 3 dies laborables."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "{n} licitaciones abiertas ahora en {lugar}"
+msgstr "{n} licitacions obertes ara a {lugar}"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "1 licitación abierta ahora en {lugar}"
+msgstr "1 licitació oberta ara a {lugar}"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Es la provincia donde más contratos tiene esta empresa."
+msgstr "És la província on aquesta empresa té més contractes."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Cada una con su plazo, su presupuesto y el enlace oficial."
+msgstr "Cadascuna amb el seu termini, el seu pressupost i l'enllaç oficial."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver las {n} licitaciones"
+msgstr "Veure les {n} licitacions"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver la licitación"
+msgstr "Veure la licitació"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?"
+msgstr "Les prefereixes en un PDF, amb qui guanya i quant abaixa l'oferta?"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "También se suma por día de qué tipo de sitio llega cada visita (Google, una red social, directamente u otros) y por qué tipo de página entra. No se guarda la dirección de la página de la que se viene. Para no contar dos veces la misma visita se usa, solo en la memoria del servidor, un resumen de la dirección IP y del navegador hecho con una clave aleatoria que cambia cada día; se borra tras 30 minutos sin actividad."
+msgstr "També se suma per dia de quin tipus de lloc arriba cada visita (Google, una xarxa social, directament o altres) i per quin tipus de pàgina entra. No es desa l'adreça de la pàgina d'on es ve. Per no comptar dues vegades la mateixa visita s'utilitza, només a la memòria del servidor, un resum de l'adreça IP i del navegador fet amb una clau aleatòria que canvia cada dia; s'esborra després de 30 minuts sense activitat."

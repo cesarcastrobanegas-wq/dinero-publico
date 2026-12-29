@@ -4435,3 +4435,35 @@ msgstr "Kontratazio publikoaren txosten-eskaera jaso dugu. Datuak: {datos}. 2 ed
 
 msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en 2 o 3 días laborables."
 msgstr "Eskerrik asko. Zure eskaera jaso dugu, eta 2 edo 3 laneguneko epean bidaliko dizugu txostena posta elektronikoz."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "{n} licitaciones abiertas ahora en {lugar}"
+msgstr "Orain irekitako lizitazioak: {n} ({lugar})"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "1 licitación abierta ahora en {lugar}"
+msgstr "Orain irekitako lizitazioak: 1 ({lugar})"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Es la provincia donde más contratos tiene esta empresa."
+msgstr "Enpresa honek kontratu gehien dituen probintzia da."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Cada una con su plazo, su presupuesto y el enlace oficial."
+msgstr "Bakoitza bere epearekin, aurrekontuarekin eta esteka ofizialarekin."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver las {n} licitaciones"
+msgstr "Ikusi lizitazioak ({n})"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver la licitación"
+msgstr "Ikusi lizitazioa"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?"
+msgstr "PDF batean nahiago dituzu, nork irabazten duen eta eskaintza zenbat jaisten den jakiteko?"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "También se suma por día de qué tipo de sitio llega cada visita (Google, una red social, directamente u otros) y por qué tipo de página entra. No se guarda la dirección de la página de la que se viene. Para no contar dos veces la misma visita se usa, solo en la memoria del servidor, un resumen de la dirección IP y del navegador hecho con una clave aleatoria que cambia cada día; se borra tras 30 minutos sin actividad."
+msgstr "Egunero batzen da, halaber, bisita bakoitza zer gune motatatik iristen den (Google, sare sozial bat, zuzenean edo beste batzuk) eta zer orri motatatik sartzen den. Ez da gordetzen aurreko orriaren helbidea. Bisita bera bi aldiz ez zenbatzeko, IP helbidearen eta nabigatzailearen laburpen bat erabiltzen da, zerbitzariaren memorian soilik, egunero aldatzen den ausazko gako batekin egina; jarduerarik gabeko 30 minuturen ondoren ezabatzen da."

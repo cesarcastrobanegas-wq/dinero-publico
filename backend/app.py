@@ -22238,6 +22238,36 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     var dpAuto = navigator.webdriver === true || /headless/i.test(navigator.userAgent || '')
       || Array.prototype.some.call(dpMarcas, function(m) {{ return /headless/i.test(m.brand || ''); }});
     dpEvento(dpAuto ? 'vista_auto' : 'vista');
+    // 29-12-2026: de qué TIPO de sitio llega la visita y por qué TIPO de página entra. Se decide aquí, en el navegador, y
+    // solo se envían esas dos palabras («origen:google:empresa»): nunca la dirección de la que viene ni la de la página.
+    // 'sigue' = ha llegado desde otra página de esta web; 'leida' = 10 segundos a la vista y algún gesto.
+    var dpGestoHecho = false;
+    function dpOrigen() {{
+      var ref = '', q = new URLSearchParams(location.search), utm = (q.get('utm_source') || '').toLowerCase();
+      try {{ ref = document.referrer ? new URL(document.referrer).hostname.toLowerCase() : ''; }} catch (e) {{ ref = 'otro'; }}
+      if (ref === location.hostname) return 'sigue';
+      var red = [
+        ['google', /^google|(^|\\.)google\\.[a-z.]+$|googlequicksearchbox/], ['instagram', /^(instagram|ig)$|(^|\\.)instagram\\.com$|instagram\\.android/],
+        ['facebook', /^(facebook|fb)$|(^|\\.)(facebook|fb)\\.com$|facebook\\.(katana|lite|orca)/],
+        ['linkedin', /^linkedin$|(^|\\.)linkedin\\.com$|(^|\\.)lnkd\\.in$|linkedin\\.android/],
+        ['x', /^(x|twitter)$|(^|\\.)(x|twitter)\\.com$|^t\\.co$|twitter\\.android/]];
+      function cual(txt) {{ for (var i = 0; i < red.length; i++) {{ if (red[i][1].test(txt)) return red[i][0]; }} return ''; }}
+      var o = (utm && cual(utm)) || (ref && cual(ref)) || (q.has('gclid') ? 'google' : q.has('fbclid') ? 'facebook' : '')
+        || (utm || ref ? 'otros' : 'directo');
+      var p = location.pathname.replace(/^\\/(gl|ca|eu)(?=\\/|$)/, '') || '/';
+      var t = p === '/' ? (q.has('muni') ? 'municipio' : q.has('q') ? 'otras' : 'portada')
+        : /^\\/empresa\\//.test(p) ? 'empresa' : /^\\/entidad/.test(p) ? 'organismo'
+        : /^\\/(convocatorias|licitaciones)/.test(p) ? 'licitaciones' : /^\\/informe-gratis/.test(p) ? 'informe'
+        : /^\\/rankings?/.test(p) ? 'rankings' : /^\\/casos/.test(p) ? 'casos' : 'otras';
+      return 'origen:' + o + ':' + t;
+    }}
+    if (!dpAuto) {{
+      try {{ dpEvento(dpOrigen()); }} catch (e) {{}}
+      var dpVisible = 0, dpReloj = setInterval(function() {{
+        if (document.visibilityState === 'visible') dpVisible++;
+        if (dpVisible >= {_ORIGEN_LEIDA_S} && dpGestoHecho) {{ clearInterval(dpReloj); dpEvento('leida'); }}
+      }}, 1000);
+    }}
     // 26-12-2026: clics en los enlaces marcados con data-dp-evento, en TODAS las páginas (antes solo en la portada: los
     // del recuadro del informe gratis no se contaban).
     document.addEventListener('click', function(e) {{
@@ -22251,10 +22281,11 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     function dpGesto(e) {{
       if (!e.isTrusted) return;
       dpGestos.forEach(function(g) {{ window.removeEventListener(g, dpGesto, true); }});
+      dpGestoHecho = true;
       if (dpAuto) return;
       dpEvento('gesto');
       var dpVistos = {{}};
-      Array.prototype.forEach.call(document.querySelectorAll('[data-dp-evento^="informe_gratis_"]'), function(a) {{
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dp-evento^="informe_gratis_"],[data-dp-evento="ficha_licitaciones"]'), function(a) {{
         var n = a.getAttribute('data-dp-evento');
         if (n !== 'informe_gratis_menu' && !dpVistos[n]) {{ dpVistos[n] = 1; dpEvento('visto_' + n); }}
       }});
@@ -27766,8 +27797,10 @@ _PORTADA_EMPRESAS_EVENTOS = (("portada_licitaciones", "Botón «Ver las licitaci
                              ("portada_aviso", "Botón «Avisarme de las de mi sector»"),
                              ("portada_piloto", "Botón «Pide gratis un informe de muestra»"))
 # 26-12-2026 (encargo de César): clics hacia /informe-gratis, según de dónde salen.
+_ORIGEN_LEIDA_S = 10          # segundos a la vista, con algún gesto, para dar una página por leída (ver _ORIGENES)
 _INFORME_GRATIS_EVENTOS = (("informe_gratis_portada", "Portada: bloque de arriba"),
-                           ("informe_gratis_empresa", "Aviso en las fichas de empresa"),
+                           ("informe_gratis_empresa", "Fichas de empresa: enlace al informe"),
+                           ("ficha_licitaciones", "Fichas de empresa: botón «Ver las licitaciones» (va a la lista)"),
                            ("informe_gratis_conv", "Aviso de arriba en convocatorias"),
                            ("informe_gratis_conv_fin", "Aviso del final de la lista de convocatorias"),
                            ("informe_gratis_sector", "Aviso en las páginas de sector y provincia"),
@@ -33015,6 +33048,7 @@ def render_aviso_legal_html():
   <p>{_t("Puedes aceptar o rechazar estas cookies en cualquier momento desde el enlace <b>«Preferencias de cookies»</b> en el pie de página de cualquier página del sitio — rechazarlas no impide usar la web con normalidad, solo desactiva las estadísticas y la publicidad.")}</p>
   <p>{_t('Más información sobre cómo Google usa los datos en sitios que utilizan sus servicios de publicidad: <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">Cómo usa Google los datos de los sitios o las apps que utilizan sus servicios</a>.')}</p>
   <p>{_t("Aparte de lo anterior, el sitio lleva un recuento propio de visitas que no usa cookies ni guarda direcciones IP completas. Para detectar rastreadores abusivos se guarda, sumada por día, la red de cada visita: la dirección IP recortada a su bloque (por ejemplo, 192.0.2.0/24). De los días ya cerrados solo se conservan las 100 redes con más tráfico, durante 30 días. Para no contar dos veces al mismo visitante se calcula una huella a partir de la dirección IP y del navegador, mezclada con una clave aleatoria que se destruye cada semana junto con las huellas. Del resto solo se conservan sumas (visitas por día y por semana).")}</p>
+  <p>{_t("También se suma por día de qué tipo de sitio llega cada visita (Google, una red social, directamente u otros) y por qué tipo de página entra. No se guarda la dirección de la página de la que se viene. Para no contar dos veces la misma visita se usa, solo en la memoria del servidor, un resumen de la dirección IP y del navegador hecho con una clave aleatoria que cambia cada día; se borra tras 30 minutos sin actividad.")}</p>
 
   <h2 id="contacto">{_t("Contacto")}</h2>
   <a class="contact-btn" href="mailto:contacto@dinero-publico.com">✉ contacto@dinero-publico.com</a>
@@ -33570,12 +33604,11 @@ def _informe_gratis_url(provincia="", sector="", nif=""):
 
 
 def _informe_gratis_recuadro_html(provincia="", sector="", nif="", desde="sector"):
-    """Aviso con el botón al formulario (provincia y sector puestos). `desde` = página en la que sale: "empresa", "conv",
+    """Aviso con el botón al formulario (provincia y sector puestos). `desde` = página en la que sale: "conv",
     "conv_fin" (final de la lista de convocatorias) o "sector"; cada una cuenta sus clics aparte (28-12-2026)."""
     if not INFORME_GRATIS_ACTIVO:
         return ""
-    pregunta = {"empresa": _t("¿Es tu empresa?"),
-                "conv_fin": _t("¿No has encontrado lo que buscas?")}.get(desde) or _t("¿Tienes una empresa?")
+    pregunta = _t("¿No has encontrado lo que buscas?") if desde == "conv_fin" else _t("¿Tienes una empresa?")
     nofollow = ' rel="nofollow"' if _empresa_nif(nif) else ""
     css = "" if desde == "conv_fin" else _IG_RECUADRO_CSS         # el del final va detrás del de arriba, que ya lo trae
     return (f'{css}<div class="ig-recuadro"><p><b>{pregunta}</b>'
@@ -33583,6 +33616,67 @@ def _informe_gratis_recuadro_html(provincia="", sector="", nif="", desde="sector
             f'<span class="ig-acc"><a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector, nif))}"{nofollow} '
             f'data-dp-evento="informe_gratis_{desde}">{_t("Pedir el informe gratis")} →</a>'
             f'{_informe_gratis_ejemplo_html()}</span></div>')
+
+
+# 29-12-2026 (encargo de César): en la ficha de empresa, en vez del bloque azul del informe gratis («¿Es tu empresa?»: 0
+# clics en 1.108 fichas, lejos del principio en el móvil y tapado por el aviso de cookies), un dato útil para cualquiera
+# que mire la ficha, justo bajo el nombre: cuántas licitaciones hay abiertas en la provincia de la empresa, con el enlace
+# al informe debajo. Sin colores de anuncio. Va en el flujo de la página y mide poco: en el móvil se ve entero sin bajar.
+_LIC_FICHA_CSS = """<style>.lic-ficha{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:0 0 16px;padding:12px 16px;
+border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;background:var(--surface);line-height:1.4}
+.lic-ficha p{margin:0;flex:1 1 300px;font-size:14.5px}.lic-ficha p b{display:block;font-size:16.5px;line-height:1.3}
+.lic-ficha a.lic-ver{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 18px;box-sizing:border-box;
+border-radius:8px;background:var(--accent);color:#fff;font-weight:700;font-size:15px;text-decoration:none}
+.lic-ficha .lic-pdf{flex:1 0 100%;font-size:13.5px}.lic-ficha .lic-pdf a{display:inline-block;padding:4px 0}
+@media (max-width:560px){.lic-ficha{padding:10px 12px;gap:7px}.lic-ficha p{flex-basis:100%}.lic-ficha a.lic-ver{width:100%}}</style>"""
+_LIC_PROVINCIA_TTL = 300
+_lic_provincia_memo = {"ts": 0.0, "n": {}}
+
+
+def _licitaciones_abiertas_por_provincia():
+    """{provincia: licitaciones abiertas ahora}, con las mismas condiciones que /convocatorias; "" es toda España. Una
+    sola consulta cada 5 minutos para todas las fichas (se piden decenas de miles al día). {} si falla."""
+    m = _lic_provincia_memo
+    if time.time() - m["ts"] < _LIC_PROVINCIA_TTL:
+        return m["n"]
+    m["ts"] = time.time()                   # antes de consultar: las demás peticiones usan mientras lo que había
+    try:
+        where, args = _conv_filtro_licitaciones({})
+        with _db_lock:
+            filas = _db.execute(f"SELECT provincia, count(*) FROM licitaciones WHERE {' AND '.join(where)} "
+                                "GROUP BY provincia", args).fetchall()
+        n = {pv: k for pv, k in filas if pv}
+        n[""] = sum(k for _pv, k in filas)
+        m["n"] = n
+    except Exception as e:
+        print(f"[ficha] licitaciones por provincia: {type(e).__name__}: {e}", flush=True)
+    return m["n"]
+
+
+def _licitaciones_ficha_html(provincia="", sector="", nif=""):
+    """Aviso de la ficha de empresa: licitaciones abiertas en su provincia (o en toda España) y, debajo, el informe."""
+    cuantas, lugar = _licitaciones_abiertas_por_provincia(), _ig_provincia_etiqueta(provincia)
+    n = cuantas.get(provincia, 0) if lugar else 0
+    if n:
+        ruta, detalle = f"/convocatorias?zona=p:{provincia}", _t("Es la provincia donde más contratos tiene esta empresa.")
+    else:
+        n, lugar, ruta = cuantas.get("", 0), _t("toda España"), "/convocatorias"
+        detalle = _t("Cada una con su plazo, su presupuesto y el enlace oficial.")
+    if not n:
+        return ""
+    if n == 1:
+        titulo, boton = _t("1 licitación abierta ahora en {lugar}").format(lugar=lugar), _t("Ver la licitación")
+    else:
+        titulo = _t("{n} licitaciones abiertas ahora en {lugar}").format(n=fmt_num(n), lugar=lugar)
+        boton = _t("Ver las {n} licitaciones").format(n=fmt_num(n))
+    informe = ""
+    if INFORME_GRATIS_ACTIVO:
+        nofollow = ' rel="nofollow"' if _empresa_nif(nif) else ""
+        informe = (f'<span class="lic-pdf">{_t("¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?")} '
+                   f'<a href="{esc(_informe_gratis_url(provincia, sector, nif))}"{nofollow} '
+                   f'data-dp-evento="informe_gratis_empresa">{_t("Pedir el informe gratis")}</a></span>')
+    return (f'{_LIC_FICHA_CSS}<div class="lic-ficha"><p><b>{esc(titulo)}</b>{detalle}</p>'
+            f'<a class="lic-ver" href="{esc(ruta)}" data-dp-evento="ficha_licitaciones">{boton}</a>{informe}</div>')
 
 
 def _informe_gratis_empresa_nombre(nif):
@@ -36358,6 +36452,7 @@ def _render_empresa(con, ident, qs):
     body = f"""<div class="static-page empresa-ficha">
   <h1>{esc(nombre)}</h1>
   {nif_html}
+  {_licitaciones_ficha_html(ig_provincia, ig_sector, nif)}
   <div class="stats-row">
     <div class="stat"><span>{fmt_num(n_f)}</span>{_t("Contratos formales")}</div>
     <div class="stat"><span>{fmt_num(n_m)}</span>{_t("Contratos menores")}</div>
@@ -36365,7 +36460,6 @@ def _render_empresa(con, ident, qs):
     <div class="stat"><span>{fmt_num(len(organos))}</span>{_t("Órganos contratantes")}</div>
   </div>
   {var_html}{aviso_nombre}
-  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, nif, desde="empresa")}
   <div class="cm-base-nota">{_t("Datos oficiales de los portales de contratación (PLACE, PSCP, BORM, KontratazioA y los de cada ayuntamiento). Los importes van con la base que publica cada fuente (con o sin IVA, se indica en cada fila) y no se convierten. Las sumas no incluyen los contratos sin importe publicado ni los importes que la fuente publica con un error evidente.")}
   {_t("Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}».").format(columna=_empresa_base_txt(base_pct))}</div>
   <h2>{_t("Órgano de administración")}</h2>
@@ -38415,6 +38509,119 @@ _VISITAS_EVENTOS["gesto"] = "gesto"
 _VISITAS_EVENTOS.update({"visto_" + k: "visto_" + k for k, _etiqueta in _INFORME_GRATIS_EVENTOS})
 
 
+# ── Origen de las visitas (29-12-2026, encargo de César: «que no me vuelva a confundir») ──
+# El 28-12 el panel dio 1.220 «personas con JavaScript» que eran casi todas programas: una página por visita, el mismo
+# ritmo de madrugada y con gestos imitados. Aquí cada VISITA (entrar desde fuera y seguir hasta 30 minutos sin actividad)
+# se suma UNA vez, por origen, tipo de página de entrada y clase:
+#   gente    = pasó de una página a otra de la web; o una sola página, leída (10 s a la vista y algún gesto), de día y
+#              llegando de un buscador o una red social;
+#   dudosa   = una sola página leída, de día, pero sin origen conocido (directo u otros);
+#   programa = una sola página sin leer, o una sola página de madrugada (1:00-7:00), o más páginas de las que ve alguien.
+# Es una estimación: nadie puede asegurarlo sin identificar a la gente, y no se quiere. En la base solo quedan sumas por
+# día. Para saber si una página es de la misma visita hay, solo en memoria, un resumen de IP y navegador con una clave al
+# azar que cambia cada día; se borra a los 30 minutos. El navegador dice «google», no la dirección de la que viene.
+_ORIGENES = (("google", "Google"), ("facebook", "Facebook"), ("linkedin", "LinkedIn"), ("instagram", "Instagram"), ("x", "X"),
+             ("directo", "Directo (sin origen: marcador, app, WhatsApp…)"), ("otros", "Otros (Bing, otras webs…)"))
+_ORIGEN_PAGINAS = (("portada", "Portada"), ("municipio", "Ficha de municipio"), ("empresa", "Ficha de empresa"),
+                   ("organismo", "Ficha de otro organismo"), ("licitaciones", "Licitaciones y convocatorias"),
+                   ("informe", "Informe gratis"), ("rankings", "Rankings"), ("casos", "Casos"), ("otras", "Otras"))
+_ORIGEN_CLASES = (("gente", "Parecen personas"), ("dudosa", "Dudosas"), ("programa", "Parecen programas"))
+_ORIGEN_EVENTOS = {f"origen:{o}:{t}": (o, t) for o, _e in _ORIGENES for t, _e2 in _ORIGEN_PAGINAS}
+_ORIGEN_VISITA_S = 1800
+_ORIGEN_MIN_ENTRE_PAGINAS_S = 2          # dos páginas en menos de 2 s: no las ha leído nadie
+_ORIGEN_MAX_PAGINAS = 80
+_ORIGEN_MAX_VISITAS = 20000
+_origen_estado = {"dia": "", "sal": b"", "visitas": {}, "limpieza": 0.0}
+_VISITAS_EVENTOS.update({k: "origen" for k in _ORIGEN_EVENTOS}, sigue="origen", leida="origen")
+
+
+def _origen_clase(v):
+    if v["paginas"] > _ORIGEN_MAX_PAGINAS:
+        return "programa"
+    if v["paginas"] >= 2:
+        return "gente"
+    if not v["leida"] or v["noche"]:
+        return "programa"
+    return "dudosa" if v["origen"] in ("directo", "otros") else "gente"
+
+
+def _origen_anotar(environ, tipo, ahora, ahora_s=None):
+    """Suma la visita, o la cambia de clase si se ve que es de otra. Hay que tener _visitas_lock."""
+    ahora_s = time.time() if ahora_s is None else ahora_s
+    e, dia = _origen_estado, ahora.strftime("%Y-%m-%d")
+    if e["dia"] != dia:
+        e.update(dia=dia, sal=os.urandom(16), visitas={}, limpieza=ahora_s)
+    elif ahora_s - e["limpieza"] >= 60:
+        e["visitas"] = {k: v for k, v in e["visitas"].items() if ahora_s - v["ultima"] < _ORIGEN_VISITA_S}
+        e["limpieza"] = ahora_s
+    _red, ip = _visitas_red(environ)
+    clave = hashlib.blake2b(f"{ip}|{environ.get('HTTP_USER_AGENT', '')}".encode("utf-8", "replace"), key=e["sal"],
+                            digest_size=8).digest()
+    v = e["visitas"].get(clave)
+    if v and ahora_s - v["ultima"] >= _ORIGEN_VISITA_S:
+        v = None
+
+    def suma(clase, n):
+        _visitas_pend.setdefault((dia, "origen", f"{clase}|{v['origen']}|{v['pagina']}"), [0, 0, 0, 0.0])[0] += n
+    if tipo in _ORIGEN_EVENTOS:
+        if v:                              # ha vuelto a entrar desde fuera (o recargado): es la misma visita
+            v["ultima"] = ahora_s
+            return
+        if len(e["visitas"]) >= _ORIGEN_MAX_VISITAS:
+            return
+        origen, pagina = _ORIGEN_EVENTOS[tipo]
+        v = e["visitas"][clave] = {"origen": origen, "pagina": pagina, "noche": 1 <= ahora.hour < 7, "leida": False,
+                                   "paginas": 1, "ultima": ahora_s}
+        suma(_origen_clase(v), 1)
+        return
+    if not v:                              # la visita empezó hace más de 30 minutos o antes de un reinicio
+        return
+    antes = _origen_clase(v)
+    if tipo == "leida":
+        v["leida"] = True
+    elif ahora_s - v["ultima"] >= _ORIGEN_MIN_ENTRE_PAGINAS_S:
+        v["paginas"] += 1
+    v["ultima"] = ahora_s
+    if _origen_clase(v) != antes:
+        suma(antes, -1)
+        suma(_origen_clase(v), 1)
+
+
+def _origen_html(filas, tabla, num, pct):
+    """Panel → Visitas: visitas por día, por origen y por página de entrada, separando personas y programas."""
+    dias, por_o, por_p, cruce = {}, {}, {}, collections.Counter()
+    for dia, clase, nombre, n, *_r in filas:
+        if clase != "origen" or nombre.count("|") != 2:
+            continue
+        cl, o, p = nombre.split("|")
+        for d, k in ((dias, dia), (por_o, o), (por_p, p)):
+            d.setdefault(k, collections.Counter())[cl] += n or 0
+        if cl == "gente":
+            cruce[o, p] += n or 0
+    clases = [c for c, _e in _ORIGEN_CLASES]
+    cab = [e for _c, e in _ORIGEN_CLASES]
+    fila = lambda et, c: [et] + [num(c.get(k, 0)) for k in clases] + [num(sum(c.values())),
+                                                                       pct(c.get("programa", 0), sum(c.values()))]
+    cab_t = cab + ["Total", "Programas"]
+    total_o = lambda o: sum(cruce[o, p] for p, _e in _ORIGEN_PAGINAS)
+    return (tabla("Visitas: ¿personas o programas?", ["Día"] + cab_t,
+                  [fila(d, c) for d, c in sorted(dias.items(), reverse=True)],
+                  "<b>Mira esta tabla primero.</b> Cada visita cuenta una vez. «Parecen personas»: han pasado de una página "
+                  "a otra, o han leído una (10 segundos y algún gesto) llegando de un buscador o una red. «Dudosas»: han leído "
+                  "una sola página y no se sabe de dónde vienen. «Parecen programas»: una sola página sin leer, o de "
+                  "madrugada (de 1:00 a 7:00). Es una estimación: alguna persona rápida o que lee de noche cae en "
+                  "«programas». Solo sumas: ni IP ni la dirección de la que vienen.")
+            + tabla("De dónde vienen", ["Origen"] + cab_t, [fila(esc(et), por_o.get(o, {})) for o, et in _ORIGENES] if dias else [],
+                    "Muchas aplicaciones no dicen de dónde viene la visita: parte de «Directo» es de WhatsApp, del correo o de "
+                    "las propias redes.")
+            + tabla("Por qué página entran", ["Página"] + cab_t,
+                    [fila(esc(et), por_p.get(p, {})) for p, et in _ORIGEN_PAGINAS] if dias else [])
+            + tabla("Solo las que parecen personas: origen y página de entrada",
+                    ["Origen"] + [esc(et) for _p, et in _ORIGEN_PAGINAS] + ["Total"],
+                    [[esc(et)] + [num(cruce[o, p]) for p, _e in _ORIGEN_PAGINAS] + [num(total_o(o))]
+                     for o, et in _ORIGENES] if dias else []))
+
+
 def _visitas_semana(cuando=None):
     """Semana ISO ("2026-W42", de lunes a domingo) de un momento, por defecto ahora en hora peninsular."""
     iso = (cuando or _ahora_madrid()).isocalendar()
@@ -38507,6 +38714,10 @@ def _visitas_evento(environ, tipo):
             with _visitas_lock:
                 _visitas_pend.setdefault((dia, "evento", "frenado"), [0, 0, 0, 0.0])[0] += 1
             return False
+        if nombre == "origen":
+            with _visitas_lock:
+                _origen_anotar(environ, tipo, ahora)
+            return True
         huella = _visitas_huella(environ, semana) if tipo in ("app", "vista", "vista_auto") else None
         with _visitas_lock:
             if tipo == "vista" and _vista_auto_emparejar(environ, (dia, semana, huella)):
@@ -38793,7 +39004,7 @@ def _visitas_pagina(qs, autorizado=False):
     _js = lambda v, k: num(v["evento"].get(k, 0)) if v["evento"].get("vista_js") else "–"
     _gesto = lambda v: num(v["evento"]["gesto"]) if v["evento"].get("gesto") else "–"
     personas_html = tabla(
-        "Personas por día", ["Día", "Visitantes con JavaScript (personas, aprox.)", "Páginas vistas con JavaScript",
+        "Navegadores que ejecutan la página, por día", ["Día", "Visitantes con JavaScript (personas y programas)", "Páginas vistas con JavaScript",
                              "Páginas en las que alguien ha tocado algo", "Páginas vistas en la app instalada",
                              "Instalaciones de la app", "Descargas de datos"],
         [[d, num(v["visitantes_js"]) if v["evento"].get("vista_js") else "–", _js(v, "vista_js"), _gesto(v),
@@ -38801,10 +39012,10 @@ def _visitas_pagina(qs, autorizado=False):
           num(v["evento"].get("descarga_persona", 0))
           + (f' (+{num(v["evento"]["descarga_bot"])} de bots)' if v["evento"].get("descarga_bot") else "")]
          for d, v in sorted(por_dia.items(), reverse=True)],
-        "Esta es la tabla que vale para saber cuánta gente entra. «Con JavaScript»: navegadores que además ejecutan la "
+        "OJO: aquí también hay programas (el 28-12-2026, casi todos). Para saber cuánta gente entra, la primera tabla. «Con JavaScript»: navegadores que además ejecutan la "
         "página (avisan con /api/evento, sin cookies; desde el 18-12-2026, «–» antes). «Alguien ha tocado algo»: páginas "
-        "en las que se ha movido el ratón, tocado la pantalla, bajado o tecleado (desde el 28-12-2026); es la cifra más "
-        "segura, porque un programa casi nunca lo hace. El 18, el 19 y el 20-12-2026 todavía no se descontaba bien un "
+        "en las que se ha movido el ratón, tocado la pantalla, bajado o tecleado (desde el 28-12-2026). Hay "
+        "programas que imitan esos gestos. El 18, el 19 y el 20-12-2026 todavía no se descontaba bien un "
         "navegador automático y casi todas esas «vistas» son suyas. El día de hoy va en curso.")
     dias_html = tabla(
         "Tráfico por día (casi todo, programas)",
@@ -38868,7 +39079,7 @@ def _visitas_pagina(qs, autorizado=False):
         f'<p class="n">Últimos {dias} días (<a href="?dias=7">7</a> · '
         f'<a href="?dias=30">30</a> · <a href="?dias=90">90</a>). '
         f'Bytes servidos: {_visitas_tamano(tot_p)} a lo que parece un navegador y {_visitas_tamano(tot_b)} a bots declarados '
-        f'(<b>{pct(tot_b, tot_b + tot_p)}</b> del total).</p>' + personas_html + ig_html + dias_html + app_html + semanas_html
+        f'(<b>{pct(tot_b, tot_b + tot_p)}</b> del total).</p>' + _origen_html(filas, tabla, num, pct) + personas_html + ig_html + dias_html + app_html + semanas_html
         + ranking("bot", "Bots por nombre", "Rastreador", 40)
         + ranking("ruta_bot", "Rutas que más piden los bots", "Ruta (sin valores)")
         + ranking("bot_ruta", "Qué páginas pide cada bot", "Bot y ruta (sin valores)", 40,
