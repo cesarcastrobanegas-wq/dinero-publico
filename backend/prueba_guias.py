@@ -107,8 +107,9 @@ def parte_b():
                       HTTPS_PROXY="http://127.0.0.1:9", I18N_PUBLICADOS="gl,ca,eu", DINERO_HILOS_EN_POST_FORK="1")
     import app
 
+    app.ADSENSE_CLIENT_ID = "ca-pub-de-prueba"     # retirado el 29-12-2026: se rellena solo para esta prueba
     app.ADSENSE_SLOT_ID = "1234567890"     # para que _ad_banner_html pinte el <ins> y se vea dónde sale
-    script = f"adsbygoogle.js?client={app.ADSENSE_CLIENT_ID}"
+    script = "adsbygoogle.js"
 
     def get(ruta):
         ruta_sin_q, _, query = ruta.partition("?")
@@ -130,7 +131,7 @@ def parte_b():
         comprobar(code == 200, f"{ruta}: {code}")
         comprobar(f"<title>{H.escape(titulo, quote=False)} | Dinero Público</title>" in t, f"{ruta}: <title>")
         comprobar(t.count("<h1>") == 1 and H.escape(titulo, quote=False) in t.split("<h1>")[1], f"{ruta}: <h1>")
-        comprobar(script in t.split("</head>")[0], f"{ruta}: script de AdSense en la cabecera")
+        comprobar(script not in t, f"{ruta}: sin el script de AdSense")
         comprobar('class="adsbygoogle"' in t, f"{ruta}: bloque de anuncio (página editorial)")
         comprobar(robots(t) == "index, follow", f"{ruta}: robots {robots(t)}")
         comprobar(canonical(t) == f"{app.SITE_URL}{ruta}", f"{ruta}: canonical {canonical(t)}")

@@ -14119,6 +14119,43 @@ def _equiv_menores_rehacer():
         _EQUIV_MENORES_LOCK.release()
 
 
+def _menores_de_una_vez(con, municipio, provincia):
+    """Las filas de un municipio de contratos_menors_locales, IGUALES que con un fetchall (mismo orden y mismos valores),
+    pero en una sola fila de SQLite. 30-12-2026: sqlite3 suelta el GIL en CADA fila y, con los hilos del refresco
+    ocupando el procesador, cada una espera su turno (~5 ms): con miles de filas, la ficha de una ciudad grande pasaba
+    de 1 s a casi 1 min y, con tres a la vez, la web entera se atascaba.
+    Los números decimales no viajan como texto (podrían perder la última cifra): van como enteros (céntimos; ts en
+    fracciones de 2**-22 s) y solo si al dividir sale el mismo número exacto; los demás se leen aparte."""
+    def entero(col, por):
+        return (f"CASE WHEN typeof({col}) != 'real' THEN {col} WHEN abs({col}) < 9e9 AND "
+                f"CAST(round({col} * {por}) AS INTEGER) / {por} = {col} THEN CAST(round({col} * {por}) AS INTEGER) "
+                f"ELSE 'x' END")
+    crudo = con.execute(
+        "SELECT json_group_array(json_array(id, municipio, provincia, fuente, organisme, adjudicatari, nif, "
+        f"{entero('import_num', '100.0')}, data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, "
+        f"{entero('ts', '4194304.0')}, {entero('import_fuente', '100.0')}, import_aviso)) "
+        "FROM contratos_menors_locales WHERE municipio=? AND provincia=?", (municipio, provincia)).fetchone()[0]
+    filas, aparte = [], []
+    for r in json.loads(crudo or "[]"):
+        for i, por in ((7, 100.0), (13, 4194304.0), (14, 100.0)):
+            if type(r[i]) is int:
+                r[i] = r[i] / por
+            elif r[i] == "x" and (not aparte or aparte[-1] != len(filas)):
+                aparte.append(len(filas))
+        filas.append(r)
+    for k in range(0, len(aparte), 500):
+        trozo = {filas[j][0]: filas[j] for j in aparte[k:k + 500]}
+        for id_, *nums in con.execute("SELECT id, import_num, ts, import_fuente FROM contratos_menors_locales WHERE id IN "
+                                      f"({','.join('?' * len(trozo))})", tuple(trozo)).fetchall():
+            trozo[id_][7], trozo[id_][13], trozo[id_][14] = nums
+    if any("x" in (filas[j][7], filas[j][13], filas[j][14]) for j in aparte):   # borrada entre las dos lecturas
+        return con.execute("SELECT id, municipio, provincia, fuente, organisme, adjudicatari, nif, import_num, "
+                           "data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, ts, import_fuente, "
+                           "import_aviso FROM contratos_menors_locales WHERE municipio=? AND provincia=?",
+                           (municipio, provincia)).fetchall()
+    return [tuple(r) for r in filas]
+
+
 def _db_contratos_menors_por_municipio(municipio, provincia=None):
     """Lee contratos_menors_locales para un municipio -- se usa para
     mostrar la sección colapsable de contratos menores en la ficha del
@@ -14139,7 +14176,7 @@ def _db_contratos_menors_por_municipio(municipio, provincia=None):
         if pares:
             rows = []
             for m, pv in pares:
-                rows += con.execute(cols_sql + "WHERE municipio=? AND provincia=?", (m, pv)).fetchall()
+                rows += _menores_de_una_vez(con, m, pv)
             rows.sort(key=lambda r: r[8] or "", reverse=True)
         else:
             rows = con.execute(cols_sql + "WHERE municipio=? ORDER BY data_adjudicacio DESC", (municipio,)).fetchall()
@@ -20211,32 +20248,6 @@ header p{font-size:12px;color:var(--yellow);margin-top:2px;}
   .pwa-banner-close:hover{opacity:1;}
 }
 .instalar-bar-highlight{animation:pwaBannerPulse 1s ease-in-out 2;border-color:var(--accent) !important;}
-/* ── banner de consentimiento de cookies (2026-09-05) ────────────────────
-   Aceptar/Rechazar con el MISMO tamaño, grosor de fuente y padding -- solo
-   cambia el color, nunca uno como botón grande y el otro como enlace
-   pequeño. Igual que .pwa-banner-mobile, la regla [hidden] va DESPUÉS y
-   explícita: un selector de autor con propiedades propias puede ganarle
-   al estilo [hidden] del user-agent si no se fuerza el orden. */
-.cookie-banner{position:fixed;left:0;right:0;bottom:0;z-index:300;background:var(--surface);border-top:1px solid var(--border);padding:16px 20px;box-shadow:0 -4px 16px rgba(0,0,0,.35);}
-.cookie-banner[hidden]{display:none;}
-.cookie-content{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:20px;flex-wrap:wrap;}
-.cookie-texto{flex:1;min-width:240px;font-size:13px;color:var(--text);line-height:1.5;}
-.cookie-texto a{color:var(--blue);}
-.cookie-botones{display:flex;gap:10px;flex-wrap:wrap;}
-.cookie-btn{font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:700;padding:10px 22px;border-radius:6px;cursor:pointer;white-space:nowrap;min-width:120px;text-align:center;}
-.cookie-btn-aceptar{background:var(--accent);color:#fff;border:1px solid var(--accent);}
-.cookie-btn-aceptar:hover{background:#ffa657;}
-.cookie-btn-rechazar{background:var(--surface);color:var(--text);border:1px solid var(--border);}
-.cookie-btn-rechazar:hover{border-color:var(--dim);}
-@media (max-width:700px){
-  /* Pulido 28-10: compacto (unos 120 px) para no tapar el buscador de la portada: texto de 12 px y los dos botones en
-     una sola fila de 44 px. */
-  .cookie-banner{padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));}
-  .cookie-content{flex-direction:column;align-items:stretch;gap:8px;}
-  .cookie-texto{min-width:0;font-size:12px;line-height:1.4;}
-  .cookie-botones{justify-content:stretch;flex-wrap:nowrap;gap:8px;}
-  .cookie-btn{flex:1;min-width:0;min-height:44px;padding:8px 10px;}
-}
 /* flex-wrap (2026-09-30): con 20 comunidades o 52 provincias las pestañas no caben en una fila, y con overflow:hidden
    las sobrantes quedaban cortadas e inalcanzables (en móvil ni se veía la pestaña activa). Ahora bajan de línea. */
 .prov-switch{display:flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--bg);}
@@ -20285,14 +20296,13 @@ a.stat-enlace:hover,a.stat-enlace:focus{border-color:var(--accent);}
 .peticion-cta a.peticion-btn{display:inline-block;background:var(--accent);color:#fff;font-weight:700;font-size:15px;padding:10px 20px;border-radius:6px;text-decoration:none;white-space:nowrap;}
 .peticion-cta a.peticion-btn:hover{filter:brightness(1.08);}
 /* botón flotante "Firma la petición" (2026-09-30, petición de César): en todas las páginas de _page_shell, esquina
-   inferior derecha. Por debajo del banner de cookies/PWA (z 300/200) y del popover del índice (z 400); cuando el
-   banner de cookies está visible se sube lo que mida (--cookie-offset, ver el script de _page_shell). */
-.peticion-flotante{position:fixed;right:16px;bottom:calc(16px + var(--cookie-offset,0px) + env(safe-area-inset-bottom,0px));z-index:150;display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.4px;text-transform:uppercase;padding:9px 14px;border-radius:999px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap;}
+   inferior derecha. Por debajo del banner de la app (z 200) y del popover del índice (z 400). */
+.peticion-flotante{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:150;display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.4px;text-transform:uppercase;padding:9px 14px;border-radius:999px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap;}
 .peticion-flotante:hover{filter:brightness(1.08);}
 .peticion-flotante{transition:opacity .15s ease;}
 .peticion-flotante.peticion-flotante-oculto{opacity:0;pointer-events:none;}
 .peticion-flotante:focus-visible{outline:2px solid var(--text);outline-offset:2px;}
-@media (max-width:700px){.peticion-flotante{right:12px;bottom:calc(12px + var(--cookie-offset,0px) + env(safe-area-inset-bottom,0px));font-size:11.5px;padding:8px 12px;}}
+@media (max-width:700px){.peticion-flotante{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));font-size:11.5px;padding:8px 12px;}}
 @media print{.peticion-flotante{display:none;}}
 /* círculo "i" del Índice de Transparencia (2026-09-30): portada, /rankings y ficha. UN solo popover por página
    (#it-info-pop, position:fixed, colocado por JS junto al botón) -- dentro de la tabla con scroll de /rankings o del
@@ -20948,7 +20958,7 @@ button.share-btn{font-family:inherit;}
 /* Pulido 28-10: zonas táctiles de al menos 44 px en el móvil (botones y enlaces que hacen de botón; los enlaces dentro
    de un párrafo no, como permiten las pautas WCAG) */
 @media (max-width:700px){
-  .header-nav>a,.pwa-install-btn,.idiomas a,.prov-tab,.as-tab,.btn,.cookie-btn,.cuentas-link,.back-link a,
+  .header-nav>a,.pwa-install-btn,.idiomas a,.prov-tab,.as-tab,.btn,.cuentas-link,.back-link a,
   .site-footer a{min-height:44px;display:inline-flex;align-items:center;box-sizing:border-box;}
   .back-link{display:block;}
   .btn-ver,.it-tramo-nombre{min-height:44px;display:inline-flex;align-items:center;box-sizing:border-box;}
@@ -21218,7 +21228,6 @@ def spinner_page(job_id, municipio, provincia="murcia"):
     redirect_url = _i18n_url(_i18n_idioma(), "/", f"muni={quote_plus(municipio)}" + _q_prov(provincia))
     return f"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script>{_ANALYTICS_LOADER_JS}</script>
 <title>{_t("Buscando — {municipio}").format(municipio=esc(municipio))}</title>
 <link rel="icon" href="{_pwa_asset('/static/favicon.ico')}" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="{_pwa_asset('/static/favicon-32.png')}">
@@ -21318,90 +21327,34 @@ SITE_TAGLINE = "EL DINERO DE TODOS ∞ ¿EN MANOS DE QUIÉN?"
 # El número de Bizum NO va en el código (2026-10-09, decisión de César): sale de la variable de entorno BIZUM_NUMERO
 # y solo se enseña en "Quién soy" (_bizum_html); el pie de todas las páginas lleva un botón "Colabora" hacia allí.
 
-# ─── Consentimiento de cookies + Google AdSense (2026-09-05) ────────────────
-# Antes de esto, Google Analytics se cargaba sin ningún consentimiento en
-# TODAS las páginas (ver _ANALYTICS_LOADER_JS y spinner_page más abajo) --
-# un banner de cookies que solo bloqueara el AdSense futuro pero dejara GA
-# cargando solo habría sido un banner que no hace lo que dice. Ahora los dos
-# (GA ya activo, AdSense preparado) pasan por el mismo consentimiento.
-#
-# ADSENSE_CLIENT_ID: código de verificación de la cuenta de AdSense de César
-# (2026-09-06) -- SOLO el script de verificación/librería, que Google pide
-# instalar en el <head> de forma incondicional (sin esperar a consentimiento
-# de cookies) para poder verificar la propiedad del sitio; no muestra
-# ningún anuncio por sí solo. ADSENSE_SLOT_ID sigue vacío a propósito
-# (cuenta aún sin unidad de anuncio aprobada) -- _ad_banner_html() solo
-# renderiza un <ins> de AdSense de verdad cuando AMBAS constantes tienen
-# valor, así que el hueco "Espacio publicitario" se queda exactamente igual
-# que antes hasta que César dé también el slot ID.
-GA_MEASUREMENT_ID = "G-86Q210M1DC"
+# ─── Sin cookies de análisis ni de publicidad (29-12-2026, encargo de César) ───
+# Hasta hoy: Google Analytics (con consentimiento), la librería de AdSense en TODAS las páginas (sin esperar al
+# consentimiento) y un aviso de cookies. Fuera los tres. La única cookie de la web es la de la sesión del panel (dp_rev,
+# técnica, solo en /admin/revision). La página no carga ningún programa de Google; las visitas las cuenta el contador
+# propio (/api/evento). Fuera también /ads.txt. Para volver a poner anuncios hacen falta, a la vez, el
+# script, un aviso de consentimiento y cambiar el aviso legal (ver el historial de este fichero).
 # Google Search Console (2026-10-12): alta por etiqueta HTML. El codigo de verificacion no es secreto (va en el HTML de
 # todas las paginas), pero se pone en Render (GOOGLE_SITE_VERIFICATION) para no tocar el codigo al darlo de alta.
 # Sin la variable no se emite nada. Solo letras, cifras, guiones y guion bajo.
 _GSC_CODIGO = re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("GOOGLE_SITE_VERIFICATION", ""))[:100]
 _GSC_META = f'<meta name="google-site-verification" content="{_GSC_CODIGO}">' if _GSC_CODIGO else ""
-ADSENSE_CLIENT_ID = "ca-pub-7682507700250366"
-ADSENSE_SLOT_ID = ""     # ej. "1234567890" -- pendiente de unidad de anuncio aprobada
-COOKIE_CONSENT_KEY = "cookieConsent"
+ADSENSE_CLIENT_ID = ""   # AdSense retirado el 29-12-2026
+ADSENSE_SLOT_ID = ""     # vacío: _ad_banner_html() no pinta nada
 
-# Script de verificación de AdSense tal cual lo entrega Google -- va
-# SUELTO e incondicional en el <head> (ver _page_shell), fuera del banner
-# de consentimiento: es la propia instalación de este script lo que Google
-# usa para verificar la propiedad del sitio, y por sí solo (sin unidad de
-# anuncio configurada, ver ADSENSE_SLOT_ID arriba) no sirve ningún anuncio
-# ni depende del consentimiento de cookies -- ese consentimiento sigue
-# gobernando _dpCargarAdsense() (la llamada que de verdad pinta un anuncio
-# en un <ins>, más abajo), no la presencia de esta librería.
-_ADSENSE_VERIFICATION_HEAD_TAG = (
-    f'<script async src="https://pagead2.googlesyndication.com/pagead/js/'
-    f'adsbygoogle.js?client={ADSENSE_CLIENT_ID}" crossorigin="anonymous"></script>'
-    if ADSENSE_CLIENT_ID else ""
-)
-
-# Fragmento JS compartido entre _page_shell (todas las páginas normales) y
-# spinner_page (la pantalla de "buscando..." durante un refresco en vivo,
-# que no pasa por _page_shell) -- así ambas respetan el mismo consentimiento
-# guardado en localStorage. NO muestra ningún banner por sí solo (eso solo
-# vive en _page_shell): si ya hay consentimiento aceptado de una visita
-# anterior, carga Analytics en silencio; si no, no hace nada -- el banner de
-# _page_shell es el único sitio donde se pide/cambia el consentimiento.
-_ANALYTICS_LOADER_JS = f"""
-function _dpCargarAnalytics() {{
-  if (window.__dpGaActivado) return;
-  window.__dpGaActivado = true;
-  var s = document.createElement('script');
-  s.async = true;
-  s.src = 'https://www.googletagmanager.com/gtag/js?id={GA_MEASUREMENT_ID}';
-  document.head.appendChild(s);
-  window.dataLayer = window.dataLayer || [];
-  window.gtag = function(){{ dataLayer.push(arguments); }};
-  gtag('js', new Date());
-  gtag('config', '{GA_MEASUREMENT_ID}');
-}}
-try {{
-  if (localStorage.getItem('{COOKIE_CONSENT_KEY}') === 'accepted') {{ _dpCargarAnalytics(); }}
-}} catch (e) {{}}
-"""
-
-# _dpCargarAdsense(): la librería adsbygoogle.js ya se carga sola, sin
-# gating, vía _ADSENSE_VERIFICATION_HEAD_TAG (arriba) -- esta función NO
-# vuelve a inyectarla. Su trabajo, gobernado por el consentimiento de
-# cookies, es únicamente el "push" que pinta un anuncio en un <ins> que
-# ya exista en la página -- con ADSENSE_SLOT_ID vacío (hoy) no hay ningún
-# <ins class="adsbygoogle"> en el HTML (ver _ad_banner_html()), así que
-# este push no tiene nada sobre lo que actuar: instalar la verificación no
-# sirve ningún anuncio real por sí sola.
-if ADSENSE_CLIENT_ID:
-    _ADSENSE_LOADER_JS = """
-function _dpCargarAdsense() {
-  if (window.__dpAdsActivado) return;
-  window.__dpAdsActivado = true;
-  (window.adsbygoogle = window.adsbygoogle || []).push({});
-}
-"""
-else:
-    _ADSENSE_LOADER_JS = """
-function _dpCargarAdsense() {} // AdSense todavía no activo (cuenta pendiente de aprobación)
+# Lo que dejaron en el navegador de quien ya había entrado: se borra en su próxima visita (si no, _ga duraría 2 años).
+_BORRAR_COOKIES_VIEJAS_JS = """
+  (function() {
+    try { localStorage.removeItem('cookieConsent'); } catch (e) {}
+    try {
+      document.cookie.split(';').forEach(function(c) {
+        var n = c.split('=')[0].trim();
+        if (!/^(_ga|_gid|_gat|__gads|__gpi|__eoi|FCCDCF|FCNEC|FCOEC)/.test(n)) return;
+        ['', ';domain=' + location.hostname, ';domain=.' + location.hostname.replace(/^www\\./, '')].forEach(function(d) {
+          document.cookie = n + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/' + d;
+        });
+      });
+    } catch (e) {}
+  })();
 """
 
 # ─── PWA: manifest + service worker (2026-08-05) ─────────────────────────────
@@ -21786,16 +21739,8 @@ def _icono_contrato(titulo):
 
 
 def _ad_banner_html():
-    """Con ADSENSE_CLIENT_ID/ADSENSE_SLOT_ID vacíos (hoy) no se muestra nada
-    -- antes había un placeholder visible ("Espacio publicitario —
-    contacto@dinero-publico.com") en todas las páginas del sitio; a
-    petición de César (2026-09-18) se quita hasta tener AdSense real, en
-    vez de anunciar un hueco publicitario que todavía no existe. El día
-    que César dé el código real de su cuenta aprobada, rellenar esas dos
-    constantes ya activa el <ins> real aquí; el script de AdSense en sí
-    solo se inyecta tras aceptar el banner de cookies (_dpCargarAdsense(),
-    ver _ANALYTICS_LOADER_JS/_ADSENSE_LOADER_JS y _page_shell), nunca
-    antes."""
+    """Con ADSENSE_SLOT_ID vacío (hoy) no pinta nada. No basta con rellenarlo para volver a tener anuncios: desde el
+    29-12-2026 la web no carga el script de AdSense ni pide consentimiento (ver «Sin cookies de análisis…», arriba)."""
     if ADSENSE_CLIENT_ID and ADSENSE_SLOT_ID:
         return (f'<div class="ad-banner ad-banner-real" id="ad-banner">'
                 f'<ins class="adsbygoogle" style="display:block" '
@@ -22072,7 +22017,6 @@ def _footer_html(provincia="todas"):
     <a href="/convocatorias">{_t("Convocatorias abiertas")}</a>
     {_informe_gratis_pie_html()}
     <a href="/aviso-legal">{_t("Aviso Legal")}</a>
-    <a href="#" id="cookie-preferencias">{_t("Preferencias de cookies")}</a>
     <a href="/quien-soy">{_t("Quién soy")}</a>
     <a href="/casos">{_t("Casos")}</a>
     <a href="/entidades">{_t("Entidades locales")}</a>
@@ -22097,7 +22041,7 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     """indexar=False (05-12-2026): <meta name="robots" content="noindex, follow"> (p. ej. fichas de municipio con
     menos de FICHA_MIN_CONTRATOS_INDEXAR contratos).
     show_ad_banner (05-12-2026, punto (e)): por defecto SIN bloque de anuncio; solo lo piden las páginas editoriales y,
-    con ANUNCIOS_EN_FICHAS, las fichas de datos grandes (ver ANUNCIOS_EN_FICHAS). El script de AdSense va siempre."""
+    con ANUNCIOS_EN_FICHAS, las fichas de datos grandes (ver ANUNCIOS_EN_FICHAS). Hoy no hay anuncios en ninguna."""
     full_title = title if "|" in title else f"{title} | Dinero Público"
     # Google Noticias (29-11-2026): toda pieza PUBLICADA de /casos con fechas en _CASOS_FECHAS lleva, debajo del título,
     # cuándo se publicó y se actualizó y quién firma, y en la cabecera su NewsArticle. Va aquí y no en _caso_pagina
@@ -22147,18 +22091,9 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
         og_img_alt = esc(_caso_imagen_alt(og_path[len("/casos/"):].strip("/")))
     else:
         og_img_alt = esc(full_title) if og_img else "Dinero Público"
-    # 05-12-2026 (INFORME ADSENSE, punto (a)): fuera el «en el futuro»; el script de AdSense ya va en todas las páginas.
-    aviso_cookies = _t("Usamos cookies propias y de terceros (Google Analytics y publicidad de Google "
-                       "AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}.").format(
-        enlace=f'<a href="/aviso-legal">{_t("más información")}</a>')
     return f"""<!DOCTYPE html>
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-{_ADSENSE_VERIFICATION_HEAD_TAG}
-<script>
-{_ANALYTICS_LOADER_JS}
-{_ADSENSE_LOADER_JS}
-</script>
 <title>{esc(full_title)}</title>
 <script>{_i18n_js_head()}</script>{_i18n_hreflang_html(og_path)}
 <meta name="description" content="{desc}">
@@ -22202,17 +22137,6 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
   <span class="pwa-banner-text">{_t("Instala la app — acceso directo desde tu móvil")}</span>
   <button type="button" id="pwa-banner-btn" class="pwa-banner-btn">{_t("Instalar")}</button>
   <button type="button" id="pwa-banner-close" class="pwa-banner-close" aria-label="{_t("Cerrar aviso")}">✕</button>
-</div>
-<div id="cookie-banner" class="cookie-banner" hidden>
-  <div class="cookie-content">
-    <div class="cookie-texto">
-      🍪 {aviso_cookies}
-    </div>
-    <div class="cookie-botones">
-      <button type="button" id="cookie-rechazar" class="cookie-btn cookie-btn-rechazar">{_t("Rechazar")}</button>
-      <button type="button" id="cookie-aceptar" class="cookie-btn cookie-btn-aceptar">{_t("Aceptar")}</button>
-    </div>
-  </div>
 </div>
 {_header_html(provincia, con_lema='class="hero-tagline"' not in body_html, buscador_aqui='id="adv-search"' in body_html)}
 <div class="main">
@@ -22319,21 +22243,14 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     // (localStorage). Su botón dispara el prompt nativo si está disponible,
     // o si no (iOS Safari, o Chrome que aún no lo ha ofrecido) desplaza
     // hasta las instrucciones manuales del footer (.instalar-bar).
-    // Pulido 28-10: no se enseña a la vez que NUESTRO aviso de cookies (los dos juntos tapaban el buscador en el
-    // móvil). Con la decisión ya tomada, sale como siempre; si no, se mira cuando ya se sabe si sale el aviso
-    // (lo enseña a los 2 s si no llega la CMP de Google) y solo aparece si el aviso no está a la vista.
     function pwaQuizaMostrar() {{
       try {{
         if (!pwaBanner || localStorage.getItem(PWA_DISMISS_KEY)) return;
-        var avisoCookies = document.getElementById('cookie-banner');
-        if (avisoCookies && !avisoCookies.hidden) return;
         pwaBanner.hidden = false;
         pwaAjustarOffset();
       }} catch (e) {{}}
     }}
-    try {{
-      if (localStorage.getItem('{COOKIE_CONSENT_KEY}')) {{ pwaQuizaMostrar(); }} else {{ setTimeout(pwaQuizaMostrar, 2600); }}
-    }} catch (e) {{ setTimeout(pwaQuizaMostrar, 2600); }}
+    pwaQuizaMostrar();
     window.addEventListener('resize', pwaAjustarOffset);
 
     if (pwaBannerClose) {{
@@ -22380,130 +22297,7 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     }});
   }})();
 
-  (function() {{
-    // Banner de consentimiento de cookies -- Aceptar/Rechazar con el MISMO
-    // peso visual (dos botones iguales en tamaño/grosor, ver .cookie-btn en
-    // el CSS -- nada de "aceptar" grande y "rechazar" como enlace pequeño).
-    // _dpCargarAnalytics()/_dpCargarAdsense() están definidas en el <head>
-    // (ver _ANALYTICS_LOADER_JS/_ADSENSE_LOADER_JS).
-    //
-    // 2026-09-06: César activó la CMP de Google en AdSense (obligatoria
-    // para servir anuncios en EEE/Reino Unido/Suiza desde 2024 -- una CMP
-    // casera no certificada no vale para eso). Para esos visitantes, el
-    // propio mensaje de Google (Consentir/No consentir/Administrar) YA
-    // pide consentimiento -- este banner nuestro NO debe mostrarse también
-    // ahí, sería duplicarlo. Se usa __tcfapi, el API ESTÁNDAR de IAB TCF
-    // (no propietario de Google) que implementa cualquier CMP certificada
-    // -- si algún día se cambia de CMP, este enganche sigue funcionando
-    // igual sin tocar nada. Nuestro banner casero se queda como fallback
-    // para visitantes fuera de EEE/Reino Unido/Suiza (gdprApplies=false,
-    // ahí la normativa de Google no exige su CMP) y por si la CMP de
-    // Google no llega a cargar por lo que sea.
-    var banner = document.getElementById('cookie-banner');
-    var btnAceptar = document.getElementById('cookie-aceptar');
-    var btnRechazar = document.getElementById('cookie-rechazar');
-
-    function mostrarBannerCookies() {{ if (banner) banner.hidden = false; }}
-    function ocultarBannerCookies() {{ if (banner) banner.hidden = true; }}
-
-    function activarSegunConsentimientoPropio() {{
-      try {{
-        var pref = localStorage.getItem('{COOKIE_CONSENT_KEY}');
-        if (pref === 'accepted') {{
-          _dpCargarAnalytics();
-          _dpCargarAdsense();
-        }} else if (!pref) {{
-          mostrarBannerCookies();
-        }}
-        // Si pref === 'rejected', no hacer nada -- ya se decidió que no.
-      }} catch (e) {{
-        mostrarBannerCookies();  // sin localStorage no hay forma de recordar la decisión -- preguntar siempre
-      }}
-    }}
-
-    if (btnAceptar) {{
-      btnAceptar.addEventListener('click', function() {{
-        try {{ localStorage.setItem('{COOKIE_CONSENT_KEY}', 'accepted'); }} catch (e) {{}}
-        ocultarBannerCookies();
-        _dpCargarAnalytics();
-        _dpCargarAdsense();
-      }});
-    }}
-    if (btnRechazar) {{
-      btnRechazar.addEventListener('click', function() {{
-        try {{ localStorage.setItem('{COOKIE_CONSENT_KEY}', 'rejected'); }} catch (e) {{}}
-        ocultarBannerCookies();
-      }});
-    }}
-
-    // Enlace "Preferencias de cookies" del pie de página -- reabre NUESTRO
-    // banner en cualquier momento (solo tiene sentido cuando es el que
-    // manda, es decir, cuando no aplica la CMP de Google).
-    var linkPreferencias = document.getElementById('cookie-preferencias');
-    if (linkPreferencias) {{
-      linkPreferencias.addEventListener('click', function(e) {{
-        e.preventDefault();
-        mostrarBannerCookies();
-      }});
-    }}
-
-    // Enganche a la CMP de Google vía __tcfapi -- adsbygoogle.js (ver
-    // _ADSENSE_VERIFICATION_HEAD_TAG) inyecta el stub de __tcfapi de forma
-    // asíncrona, así que puede tardar unos instantes en aparecer tras
-    // cargar esta página. Se sondea brevemente (hasta 2s) en vez de
-    // comprobar una sola vez, para no dar por hecho "no hay CMP de Google"
-    // solo por una carrera de tiempos con el script async.
-    var intentosTcf = 0;
-    function intentarEngancharTcf() {{
-      if (typeof window.__tcfapi === 'function') {{
-        window.__tcfapi('addEventListener', 2, function(tcData, exito) {{
-          if (!exito) return;
-          if (tcData.gdprApplies === false) {{
-            // Fuera de EEE/Reino Unido/Suiza -- la CMP de Google no actúa
-            // aquí, usar nuestro propio banner como siempre.
-            activarSegunConsentimientoPropio();
-            return;
-          }}
-          if (tcData.eventStatus === 'tcloaded' || tcData.eventStatus === 'useractioncomplete') {{
-            ocultarBannerCookies();  // nunca el nuestro si aplica la CMP de Google
-            var consentimientoAlmacenamiento = !!(
-              tcData.purpose && tcData.purpose.consents && tcData.purpose.consents[1]
-            );
-            if (consentimientoAlmacenamiento) {{
-              _dpCargarAnalytics();
-              _dpCargarAdsense();
-            }}
-          }}
-        }});
-        return;
-      }}
-      intentosTcf++;
-      if (intentosTcf < 10) {{
-        setTimeout(intentarEngancharTcf, 200);
-      }} else {{
-        // La CMP de Google no llegó a cargar (bloqueador de anuncios del
-        // visitante, fallo de red, etc.) -- no dejar al visitante sin
-        // ningún banner, recurrir al nuestro.
-        activarSegunConsentimientoPropio();
-      }}
-    }}
-    intentarEngancharTcf();
-  }})();
-
-  // Botón flotante de la petición: se sube lo que mida el banner de cookies mientras esté visible, para no taparlo
-  // ni quedar tapado (ver .peticion-flotante).
-  (function() {{
-    var cb = document.getElementById('cookie-banner');
-    if (!cb) return;
-    function ajustar() {{
-      var h = (!cb.hidden && getComputedStyle(cb).display !== 'none') ? cb.getBoundingClientRect().height : 0;
-      document.documentElement.style.setProperty('--cookie-offset', h + 'px');
-    }}
-    ajustar();
-    if (window.MutationObserver) new MutationObserver(ajustar).observe(cb, {{attributes: true, attributeFilter: ['hidden', 'style', 'class']}});
-    window.addEventListener('resize', ajustar);
-  }})();
-
+{_BORRAR_COOKIES_VIEJAS_JS}
   // Círculo "i" del Índice de Transparencia: un único popover (#it-info-pop) colocado junto al botón pulsado. Tap/clic
   // abre y cierra; en escritorio (hover real) también al pasar el ratón. Se cierra con Esc, clic fuera o si el botón
   // sale de la pantalla al hacer scroll.
@@ -22512,8 +22306,8 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     if (!pop) return;
     var actual = null, tCerrar = null, porHover = false;
     var hover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    // Hueco libre de la pantalla: por debajo del banner de instalar la app y de la cabecera fija, por encima del banner de
-    // cookies y del botón flotante de la petición, para que el popover no tape ninguno de ellos.
+    // Hueco libre de la pantalla: por debajo del banner de instalar la app y de la cabecera fija, por encima del botón
+    // flotante de la petición, para que el popover no tape ninguno de ellos.
     function visibleFijo(el) {{
       return el && !el.hidden && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
     }}
@@ -22521,7 +22315,6 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
       var sup = 8, inf = vh - 8, b;
       if ((b = visibleFijo(document.getElementById('pwa-banner-mobile')))) sup = Math.max(sup, b.bottom + 8);
       if ((b = visibleFijo(document.querySelector('header'))) && b.bottom > 0 && b.top <= sup) sup = Math.max(sup, b.bottom + 8);
-      if ((b = visibleFijo(document.getElementById('cookie-banner')))) inf = Math.min(inf, b.top - 8);
       if ((b = visibleFijo(document.querySelector('.peticion-flotante')))) inf = Math.min(inf, b.top - 8);
       return [sup, inf];
     }}
@@ -23495,8 +23288,8 @@ FICHA_MIN_CONTRATOS_ANUNCIOS = _INDICE_MIN_CONTRATOS_RANKING
 # Hasta que AdSense apruebe el sitio, los bloques de anuncio (_ad_banner_html) solo salen en las páginas editoriales:
 # casos (índice, cada caso y su traducción), guías, política editorial y quién soy. Ninguna página de datos lleva
 # anuncio: fichas de municipio, empresa y entidad, rankings, portadas, buscador, convocatorias... (_page_shell ya no
-# pinta el bloque salvo que se le pida con show_ad_banner=True). El script de AdSense sigue en la cabecera de TODAS las
-# páginas: lo necesita la revisión.
+# pinta el bloque salvo que se le pida con show_ad_banner=True). Desde el 29-12-2026 el script de AdSense no va en ninguna de las
+# páginas.
 # Para volver a abrirlos en las fichas con FICHA_MIN_CONTRATOS_ANUNCIOS contratos o más (municipio, empresa indexada y
 # entidad, solo en castellano), poner ANUNCIOS_EN_FICHAS a True aquí o la variable de entorno ANUNCIOS_EN_FICHAS=1.
 ANUNCIOS_EN_FICHAS = os.environ.get("ANUNCIOS_EN_FICHAS", "").strip() == "1"
@@ -26861,7 +26654,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
         concentracion_html = (_concentracion_html(contratos_all, menors_muni)
                               if is_paged and not es_pseudo_municipio(muni_name_d) else "")
         if menors_muni:
-            total_cm = sum(r["import_num"] for r in menors_muni)
+            total_cm = sum(r["import_num"] or 0 for r in menors_muni)     # 30-12-2026: sin importe, un 500
             total_cm_n = len(menors_muni)
             total_pages_cm = max(1, (total_cm_n + PAGE_SIZE - 1) // PAGE_SIZE)
             # Paginación propia de esta sección (query param 'pag_cm',
@@ -33053,14 +32846,9 @@ def render_aviso_legal_html():
   {alertas_legal}
   {_informe_gratis_legal_html()}
   {f'<h2 id="licito">{_t("Licito, el ayudante de la web")}</h2><p>{_t("Licito funciona en tu navegador: no guarda ni envía a nadie lo que escribes. Por eso tampoco puede recordar conversaciones ni tramitar nada: para eso, escribe a contacto@dinero-publico.com.")}</p>' if LICITO_ACTIVO else ""}
-  <h2 id="cookies">{_t("Cookies y publicidad")}</h2>
-  <p>{_t("Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:")}</p>
-  <ul>
-    <li>{_t("<b>Google Analytics</b> — estadísticas de uso agregadas del sitio.")}</li>
-    <li>{_t("<b>Google AdSense</b> — para mostrar publicidad, en algunos casos personalizada según tus intereses.")}</li>
-  </ul>
-  <p>{_t("Puedes aceptar o rechazar estas cookies en cualquier momento desde el enlace <b>«Preferencias de cookies»</b> en el pie de página de cualquier página del sitio — rechazarlas no impide usar la web con normalidad, solo desactiva las estadísticas y la publicidad.")}</p>
-  <p>{_t('Más información sobre cómo Google usa los datos en sitios que utilizan sus servicios de publicidad: <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">Cómo usa Google los datos de los sitios o las apps que utilizan sus servicios</a>.')}</p>
+  <h2 id="cookies">{_t("Cookies")}</h2>
+  <p><b>{_t("Esta web no usa cookies de análisis ni de publicidad; solo una cookie técnica para la sesión del administrador.")}</b></p>
+  <p>{_t("Por eso no te pedimos permiso al entrar. Tu navegador guarda en tu propio aparato, sin enviárnoslos, algunos ajustes que eliges tú, como tu municipio o los avisos que has cerrado.")}</p>
   <p>{_t("Aparte de lo anterior, el sitio lleva un recuento propio de visitas que no usa cookies ni guarda direcciones IP completas. Para detectar rastreadores abusivos se guarda, sumada por día, la red de cada visita: la dirección IP recortada a su bloque (por ejemplo, 192.0.2.0/24). De los días ya cerrados solo se conservan las 100 redes con más tráfico, durante 30 días. Para no contar dos veces al mismo visitante se calcula una huella a partir de la dirección IP y del navegador, mezclada con una clave aleatoria que se destruye cada semana junto con las huellas. Del resto solo se conservan sumas (visitas por día y por semana).")}</p>
 
   <h2 id="contacto">{_t("Contacto")}</h2>
@@ -36764,12 +36552,6 @@ def _route_get(path, qs, gzip_ok=False):
     # prefija sola (_i18n_ajustar_respuesta).
     if path.rstrip("/") in _REDIRECCIONES_LEGALES:
         return 301, {"Location": _REDIRECCIONES_LEGALES[path.rstrip("/")], "Content-Length": "0"}, b""
-
-    if path == "/ads.txt":
-        # Autorización de vendedores de AdSense (estándar IAB ads.txt): texto plano en la raíz del dominio.
-        body = f"google.com, {ADSENSE_CLIENT_ID.removeprefix('ca-')}, DIRECT, f08c47fec0942fa0\n"
-        return _resp(body, content_type="text/plain; charset=utf-8",
-                     headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=gzip_ok)
 
     if path == "/robots.txt":
         # 2026-10-03 (decisión de César, medido con /api/diagnostico-arranque): los rastreadores recorrían /rankings con

@@ -1,7 +1,7 @@
 # encoding: utf-8
 """Prueba SIN RED del punto (e) del INFORME ADSENSE (05-12-2026): bloques de anuncio SOLO en las páginas editoriales
 (casos, guías, política editorial, quién soy) y en ninguna página de datos (fichas de municipio, empresa y entidad,
-rankings, portadas...) mientras ANUNCIOS_EN_FICHAS esté apagado. El script de AdSense sigue en la cabecera de todas.
+rankings, portadas...) mientras ANUNCIOS_EN_FICHAS esté apagado. Desde el 29-12-2026 el script de AdSense no va en ninguna página.
 Con ANUNCIOS_EN_FICHAS encendido, vuelven a las fichas con FICHA_MIN_CONTRATOS_ANUNCIOS contratos o más (en castellano).
 
 Web montada en una carpeta temporal (base vacía), sin hilos de fondo, con municipios, empresas y entidades INVENTADOS.
@@ -42,8 +42,9 @@ def main():
     import app
 
     comprobar(app.ANUNCIOS_EN_FICHAS is False, "ANUNCIOS_EN_FICHAS apagado por defecto")
+    app.ADSENSE_CLIENT_ID = "ca-pub-de-prueba"     # retirado el 29-12-2026: se rellena solo para esta prueba
     app.ADSENSE_SLOT_ID = "1234567890"     # para que _ad_banner_html pinte el <ins> y se vea dónde sale
-    script = f"adsbygoogle.js?client={app.ADSENSE_CLIENT_ID}"
+    script = "adsbygoogle.js"
 
     def get(ruta):
         ruta_sin_q, _, query = ruta.partition("?")
@@ -106,8 +107,7 @@ def main():
             code, _, t = get(ruta)
             if code in (301, 302):
                 continue
-            cabecera = t.split("</head>")[0]
-            comprobar(script in cabecera, f"{etiqueta}: {ruta} sin el script de AdSense ({code})")
+            comprobar(script not in t, f"{etiqueta}: {ruta} lleva el script de AdSense ({code})")
             comprobar((BLOQUE in t) == con_bloque,
                       f"{etiqueta}: {ruta} {'debería' if con_bloque else 'no debería'} llevar anuncio ({code})")
 
