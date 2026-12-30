@@ -582,10 +582,6 @@ msgstr "Colabora →"
 msgid "datos oficiales públicos"
 msgstr "datos oficiais públicos"
 
-#: app.py:19384
-msgid "Preferencias de cookies"
-msgstr "Preferencias de cookies"
-
 #: app.py:19389 app.py:23937
 msgid "Metodología"
 msgstr "Metodoloxía"
@@ -593,10 +589,6 @@ msgstr "Metodoloxía"
 #: app.py:19391
 msgid "Enlaces de interés:"
 msgstr "Ligazóns de interese:"
-
-#: app.py:19414
-msgid "Usamos cookies propias y de terceros (Google Analytics y publicidad de Google AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}."
-msgstr "Usamos cookies propias e de terceiros (Google Analytics e publicidade de Google AdSense) para analizar o uso do sitio e, se as aceptas, amosar anuncios — {enlace}."
 
 #: app.py:19416
 msgid "más información"
@@ -3064,30 +3056,6 @@ msgstr "Exercicio de dereitos RXPD"
 msgid "Para ejercer tus derechos de acceso, rectificación, supresión, oposición o limitación del tratamiento, escribe a <a href=\"mailto:contacto@dinero-publico.com\">contacto@dinero-publico.com</a>."
 msgstr "Para exercer os teus dereitos de acceso, rectificación, supresión, oposición ou limitación do tratamento, escribe a <a href=\"mailto:contacto@dinero-publico.com\">contacto@dinero-publico.com</a>."
 
-#: app.py:27315
-msgid "Cookies y publicidad"
-msgstr "Cookies e publicidade"
-
-#: app.py:27316
-msgid "Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:"
-msgstr "Este sitio usa cookies propias, necesarias para o seu funcionamento básico, e cookies de terceiros que só se activan se dás o teu consentimento explícito no aviso que aparece ao entrar:"
-
-#: app.py:27318
-msgid "<b>Google Analytics</b> — estadísticas de uso agregadas del sitio."
-msgstr "<b>Google Analytics</b> — estatísticas de uso agregadas do sitio."
-
-#: app.py:27319
-msgid "<b>Google AdSense</b> — para mostrar publicidad, en algunos casos personalizada según tus intereses."
-msgstr "<b>Google AdSense</b> — para amosar publicidade, nalgúns casos personalizada segundo os teus intereses."
-
-#: app.py:27321
-msgid "Puedes aceptar o rechazar estas cookies en cualquier momento desde el enlace <b>«Preferencias de cookies»</b> en el pie de página de cualquier página del sitio — rechazarlas no impide usar la web con normalidad, solo desactiva las estadísticas y la publicidad."
-msgstr "Podes aceptar ou rexeitar estas cookies en calquera momento desde a ligazón <b>«Preferencias de cookies»</b> no pé de páxina de calquera páxina do sitio — rexeitalas non impide usar a web con normalidade, só desactiva as estatísticas e a publicidade."
-
-#: app.py:27322
-msgid "Más información sobre cómo Google usa los datos en sitios que utilizan sus servicios de publicidad: <a href=\"https://policies.google.com/technologies/partner-sites\" target=\"_blank\" rel=\"noopener\">Cómo usa Google los datos de los sitios o las apps que utilizan sus servicios</a>."
-msgstr "Máis información sobre como Google usa os datos en sitios que utilizan os seus servizos de publicidade: <a href=\"https://policies.google.com/technologies/partner-sites\" target=\"_blank\" rel=\"noopener\">Como usa Google os datos dos sitios ou das aplicacións que utilizan os seus servizos</a>."
-
 #: app.py:27323
 msgid "Aparte de lo anterior, el sitio lleva un recuento propio de visitas que no usa cookies ni guarda direcciones IP completas. Para detectar rastreadores abusivos se guarda, sumada por día, la red de cada visita: la dirección IP recortada a su bloque (por ejemplo, 192.0.2.0/24). De los días ya cerrados solo se conservan las 100 redes con más tráfico, durante 30 días. Para no contar dos veces al mismo visitante se calcula una huella a partir de la dirección IP y del navegador, mezclada con una clave aleatoria que se destruye cada semana junto con las huellas. Del resto solo se conservan sumas (visitas por día y por semana)."
 msgstr "Á parte do anterior, o sitio leva un reconto propio de visitas que non usa cookies nin garda enderezos IP completos. Para detectar rastrexadores abusivos gárdase, sumada por día, a rede de cada visita: o enderezo IP recortado ao seu bloque (por exemplo, 192.0.2.0/24). Dos días xa pechados só se conservan as 100 redes con máis tráfico, durante 30 días. Para non contar dúas veces o mesmo visitante calcúlase unha pegada a partir do enderezo IP e do navegador, mesturada cunha clave aleatoria que se destrúe cada semana xunto coas pegadas. Do resto só se conservan sumas (visitas por día e por semana)."
@@ -4454,3 +4422,47 @@ msgstr "Recibimos a túa solicitude de informe de contratación pública para {d
 
 msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en 2 o 3 días laborables."
 msgstr "Grazas. Recibimos a túa solicitude e enviarémosche o informe ao teu correo en 2 ou 3 días laborables."
+
+#: app.py (aviso legal, 29-12-2026)
+msgid "Cookies"
+msgstr "Cookies"
+
+#: app.py (aviso legal, 29-12-2026)
+msgid "Esta web no usa cookies de análisis ni de publicidad; solo una cookie técnica para la sesión del administrador."
+msgstr "Esta web non usa cookies de análise nin de publicidade; só unha cookie técnica para a sesión do administrador."
+
+#: app.py (aviso legal, 29-12-2026)
+msgid "Por eso no te pedimos permiso al entrar. Tu navegador guarda en tu propio aparato, sin enviárnoslos, algunos ajustes que eliges tú, como tu municipio o los avisos que has cerrado."
+msgstr "Por iso non che pedimos permiso ao entrar. O teu navegador garda no teu propio aparello, sen enviárnolos, algúns axustes que elixes ti, como o teu municipio ou os avisos que pechaches."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "{n} licitaciones abiertas ahora en {lugar}"
+msgstr "{n} licitacións abertas agora en {lugar}"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "1 licitación abierta ahora en {lugar}"
+msgstr "1 licitación aberta agora en {lugar}"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Es la provincia donde más contratos tiene esta empresa."
+msgstr "É a provincia onde máis contratos ten esta empresa."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Cada una con su plazo, su presupuesto y el enlace oficial."
+msgstr "Cada unha co seu prazo, o seu orzamento e a ligazón oficial."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver las {n} licitaciones"
+msgstr "Ver as {n} licitacións"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver la licitación"
+msgstr "Ver a licitación"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?"
+msgstr "Preféreas nun PDF, con quen gaña e canto baixa a oferta?"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "También se suma por día de qué tipo de sitio llega cada visita (Google, una red social, directamente u otros) y por qué tipo de página entra. No se guarda la dirección de la página de la que se viene. Para no contar dos veces la misma visita se usa, solo en la memoria del servidor, un resumen de la dirección IP y del navegador hecho con una clave aleatoria que cambia cada día; se borra tras 30 minutos sin actividad."
+msgstr "Tamén se suma por día de que tipo de sitio chega cada visita (Google, unha rede social, directamente ou outros) e por que tipo de páxina entra. Non se garda o enderezo da páxina da que se vén. Para non contar dúas veces a mesma visita úsase, só na memoria do servidor, un resumo do enderezo IP e do navegador feito cunha clave aleatoria que cambia cada día; bórrase tras 30 minutos sen actividade."

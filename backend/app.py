@@ -11022,13 +11022,56 @@ def _recuperar_historico_perdido():
 # 15-12-2026: estos ficheros del repositorio se reescribieron SOLO para quitar los nombres, NIF y direcciones de
 # particulares en contratos de inmuebles (ver particulares_inmuebles.py). La base de producción ya está anonimizada por
 # el repaso del arranque (_purgar_particulares_inmuebles), así que si estaba aplicada la huella vieja, la nueva cuenta
-# como aplicada (28-12-2026: tres de ellos, otra vez, con la regla ampliada): volver a pasarlos añadiría contratos ya archivados o filtrados (backfill) o reemplazaría por la lista
+# como aplicada (28 y 29-12-2026: otra vez, con la regla ampliada): volver a pasarlos añadiría contratos ya archivados o filtrados (backfill) o reemplazaría por la lista
 # vieja del fichero lo que haya entrado después (correcciones de 5 años).
 _HUELLAS_SOLO_ANONIMIZADAS = {
     "backfill_galicia_place_sha": ("a946befa14a56ea3", "004d18173efc389a"),
     "backfill_ajuntament_place_sha": ("f1e3f59cc6666324", "5fe06f71a06f5ca0"),
-    "backfill_nombres_place_sha": ("47f3977f4cecd821", "1e8d419a4ddef39d"),
-    "correccion_formales_5anios_sha": ("aa84f0641ead337f", "dd3983c0329934f7"),
+    "backfill_nombres_place_sha": ("1e8d419a4ddef39d", "de61e9f30b7918b7"),
+    "correccion_formales_5anios_sha": ("dd3983c0329934f7", "76695250c4293165"),
+    # 29-12-2026: histórico de formales de PLACE, un fichero por provincia
+    "backfill_formales_place_sha::a_coruna": ("3e6ef20c779d07dd", "d5bc2e14fcdb3a7d"),
+    "backfill_formales_place_sha::albacete": ("7b8359a4022f3e30", "61698ea0cb36f4e2"),
+    "backfill_formales_place_sha::alicante": ("96ba428095514748", "f6889efedac4511f"),
+    "backfill_formales_place_sha::almeria": ("aa01dad9bc038cf4", "ba988502c09306cd"),
+    "backfill_formales_place_sha::asturias": ("e2e4258d33f10569", "ed6e9c2754de39dd"),
+    "backfill_formales_place_sha::avila": ("fa362e1dd28d2837", "7dc8e86d2180001d"),
+    "backfill_formales_place_sha::badajoz": ("28172c6f441c4189", "c11f819f34882fef"),
+    "backfill_formales_place_sha::baleares": ("04531eccd4df4fcb", "e13fca1448ca91ad"),
+    "backfill_formales_place_sha::burgos": ("ec990814f22a6d1b", "66c759b58b7f00cc"),
+    "backfill_formales_place_sha::caceres": ("5d6d4b99ff98fd23", "1b8a1a6b7ed9e860"),
+    "backfill_formales_place_sha::cadiz": ("fb71955f1e327115", "50f08e7d78c5b273"),
+    "backfill_formales_place_sha::cantabria": ("8af3afcc48b4d936", "c5d280b764aaf31b"),
+    "backfill_formales_place_sha::castellon": ("fa763af84f304eb1", "02af30683cb1e814"),
+    "backfill_formales_place_sha::ciudad_real": ("3a825aa135596de9", "d8555eeb0295c820"),
+    "backfill_formales_place_sha::cordoba": ("64558fbad3bf5283", "67d2823a7e842e30"),
+    "backfill_formales_place_sha::cuenca": ("3fc1e3ca32f19811", "4627d518604570fe"),
+    "backfill_formales_place_sha::granada": ("7ae22ca115b0026f", "ca05b32012fe86ab"),
+    "backfill_formales_place_sha::guadalajara": ("d6f9d2eae4bafd2e", "e42cde15df547566"),
+    "backfill_formales_place_sha::huelva": ("07af3f1bff894d5b", "a3637a9ba64cb5ba"),
+    "backfill_formales_place_sha::huesca": ("538755841015758d", "680eb076cded5b9a"),
+    "backfill_formales_place_sha::jaen": ("0c60f30fe8ad9b20", "04cada6c275792d5"),
+    "backfill_formales_place_sha::la_rioja": ("45f4f2b89f9ff786", "4bb126ccac7abcae"),
+    "backfill_formales_place_sha::las_palmas": ("2f0dfec8f50406a7", "d9cdf906cf7283ce"),
+    "backfill_formales_place_sha::leon": ("1f4feec3040736b4", "079c63fabcd2aa06"),
+    "backfill_formales_place_sha::lugo": ("51435d7dddde965c", "615ce283478ce964"),
+    "backfill_formales_place_sha::madrid": ("d29280039e68bda8", "1ec94e9d5b5d263f"),
+    "backfill_formales_place_sha::malaga": ("6e3ecbc02890e579", "19bfffe8e0e3731f"),
+    "backfill_formales_place_sha::melilla": ("01a2d635c300f700", "02802836a623913b"),
+    "backfill_formales_place_sha::ourense": ("fa94275316672821", "e58762839f48f13b"),
+    "backfill_formales_place_sha::palencia": ("6c332fa90f7884b6", "e68199f160b3eb97"),
+    "backfill_formales_place_sha::pontevedra": ("fba357fe9b572a8f", "7a8290b9998b6d1b"),
+    "backfill_formales_place_sha::salamanca": ("62db0bb817ef289b", "50962250b7f16173"),
+    "backfill_formales_place_sha::santa_cruz_tenerife": ("b017cda1daaa815b", "b4d9ff1fad47658b"),
+    "backfill_formales_place_sha::segovia": ("a16355dd0faac66e", "2ad4081b0f0b1ce6"),
+    "backfill_formales_place_sha::sevilla": ("fce76b548a21ff2f", "3fb95cf6c4598401"),
+    "backfill_formales_place_sha::soria": ("92426c0b8a72aada", "773f96564ebd43db"),
+    "backfill_formales_place_sha::teruel": ("7116593554ac626e", "1caee82c876af732"),
+    "backfill_formales_place_sha::toledo": ("248f934313de63f6", "6e6ab5019910c70b"),
+    "backfill_formales_place_sha::valencia": ("68bfc5e1ee939005", "5d19d0e41bb6305e"),
+    "backfill_formales_place_sha::valladolid": ("022f410589a5c91c", "5a47e9ee1cd1f8a3"),
+    "backfill_formales_place_sha::zamora": ("ce195c26b6a43b05", "d3543c9568193264"),
+    "backfill_formales_place_sha::zaragoza": ("bb1377cfb41d8e31", "5ae8728f8e537ba5"),
 }
 
 
@@ -11410,10 +11453,11 @@ def _aplicar_formales_por_provincia(directorio, prefijo_clave, etiqueta):
             clave_hash = prefijo_clave + nombre_fichero
             with _db_lock:
                 fila = _db.execute("SELECT valor FROM settings WHERE clave=?", (clave_hash,)).fetchone()
-            if fila and fila[0] == huella:
+            if fila and _huella_ya_aplicada(clave_hash, fila[0], huella):
                 continue
             datos = json.loads(_gzip.decompress(crudo).decode("utf-8"))
             del crudo
+            PINM.anonimizar_json(datos)     # 29-12-2026: los lotes que llegan por POST pueden traer particulares
             sin_fila = []
             for muni, contratos in datos["municipios"].items():
                 key = clave_municipio(muni, provincia)
@@ -14075,6 +14119,43 @@ def _equiv_menores_rehacer():
         _EQUIV_MENORES_LOCK.release()
 
 
+def _menores_de_una_vez(con, municipio, provincia):
+    """Las filas de un municipio de contratos_menors_locales, IGUALES que con un fetchall (mismo orden y mismos valores),
+    pero en una sola fila de SQLite. 30-12-2026: sqlite3 suelta el GIL en CADA fila y, con los hilos del refresco
+    ocupando el procesador, cada una espera su turno (~5 ms): con miles de filas, la ficha de una ciudad grande pasaba
+    de 1 s a casi 1 min y, con tres a la vez, la web entera se atascaba.
+    Los números decimales no viajan como texto (podrían perder la última cifra): van como enteros (céntimos; ts en
+    fracciones de 2**-22 s) y solo si al dividir sale el mismo número exacto; los demás se leen aparte."""
+    def entero(col, por):
+        return (f"CASE WHEN typeof({col}) != 'real' THEN {col} WHEN abs({col}) < 9e9 AND "
+                f"CAST(round({col} * {por}) AS INTEGER) / {por} = {col} THEN CAST(round({col} * {por}) AS INTEGER) "
+                f"ELSE 'x' END")
+    crudo = con.execute(
+        "SELECT json_group_array(json_array(id, municipio, provincia, fuente, organisme, adjudicatari, nif, "
+        f"{entero('import_num', '100.0')}, data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, "
+        f"{entero('ts', '4194304.0')}, {entero('import_fuente', '100.0')}, import_aviso)) "
+        "FROM contratos_menors_locales WHERE municipio=? AND provincia=?", (municipio, provincia)).fetchone()[0]
+    filas, aparte = [], []
+    for r in json.loads(crudo or "[]"):
+        for i, por in ((7, 100.0), (13, 4194304.0), (14, 100.0)):
+            if type(r[i]) is int:
+                r[i] = r[i] / por
+            elif r[i] == "x" and (not aparte or aparte[-1] != len(filas)):
+                aparte.append(len(filas))
+        filas.append(r)
+    for k in range(0, len(aparte), 500):
+        trozo = {filas[j][0]: filas[j] for j in aparte[k:k + 500]}
+        for id_, *nums in con.execute("SELECT id, import_num, ts, import_fuente FROM contratos_menors_locales WHERE id IN "
+                                      f"({','.join('?' * len(trozo))})", tuple(trozo)).fetchall():
+            trozo[id_][7], trozo[id_][13], trozo[id_][14] = nums
+    if any("x" in (filas[j][7], filas[j][13], filas[j][14]) for j in aparte):   # borrada entre las dos lecturas
+        return con.execute("SELECT id, municipio, provincia, fuente, organisme, adjudicatari, nif, import_num, "
+                           "data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, ts, import_fuente, "
+                           "import_aviso FROM contratos_menors_locales WHERE municipio=? AND provincia=?",
+                           (municipio, provincia)).fetchall()
+    return [tuple(r) for r in filas]
+
+
 def _db_contratos_menors_por_municipio(municipio, provincia=None):
     """Lee contratos_menors_locales para un municipio -- se usa para
     mostrar la sección colapsable de contratos menores en la ficha del
@@ -14095,7 +14176,7 @@ def _db_contratos_menors_por_municipio(municipio, provincia=None):
         if pares:
             rows = []
             for m, pv in pares:
-                rows += con.execute(cols_sql + "WHERE municipio=? AND provincia=?", (m, pv)).fetchall()
+                rows += _menores_de_una_vez(con, m, pv)
             rows.sort(key=lambda r: r[8] or "", reverse=True)
         else:
             rows = con.execute(cols_sql + "WHERE municipio=? ORDER BY data_adjudicacio DESC", (municipio,)).fetchall()
@@ -19499,7 +19580,7 @@ def _purgar_nombres_dni():
 _PINM_SETTING = "particulares_inmuebles_version"
 _PINM_LIKE_MENORES = " OR ".join(f"descripcio LIKE '%{w}%'" for w in (
     "dquisici", "dquirir", "ompra", "rrend", "lquil", "rriendo", "ermuta", "xpropia", "ustiprecio", "sufructo",
-    "loguer", "logar", "lienaci", "demanial", "ervidumbre", "uperficie", "esión", "esion", "cupación temporal", "cupacion temporal", "enta", "ender", "najena",
+    "rivativ", "loguer", "logar", "lienaci", "demanial", "ervidumbre", "uperficie", "esión", "esion", "cupación temporal", "cupacion temporal", "enta", "ender", "najena",
     "atastral"))
 
 
@@ -20167,32 +20248,6 @@ header p{font-size:12px;color:var(--yellow);margin-top:2px;}
   .pwa-banner-close:hover{opacity:1;}
 }
 .instalar-bar-highlight{animation:pwaBannerPulse 1s ease-in-out 2;border-color:var(--accent) !important;}
-/* ── banner de consentimiento de cookies (2026-09-05) ────────────────────
-   Aceptar/Rechazar con el MISMO tamaño, grosor de fuente y padding -- solo
-   cambia el color, nunca uno como botón grande y el otro como enlace
-   pequeño. Igual que .pwa-banner-mobile, la regla [hidden] va DESPUÉS y
-   explícita: un selector de autor con propiedades propias puede ganarle
-   al estilo [hidden] del user-agent si no se fuerza el orden. */
-.cookie-banner{position:fixed;left:0;right:0;bottom:0;z-index:300;background:var(--surface);border-top:1px solid var(--border);padding:16px 20px;box-shadow:0 -4px 16px rgba(0,0,0,.35);}
-.cookie-banner[hidden]{display:none;}
-.cookie-content{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:20px;flex-wrap:wrap;}
-.cookie-texto{flex:1;min-width:240px;font-size:13px;color:var(--text);line-height:1.5;}
-.cookie-texto a{color:var(--blue);}
-.cookie-botones{display:flex;gap:10px;flex-wrap:wrap;}
-.cookie-btn{font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:700;padding:10px 22px;border-radius:6px;cursor:pointer;white-space:nowrap;min-width:120px;text-align:center;}
-.cookie-btn-aceptar{background:var(--accent);color:#fff;border:1px solid var(--accent);}
-.cookie-btn-aceptar:hover{background:#ffa657;}
-.cookie-btn-rechazar{background:var(--surface);color:var(--text);border:1px solid var(--border);}
-.cookie-btn-rechazar:hover{border-color:var(--dim);}
-@media (max-width:700px){
-  /* Pulido 28-10: compacto (unos 120 px) para no tapar el buscador de la portada: texto de 12 px y los dos botones en
-     una sola fila de 44 px. */
-  .cookie-banner{padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));}
-  .cookie-content{flex-direction:column;align-items:stretch;gap:8px;}
-  .cookie-texto{min-width:0;font-size:12px;line-height:1.4;}
-  .cookie-botones{justify-content:stretch;flex-wrap:nowrap;gap:8px;}
-  .cookie-btn{flex:1;min-width:0;min-height:44px;padding:8px 10px;}
-}
 /* flex-wrap (2026-09-30): con 20 comunidades o 52 provincias las pestañas no caben en una fila, y con overflow:hidden
    las sobrantes quedaban cortadas e inalcanzables (en móvil ni se veía la pestaña activa). Ahora bajan de línea. */
 .prov-switch{display:flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--bg);}
@@ -20241,14 +20296,13 @@ a.stat-enlace:hover,a.stat-enlace:focus{border-color:var(--accent);}
 .peticion-cta a.peticion-btn{display:inline-block;background:var(--accent);color:#fff;font-weight:700;font-size:15px;padding:10px 20px;border-radius:6px;text-decoration:none;white-space:nowrap;}
 .peticion-cta a.peticion-btn:hover{filter:brightness(1.08);}
 /* botón flotante "Firma la petición" (2026-09-30, petición de César): en todas las páginas de _page_shell, esquina
-   inferior derecha. Por debajo del banner de cookies/PWA (z 300/200) y del popover del índice (z 400); cuando el
-   banner de cookies está visible se sube lo que mida (--cookie-offset, ver el script de _page_shell). */
-.peticion-flotante{position:fixed;right:16px;bottom:calc(16px + var(--cookie-offset,0px) + env(safe-area-inset-bottom,0px));z-index:150;display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.4px;text-transform:uppercase;padding:9px 14px;border-radius:999px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap;}
+   inferior derecha. Por debajo del banner de la app (z 200) y del popover del índice (z 400). */
+.peticion-flotante{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:150;display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.4px;text-transform:uppercase;padding:9px 14px;border-radius:999px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap;}
 .peticion-flotante:hover{filter:brightness(1.08);}
 .peticion-flotante{transition:opacity .15s ease;}
 .peticion-flotante.peticion-flotante-oculto{opacity:0;pointer-events:none;}
 .peticion-flotante:focus-visible{outline:2px solid var(--text);outline-offset:2px;}
-@media (max-width:700px){.peticion-flotante{right:12px;bottom:calc(12px + var(--cookie-offset,0px) + env(safe-area-inset-bottom,0px));font-size:11.5px;padding:8px 12px;}}
+@media (max-width:700px){.peticion-flotante{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));font-size:11.5px;padding:8px 12px;}}
 @media print{.peticion-flotante{display:none;}}
 /* círculo "i" del Índice de Transparencia (2026-09-30): portada, /rankings y ficha. UN solo popover por página
    (#it-info-pop, position:fixed, colocado por JS junto al botón) -- dentro de la tabla con scroll de /rankings o del
@@ -20904,7 +20958,7 @@ button.share-btn{font-family:inherit;}
 /* Pulido 28-10: zonas táctiles de al menos 44 px en el móvil (botones y enlaces que hacen de botón; los enlaces dentro
    de un párrafo no, como permiten las pautas WCAG) */
 @media (max-width:700px){
-  .header-nav>a,.pwa-install-btn,.idiomas a,.prov-tab,.as-tab,.btn,.cookie-btn,.cuentas-link,.back-link a,
+  .header-nav>a,.pwa-install-btn,.idiomas a,.prov-tab,.as-tab,.btn,.cuentas-link,.back-link a,
   .site-footer a{min-height:44px;display:inline-flex;align-items:center;box-sizing:border-box;}
   .back-link{display:block;}
   .btn-ver,.it-tramo-nombre{min-height:44px;display:inline-flex;align-items:center;box-sizing:border-box;}
@@ -21174,7 +21228,6 @@ def spinner_page(job_id, municipio, provincia="murcia"):
     redirect_url = _i18n_url(_i18n_idioma(), "/", f"muni={quote_plus(municipio)}" + _q_prov(provincia))
     return f"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script>{_ANALYTICS_LOADER_JS}</script>
 <title>{_t("Buscando — {municipio}").format(municipio=esc(municipio))}</title>
 <link rel="icon" href="{_pwa_asset('/static/favicon.ico')}" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="{_pwa_asset('/static/favicon-32.png')}">
@@ -21274,90 +21327,34 @@ SITE_TAGLINE = "EL DINERO DE TODOS ∞ ¿EN MANOS DE QUIÉN?"
 # El número de Bizum NO va en el código (2026-10-09, decisión de César): sale de la variable de entorno BIZUM_NUMERO
 # y solo se enseña en "Quién soy" (_bizum_html); el pie de todas las páginas lleva un botón "Colabora" hacia allí.
 
-# ─── Consentimiento de cookies + Google AdSense (2026-09-05) ────────────────
-# Antes de esto, Google Analytics se cargaba sin ningún consentimiento en
-# TODAS las páginas (ver _ANALYTICS_LOADER_JS y spinner_page más abajo) --
-# un banner de cookies que solo bloqueara el AdSense futuro pero dejara GA
-# cargando solo habría sido un banner que no hace lo que dice. Ahora los dos
-# (GA ya activo, AdSense preparado) pasan por el mismo consentimiento.
-#
-# ADSENSE_CLIENT_ID: código de verificación de la cuenta de AdSense de César
-# (2026-09-06) -- SOLO el script de verificación/librería, que Google pide
-# instalar en el <head> de forma incondicional (sin esperar a consentimiento
-# de cookies) para poder verificar la propiedad del sitio; no muestra
-# ningún anuncio por sí solo. ADSENSE_SLOT_ID sigue vacío a propósito
-# (cuenta aún sin unidad de anuncio aprobada) -- _ad_banner_html() solo
-# renderiza un <ins> de AdSense de verdad cuando AMBAS constantes tienen
-# valor, así que el hueco "Espacio publicitario" se queda exactamente igual
-# que antes hasta que César dé también el slot ID.
-GA_MEASUREMENT_ID = "G-86Q210M1DC"
+# ─── Sin cookies de análisis ni de publicidad (29-12-2026, encargo de César) ───
+# Hasta hoy: Google Analytics (con consentimiento), la librería de AdSense en TODAS las páginas (sin esperar al
+# consentimiento) y un aviso de cookies. Fuera los tres. La única cookie de la web es la de la sesión del panel (dp_rev,
+# técnica, solo en /admin/revision). La página no carga ningún programa de Google; las visitas las cuenta el contador
+# propio (/api/evento). Fuera también /ads.txt. Para volver a poner anuncios hacen falta, a la vez, el
+# script, un aviso de consentimiento y cambiar el aviso legal (ver el historial de este fichero).
 # Google Search Console (2026-10-12): alta por etiqueta HTML. El codigo de verificacion no es secreto (va en el HTML de
 # todas las paginas), pero se pone en Render (GOOGLE_SITE_VERIFICATION) para no tocar el codigo al darlo de alta.
 # Sin la variable no se emite nada. Solo letras, cifras, guiones y guion bajo.
 _GSC_CODIGO = re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("GOOGLE_SITE_VERIFICATION", ""))[:100]
 _GSC_META = f'<meta name="google-site-verification" content="{_GSC_CODIGO}">' if _GSC_CODIGO else ""
-ADSENSE_CLIENT_ID = "ca-pub-7682507700250366"
-ADSENSE_SLOT_ID = ""     # ej. "1234567890" -- pendiente de unidad de anuncio aprobada
-COOKIE_CONSENT_KEY = "cookieConsent"
+ADSENSE_CLIENT_ID = ""   # AdSense retirado el 29-12-2026
+ADSENSE_SLOT_ID = ""     # vacío: _ad_banner_html() no pinta nada
 
-# Script de verificación de AdSense tal cual lo entrega Google -- va
-# SUELTO e incondicional en el <head> (ver _page_shell), fuera del banner
-# de consentimiento: es la propia instalación de este script lo que Google
-# usa para verificar la propiedad del sitio, y por sí solo (sin unidad de
-# anuncio configurada, ver ADSENSE_SLOT_ID arriba) no sirve ningún anuncio
-# ni depende del consentimiento de cookies -- ese consentimiento sigue
-# gobernando _dpCargarAdsense() (la llamada que de verdad pinta un anuncio
-# en un <ins>, más abajo), no la presencia de esta librería.
-_ADSENSE_VERIFICATION_HEAD_TAG = (
-    f'<script async src="https://pagead2.googlesyndication.com/pagead/js/'
-    f'adsbygoogle.js?client={ADSENSE_CLIENT_ID}" crossorigin="anonymous"></script>'
-    if ADSENSE_CLIENT_ID else ""
-)
-
-# Fragmento JS compartido entre _page_shell (todas las páginas normales) y
-# spinner_page (la pantalla de "buscando..." durante un refresco en vivo,
-# que no pasa por _page_shell) -- así ambas respetan el mismo consentimiento
-# guardado en localStorage. NO muestra ningún banner por sí solo (eso solo
-# vive en _page_shell): si ya hay consentimiento aceptado de una visita
-# anterior, carga Analytics en silencio; si no, no hace nada -- el banner de
-# _page_shell es el único sitio donde se pide/cambia el consentimiento.
-_ANALYTICS_LOADER_JS = f"""
-function _dpCargarAnalytics() {{
-  if (window.__dpGaActivado) return;
-  window.__dpGaActivado = true;
-  var s = document.createElement('script');
-  s.async = true;
-  s.src = 'https://www.googletagmanager.com/gtag/js?id={GA_MEASUREMENT_ID}';
-  document.head.appendChild(s);
-  window.dataLayer = window.dataLayer || [];
-  window.gtag = function(){{ dataLayer.push(arguments); }};
-  gtag('js', new Date());
-  gtag('config', '{GA_MEASUREMENT_ID}');
-}}
-try {{
-  if (localStorage.getItem('{COOKIE_CONSENT_KEY}') === 'accepted') {{ _dpCargarAnalytics(); }}
-}} catch (e) {{}}
-"""
-
-# _dpCargarAdsense(): la librería adsbygoogle.js ya se carga sola, sin
-# gating, vía _ADSENSE_VERIFICATION_HEAD_TAG (arriba) -- esta función NO
-# vuelve a inyectarla. Su trabajo, gobernado por el consentimiento de
-# cookies, es únicamente el "push" que pinta un anuncio en un <ins> que
-# ya exista en la página -- con ADSENSE_SLOT_ID vacío (hoy) no hay ningún
-# <ins class="adsbygoogle"> en el HTML (ver _ad_banner_html()), así que
-# este push no tiene nada sobre lo que actuar: instalar la verificación no
-# sirve ningún anuncio real por sí sola.
-if ADSENSE_CLIENT_ID:
-    _ADSENSE_LOADER_JS = """
-function _dpCargarAdsense() {
-  if (window.__dpAdsActivado) return;
-  window.__dpAdsActivado = true;
-  (window.adsbygoogle = window.adsbygoogle || []).push({});
-}
-"""
-else:
-    _ADSENSE_LOADER_JS = """
-function _dpCargarAdsense() {} // AdSense todavía no activo (cuenta pendiente de aprobación)
+# Lo que dejaron en el navegador de quien ya había entrado: se borra en su próxima visita (si no, _ga duraría 2 años).
+_BORRAR_COOKIES_VIEJAS_JS = """
+  (function() {
+    try { localStorage.removeItem('cookieConsent'); } catch (e) {}
+    try {
+      document.cookie.split(';').forEach(function(c) {
+        var n = c.split('=')[0].trim();
+        if (!/^(_ga|_gid|_gat|__gads|__gpi|__eoi|FCCDCF|FCNEC|FCOEC)/.test(n)) return;
+        ['', ';domain=' + location.hostname, ';domain=.' + location.hostname.replace(/^www\\./, '')].forEach(function(d) {
+          document.cookie = n + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/' + d;
+        });
+      });
+    } catch (e) {}
+  })();
 """
 
 # ─── PWA: manifest + service worker (2026-08-05) ─────────────────────────────
@@ -21742,16 +21739,8 @@ def _icono_contrato(titulo):
 
 
 def _ad_banner_html():
-    """Con ADSENSE_CLIENT_ID/ADSENSE_SLOT_ID vacíos (hoy) no se muestra nada
-    -- antes había un placeholder visible ("Espacio publicitario —
-    contacto@dinero-publico.com") en todas las páginas del sitio; a
-    petición de César (2026-09-18) se quita hasta tener AdSense real, en
-    vez de anunciar un hueco publicitario que todavía no existe. El día
-    que César dé el código real de su cuenta aprobada, rellenar esas dos
-    constantes ya activa el <ins> real aquí; el script de AdSense en sí
-    solo se inyecta tras aceptar el banner de cookies (_dpCargarAdsense(),
-    ver _ANALYTICS_LOADER_JS/_ADSENSE_LOADER_JS y _page_shell), nunca
-    antes."""
+    """Con ADSENSE_SLOT_ID vacío (hoy) no pinta nada. No basta con rellenarlo para volver a tener anuncios: desde el
+    29-12-2026 la web no carga el script de AdSense ni pide consentimiento (ver «Sin cookies de análisis…», arriba)."""
     if ADSENSE_CLIENT_ID and ADSENSE_SLOT_ID:
         return (f'<div class="ad-banner ad-banner-real" id="ad-banner">'
                 f'<ins class="adsbygoogle" style="display:block" '
@@ -21864,11 +21853,14 @@ def _jsonld_migas(*pasos):
 
 def _jsonld_ficha_municipio(municipio, territorio, provincia, titulo, descripcion, og_path):
     """Dataset + migas de una ficha de municipio indexable (26-12-2026). Solo castellano: las copias llevan noindex.
-    Sin licencia ni cifras: solo lo que la página ya dice."""
+    Sin cifras: solo lo que la página ya dice. «license» (30-12-2026, aviso de Search Console del 28-12: era el campo
+    recomendado que faltaba) lleva a las condiciones del aviso legal; NO es una licencia abierta ni concede ninguna."""
     base = SITE_URL.rstrip("/")
     return _jsonld_script({
         "@context": "https://schema.org", "@type": "Dataset", "name": titulo, "description": descripcion,
         "url": base + og_path, "inLanguage": "es", "isAccessibleForFree": True,
+        "license": {"@type": "CreativeWork", "name": "Aviso legal de Dinero Público",
+                    "url": base + "/aviso-legal#propiedad-intelectual"},
         "creator": {"@type": "Organization", "name": "Dinero Público", "url": base + "/"},
         "spatialCoverage": {"@type": "Place", "name": f"{municipio}, {territorio}, España"},
         "keywords": ["contratos públicos", "contratación pública", municipio]}) + _jsonld_migas(
@@ -22025,7 +22017,6 @@ def _footer_html(provincia="todas"):
     <a href="/convocatorias">{_t("Convocatorias abiertas")}</a>
     {_informe_gratis_pie_html()}
     <a href="/aviso-legal">{_t("Aviso Legal")}</a>
-    <a href="#" id="cookie-preferencias">{_t("Preferencias de cookies")}</a>
     <a href="/quien-soy">{_t("Quién soy")}</a>
     <a href="/casos">{_t("Casos")}</a>
     <a href="/entidades">{_t("Entidades locales")}</a>
@@ -22050,7 +22041,7 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     """indexar=False (05-12-2026): <meta name="robots" content="noindex, follow"> (p. ej. fichas de municipio con
     menos de FICHA_MIN_CONTRATOS_INDEXAR contratos).
     show_ad_banner (05-12-2026, punto (e)): por defecto SIN bloque de anuncio; solo lo piden las páginas editoriales y,
-    con ANUNCIOS_EN_FICHAS, las fichas de datos grandes (ver ANUNCIOS_EN_FICHAS). El script de AdSense va siempre."""
+    con ANUNCIOS_EN_FICHAS, las fichas de datos grandes (ver ANUNCIOS_EN_FICHAS). Hoy no hay anuncios en ninguna."""
     full_title = title if "|" in title else f"{title} | Dinero Público"
     # Google Noticias (29-11-2026): toda pieza PUBLICADA de /casos con fechas en _CASOS_FECHAS lleva, debajo del título,
     # cuándo se publicó y se actualizó y quién firma, y en la cabecera su NewsArticle. Va aquí y no en _caso_pagina
@@ -22100,18 +22091,9 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
         og_img_alt = esc(_caso_imagen_alt(og_path[len("/casos/"):].strip("/")))
     else:
         og_img_alt = esc(full_title) if og_img else "Dinero Público"
-    # 05-12-2026 (INFORME ADSENSE, punto (a)): fuera el «en el futuro»; el script de AdSense ya va en todas las páginas.
-    aviso_cookies = _t("Usamos cookies propias y de terceros (Google Analytics y publicidad de Google "
-                       "AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}.").format(
-        enlace=f'<a href="/aviso-legal">{_t("más información")}</a>')
     return f"""<!DOCTYPE html>
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-{_ADSENSE_VERIFICATION_HEAD_TAG}
-<script>
-{_ANALYTICS_LOADER_JS}
-{_ADSENSE_LOADER_JS}
-</script>
 <title>{esc(full_title)}</title>
 <script>{_i18n_js_head()}</script>{_i18n_hreflang_html(og_path)}
 <meta name="description" content="{desc}">
@@ -22155,17 +22137,6 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
   <span class="pwa-banner-text">{_t("Instala la app — acceso directo desde tu móvil")}</span>
   <button type="button" id="pwa-banner-btn" class="pwa-banner-btn">{_t("Instalar")}</button>
   <button type="button" id="pwa-banner-close" class="pwa-banner-close" aria-label="{_t("Cerrar aviso")}">✕</button>
-</div>
-<div id="cookie-banner" class="cookie-banner" hidden>
-  <div class="cookie-content">
-    <div class="cookie-texto">
-      🍪 {aviso_cookies}
-    </div>
-    <div class="cookie-botones">
-      <button type="button" id="cookie-rechazar" class="cookie-btn cookie-btn-rechazar">{_t("Rechazar")}</button>
-      <button type="button" id="cookie-aceptar" class="cookie-btn cookie-btn-aceptar">{_t("Aceptar")}</button>
-    </div>
-  </div>
 </div>
 {_header_html(provincia, con_lema='class="hero-tagline"' not in body_html, buscador_aqui='id="adv-search"' in body_html)}
 <div class="main">
@@ -22238,6 +22209,36 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     var dpAuto = navigator.webdriver === true || /headless/i.test(navigator.userAgent || '')
       || Array.prototype.some.call(dpMarcas, function(m) {{ return /headless/i.test(m.brand || ''); }});
     dpEvento(dpAuto ? 'vista_auto' : 'vista');
+    // 29-12-2026: de qué TIPO de sitio llega la visita y por qué TIPO de página entra. Se decide aquí, en el navegador, y
+    // solo se envían esas dos palabras («origen:google:empresa»): nunca la dirección de la que viene ni la de la página.
+    // 'sigue' = ha llegado desde otra página de esta web; 'leida' = 10 segundos a la vista y algún gesto.
+    var dpGestoHecho = false;
+    function dpOrigen() {{
+      var ref = '', q = new URLSearchParams(location.search), utm = (q.get('utm_source') || '').toLowerCase();
+      try {{ ref = document.referrer ? new URL(document.referrer).hostname.toLowerCase() : ''; }} catch (e) {{ ref = 'otro'; }}
+      if (ref === location.hostname) return 'sigue';
+      var red = [
+        ['google', /^google|(^|\\.)google\\.[a-z.]+$|googlequicksearchbox/], ['instagram', /^(instagram|ig)$|(^|\\.)instagram\\.com$|instagram\\.android/],
+        ['facebook', /^(facebook|fb)$|(^|\\.)(facebook|fb)\\.com$|facebook\\.(katana|lite|orca)/],
+        ['linkedin', /^linkedin$|(^|\\.)linkedin\\.com$|(^|\\.)lnkd\\.in$|linkedin\\.android/],
+        ['x', /^(x|twitter)$|(^|\\.)(x|twitter)\\.com$|^t\\.co$|twitter\\.android/]];
+      function cual(txt) {{ for (var i = 0; i < red.length; i++) {{ if (red[i][1].test(txt)) return red[i][0]; }} return ''; }}
+      var o = (utm && cual(utm)) || (ref && cual(ref)) || (q.has('gclid') ? 'google' : q.has('fbclid') ? 'facebook' : '')
+        || (utm || ref ? 'otros' : 'directo');
+      var p = location.pathname.replace(/^\\/(gl|ca|eu)(?=\\/|$)/, '') || '/';
+      var t = p === '/' ? (q.has('muni') ? 'municipio' : q.has('q') ? 'otras' : 'portada')
+        : /^\\/empresa\\//.test(p) ? 'empresa' : /^\\/entidad/.test(p) ? 'organismo'
+        : /^\\/(convocatorias|licitaciones)/.test(p) ? 'licitaciones' : /^\\/informe-gratis/.test(p) ? 'informe'
+        : /^\\/rankings?/.test(p) ? 'rankings' : /^\\/casos/.test(p) ? 'casos' : 'otras';
+      return 'origen:' + o + ':' + t;
+    }}
+    if (!dpAuto) {{
+      try {{ dpEvento(dpOrigen()); }} catch (e) {{}}
+      var dpVisible = 0, dpReloj = setInterval(function() {{
+        if (document.visibilityState === 'visible') dpVisible++;
+        if (dpVisible >= {_ORIGEN_LEIDA_S} && dpGestoHecho) {{ clearInterval(dpReloj); dpEvento('leida'); }}
+      }}, 1000);
+    }}
     // 26-12-2026: clics en los enlaces marcados con data-dp-evento, en TODAS las páginas (antes solo en la portada: los
     // del recuadro del informe gratis no se contaban).
     document.addEventListener('click', function(e) {{
@@ -22251,10 +22252,11 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     function dpGesto(e) {{
       if (!e.isTrusted) return;
       dpGestos.forEach(function(g) {{ window.removeEventListener(g, dpGesto, true); }});
+      dpGestoHecho = true;
       if (dpAuto) return;
       dpEvento('gesto');
       var dpVistos = {{}};
-      Array.prototype.forEach.call(document.querySelectorAll('[data-dp-evento^="informe_gratis_"]'), function(a) {{
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dp-evento^="informe_gratis_"],[data-dp-evento="ficha_licitaciones"]'), function(a) {{
         var n = a.getAttribute('data-dp-evento');
         if (n !== 'informe_gratis_menu' && !dpVistos[n]) {{ dpVistos[n] = 1; dpEvento('visto_' + n); }}
       }});
@@ -22272,21 +22274,14 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     // (localStorage). Su botón dispara el prompt nativo si está disponible,
     // o si no (iOS Safari, o Chrome que aún no lo ha ofrecido) desplaza
     // hasta las instrucciones manuales del footer (.instalar-bar).
-    // Pulido 28-10: no se enseña a la vez que NUESTRO aviso de cookies (los dos juntos tapaban el buscador en el
-    // móvil). Con la decisión ya tomada, sale como siempre; si no, se mira cuando ya se sabe si sale el aviso
-    // (lo enseña a los 2 s si no llega la CMP de Google) y solo aparece si el aviso no está a la vista.
     function pwaQuizaMostrar() {{
       try {{
         if (!pwaBanner || localStorage.getItem(PWA_DISMISS_KEY)) return;
-        var avisoCookies = document.getElementById('cookie-banner');
-        if (avisoCookies && !avisoCookies.hidden) return;
         pwaBanner.hidden = false;
         pwaAjustarOffset();
       }} catch (e) {{}}
     }}
-    try {{
-      if (localStorage.getItem('{COOKIE_CONSENT_KEY}')) {{ pwaQuizaMostrar(); }} else {{ setTimeout(pwaQuizaMostrar, 2600); }}
-    }} catch (e) {{ setTimeout(pwaQuizaMostrar, 2600); }}
+    pwaQuizaMostrar();
     window.addEventListener('resize', pwaAjustarOffset);
 
     if (pwaBannerClose) {{
@@ -22333,130 +22328,7 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     }});
   }})();
 
-  (function() {{
-    // Banner de consentimiento de cookies -- Aceptar/Rechazar con el MISMO
-    // peso visual (dos botones iguales en tamaño/grosor, ver .cookie-btn en
-    // el CSS -- nada de "aceptar" grande y "rechazar" como enlace pequeño).
-    // _dpCargarAnalytics()/_dpCargarAdsense() están definidas en el <head>
-    // (ver _ANALYTICS_LOADER_JS/_ADSENSE_LOADER_JS).
-    //
-    // 2026-09-06: César activó la CMP de Google en AdSense (obligatoria
-    // para servir anuncios en EEE/Reino Unido/Suiza desde 2024 -- una CMP
-    // casera no certificada no vale para eso). Para esos visitantes, el
-    // propio mensaje de Google (Consentir/No consentir/Administrar) YA
-    // pide consentimiento -- este banner nuestro NO debe mostrarse también
-    // ahí, sería duplicarlo. Se usa __tcfapi, el API ESTÁNDAR de IAB TCF
-    // (no propietario de Google) que implementa cualquier CMP certificada
-    // -- si algún día se cambia de CMP, este enganche sigue funcionando
-    // igual sin tocar nada. Nuestro banner casero se queda como fallback
-    // para visitantes fuera de EEE/Reino Unido/Suiza (gdprApplies=false,
-    // ahí la normativa de Google no exige su CMP) y por si la CMP de
-    // Google no llega a cargar por lo que sea.
-    var banner = document.getElementById('cookie-banner');
-    var btnAceptar = document.getElementById('cookie-aceptar');
-    var btnRechazar = document.getElementById('cookie-rechazar');
-
-    function mostrarBannerCookies() {{ if (banner) banner.hidden = false; }}
-    function ocultarBannerCookies() {{ if (banner) banner.hidden = true; }}
-
-    function activarSegunConsentimientoPropio() {{
-      try {{
-        var pref = localStorage.getItem('{COOKIE_CONSENT_KEY}');
-        if (pref === 'accepted') {{
-          _dpCargarAnalytics();
-          _dpCargarAdsense();
-        }} else if (!pref) {{
-          mostrarBannerCookies();
-        }}
-        // Si pref === 'rejected', no hacer nada -- ya se decidió que no.
-      }} catch (e) {{
-        mostrarBannerCookies();  // sin localStorage no hay forma de recordar la decisión -- preguntar siempre
-      }}
-    }}
-
-    if (btnAceptar) {{
-      btnAceptar.addEventListener('click', function() {{
-        try {{ localStorage.setItem('{COOKIE_CONSENT_KEY}', 'accepted'); }} catch (e) {{}}
-        ocultarBannerCookies();
-        _dpCargarAnalytics();
-        _dpCargarAdsense();
-      }});
-    }}
-    if (btnRechazar) {{
-      btnRechazar.addEventListener('click', function() {{
-        try {{ localStorage.setItem('{COOKIE_CONSENT_KEY}', 'rejected'); }} catch (e) {{}}
-        ocultarBannerCookies();
-      }});
-    }}
-
-    // Enlace "Preferencias de cookies" del pie de página -- reabre NUESTRO
-    // banner en cualquier momento (solo tiene sentido cuando es el que
-    // manda, es decir, cuando no aplica la CMP de Google).
-    var linkPreferencias = document.getElementById('cookie-preferencias');
-    if (linkPreferencias) {{
-      linkPreferencias.addEventListener('click', function(e) {{
-        e.preventDefault();
-        mostrarBannerCookies();
-      }});
-    }}
-
-    // Enganche a la CMP de Google vía __tcfapi -- adsbygoogle.js (ver
-    // _ADSENSE_VERIFICATION_HEAD_TAG) inyecta el stub de __tcfapi de forma
-    // asíncrona, así que puede tardar unos instantes en aparecer tras
-    // cargar esta página. Se sondea brevemente (hasta 2s) en vez de
-    // comprobar una sola vez, para no dar por hecho "no hay CMP de Google"
-    // solo por una carrera de tiempos con el script async.
-    var intentosTcf = 0;
-    function intentarEngancharTcf() {{
-      if (typeof window.__tcfapi === 'function') {{
-        window.__tcfapi('addEventListener', 2, function(tcData, exito) {{
-          if (!exito) return;
-          if (tcData.gdprApplies === false) {{
-            // Fuera de EEE/Reino Unido/Suiza -- la CMP de Google no actúa
-            // aquí, usar nuestro propio banner como siempre.
-            activarSegunConsentimientoPropio();
-            return;
-          }}
-          if (tcData.eventStatus === 'tcloaded' || tcData.eventStatus === 'useractioncomplete') {{
-            ocultarBannerCookies();  // nunca el nuestro si aplica la CMP de Google
-            var consentimientoAlmacenamiento = !!(
-              tcData.purpose && tcData.purpose.consents && tcData.purpose.consents[1]
-            );
-            if (consentimientoAlmacenamiento) {{
-              _dpCargarAnalytics();
-              _dpCargarAdsense();
-            }}
-          }}
-        }});
-        return;
-      }}
-      intentosTcf++;
-      if (intentosTcf < 10) {{
-        setTimeout(intentarEngancharTcf, 200);
-      }} else {{
-        // La CMP de Google no llegó a cargar (bloqueador de anuncios del
-        // visitante, fallo de red, etc.) -- no dejar al visitante sin
-        // ningún banner, recurrir al nuestro.
-        activarSegunConsentimientoPropio();
-      }}
-    }}
-    intentarEngancharTcf();
-  }})();
-
-  // Botón flotante de la petición: se sube lo que mida el banner de cookies mientras esté visible, para no taparlo
-  // ni quedar tapado (ver .peticion-flotante).
-  (function() {{
-    var cb = document.getElementById('cookie-banner');
-    if (!cb) return;
-    function ajustar() {{
-      var h = (!cb.hidden && getComputedStyle(cb).display !== 'none') ? cb.getBoundingClientRect().height : 0;
-      document.documentElement.style.setProperty('--cookie-offset', h + 'px');
-    }}
-    ajustar();
-    if (window.MutationObserver) new MutationObserver(ajustar).observe(cb, {{attributes: true, attributeFilter: ['hidden', 'style', 'class']}});
-    window.addEventListener('resize', ajustar);
-  }})();
-
+{_BORRAR_COOKIES_VIEJAS_JS}
   // Círculo "i" del Índice de Transparencia: un único popover (#it-info-pop) colocado junto al botón pulsado. Tap/clic
   // abre y cierra; en escritorio (hover real) también al pasar el ratón. Se cierra con Esc, clic fuera o si el botón
   // sale de la pantalla al hacer scroll.
@@ -22465,8 +22337,8 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
     if (!pop) return;
     var actual = null, tCerrar = null, porHover = false;
     var hover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    // Hueco libre de la pantalla: por debajo del banner de instalar la app y de la cabecera fija, por encima del banner de
-    // cookies y del botón flotante de la petición, para que el popover no tape ninguno de ellos.
+    // Hueco libre de la pantalla: por debajo del banner de instalar la app y de la cabecera fija, por encima del botón
+    // flotante de la petición, para que el popover no tape ninguno de ellos.
     function visibleFijo(el) {{
       return el && !el.hidden && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect() : null;
     }}
@@ -22474,7 +22346,6 @@ def _page_shell(title, body_html, description="", extra_head="", provincia="toda
       var sup = 8, inf = vh - 8, b;
       if ((b = visibleFijo(document.getElementById('pwa-banner-mobile')))) sup = Math.max(sup, b.bottom + 8);
       if ((b = visibleFijo(document.querySelector('header'))) && b.bottom > 0 && b.top <= sup) sup = Math.max(sup, b.bottom + 8);
-      if ((b = visibleFijo(document.getElementById('cookie-banner')))) inf = Math.min(inf, b.top - 8);
       if ((b = visibleFijo(document.querySelector('.peticion-flotante')))) inf = Math.min(inf, b.top - 8);
       return [sup, inf];
     }}
@@ -23448,8 +23319,8 @@ FICHA_MIN_CONTRATOS_ANUNCIOS = _INDICE_MIN_CONTRATOS_RANKING
 # Hasta que AdSense apruebe el sitio, los bloques de anuncio (_ad_banner_html) solo salen en las páginas editoriales:
 # casos (índice, cada caso y su traducción), guías, política editorial y quién soy. Ninguna página de datos lleva
 # anuncio: fichas de municipio, empresa y entidad, rankings, portadas, buscador, convocatorias... (_page_shell ya no
-# pinta el bloque salvo que se le pida con show_ad_banner=True). El script de AdSense sigue en la cabecera de TODAS las
-# páginas: lo necesita la revisión.
+# pinta el bloque salvo que se le pida con show_ad_banner=True). Desde el 29-12-2026 el script de AdSense no va en ninguna de las
+# páginas.
 # Para volver a abrirlos en las fichas con FICHA_MIN_CONTRATOS_ANUNCIOS contratos o más (municipio, empresa indexada y
 # entidad, solo en castellano), poner ANUNCIOS_EN_FICHAS a True aquí o la variable de entorno ANUNCIOS_EN_FICHAS=1.
 ANUNCIOS_EN_FICHAS = os.environ.get("ANUNCIOS_EN_FICHAS", "").strip() == "1"
@@ -26814,7 +26685,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
         concentracion_html = (_concentracion_html(contratos_all, menors_muni)
                               if is_paged and not es_pseudo_municipio(muni_name_d) else "")
         if menors_muni:
-            total_cm = sum(r["import_num"] for r in menors_muni)
+            total_cm = sum(r["import_num"] or 0 for r in menors_muni)     # 30-12-2026: sin importe, un 500
             total_cm_n = len(menors_muni)
             total_pages_cm = max(1, (total_cm_n + PAGE_SIZE - 1) // PAGE_SIZE)
             # Paginación propia de esta sección (query param 'pag_cm',
@@ -27766,8 +27637,10 @@ _PORTADA_EMPRESAS_EVENTOS = (("portada_licitaciones", "Botón «Ver las licitaci
                              ("portada_aviso", "Botón «Avisarme de las de mi sector»"),
                              ("portada_piloto", "Botón «Pide gratis un informe de muestra»"))
 # 26-12-2026 (encargo de César): clics hacia /informe-gratis, según de dónde salen.
+_ORIGEN_LEIDA_S = 10          # segundos a la vista, con algún gesto, para dar una página por leída (ver _ORIGENES)
 _INFORME_GRATIS_EVENTOS = (("informe_gratis_portada", "Portada: bloque de arriba"),
-                           ("informe_gratis_empresa", "Aviso en las fichas de empresa"),
+                           ("informe_gratis_empresa", "Fichas de empresa: enlace al informe"),
+                           ("ficha_licitaciones", "Fichas de empresa: botón «Ver las licitaciones» (va a la lista)"),
                            ("informe_gratis_conv", "Aviso de arriba en convocatorias"),
                            ("informe_gratis_conv_fin", "Aviso del final de la lista de convocatorias"),
                            ("informe_gratis_sector", "Aviso en las páginas de sector y provincia"),
@@ -32988,7 +32861,7 @@ def render_aviso_legal_html():
   <h2>{_t("Actividad")}</h2>
   <p>{_t('Plataforma de transparencia y datos públicos sobre contratación del sector público en España. Cobertura nacional: las 17 comunidades autónomas y 2 ciudades autónomas, con distinto grado de detalle según la provincia (ver el <a href="/mapa-cobertura">mapa de cobertura</a> para el estado real de cada una).')}</p>
 
-  <h2>{_t("Propiedad intelectual")}</h2>
+  <h2 id="propiedad-intelectual">{_t("Propiedad intelectual")}</h2>
   <p>{_t('El código fuente de esta plataforma está registrado como obra en Safe Creative con todos los derechos reservados, número de registro <a href="https://www.safecreative.org/work/2607236515551" target="_blank" rel="noopener">2607236515551</a> (23 de julio de 2026).')}</p>
 
   <h2>{_t("Origen de los datos")}</h2>
@@ -33006,15 +32879,11 @@ def render_aviso_legal_html():
   {alertas_legal}
   {_informe_gratis_legal_html()}
   {f'<h2 id="licito">{_t("Licito, el ayudante de la web")}</h2><p>{_t("Licito funciona en tu navegador: no guarda ni envía a nadie lo que escribes. Por eso tampoco puede recordar conversaciones ni tramitar nada: para eso, escribe a contacto@dinero-publico.com.")}</p>' if LICITO_ACTIVO else ""}
-  <h2 id="cookies">{_t("Cookies y publicidad")}</h2>
-  <p>{_t("Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:")}</p>
-  <ul>
-    <li>{_t("<b>Google Analytics</b> — estadísticas de uso agregadas del sitio.")}</li>
-    <li>{_t("<b>Google AdSense</b> — para mostrar publicidad, en algunos casos personalizada según tus intereses.")}</li>
-  </ul>
-  <p>{_t("Puedes aceptar o rechazar estas cookies en cualquier momento desde el enlace <b>«Preferencias de cookies»</b> en el pie de página de cualquier página del sitio — rechazarlas no impide usar la web con normalidad, solo desactiva las estadísticas y la publicidad.")}</p>
-  <p>{_t('Más información sobre cómo Google usa los datos en sitios que utilizan sus servicios de publicidad: <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">Cómo usa Google los datos de los sitios o las apps que utilizan sus servicios</a>.')}</p>
+  <h2 id="cookies">{_t("Cookies")}</h2>
+  <p><b>{_t("Esta web no usa cookies de análisis ni de publicidad; solo una cookie técnica para la sesión del administrador.")}</b></p>
+  <p>{_t("Por eso no te pedimos permiso al entrar. Tu navegador guarda en tu propio aparato, sin enviárnoslos, algunos ajustes que eliges tú, como tu municipio o los avisos que has cerrado.")}</p>
   <p>{_t("Aparte de lo anterior, el sitio lleva un recuento propio de visitas que no usa cookies ni guarda direcciones IP completas. Para detectar rastreadores abusivos se guarda, sumada por día, la red de cada visita: la dirección IP recortada a su bloque (por ejemplo, 192.0.2.0/24). De los días ya cerrados solo se conservan las 100 redes con más tráfico, durante 30 días. Para no contar dos veces al mismo visitante se calcula una huella a partir de la dirección IP y del navegador, mezclada con una clave aleatoria que se destruye cada semana junto con las huellas. Del resto solo se conservan sumas (visitas por día y por semana).")}</p>
+  <p>{_t("También se suma por día de qué tipo de sitio llega cada visita (Google, una red social, directamente u otros) y por qué tipo de página entra. No se guarda la dirección de la página de la que se viene. Para no contar dos veces la misma visita se usa, solo en la memoria del servidor, un resumen de la dirección IP y del navegador hecho con una clave aleatoria que cambia cada día; se borra tras 30 minutos sin actividad.")}</p>
 
   <h2 id="contacto">{_t("Contacto")}</h2>
   <a class="contact-btn" href="mailto:contacto@dinero-publico.com">✉ contacto@dinero-publico.com</a>
@@ -33570,12 +33439,11 @@ def _informe_gratis_url(provincia="", sector="", nif=""):
 
 
 def _informe_gratis_recuadro_html(provincia="", sector="", nif="", desde="sector"):
-    """Aviso con el botón al formulario (provincia y sector puestos). `desde` = página en la que sale: "empresa", "conv",
+    """Aviso con el botón al formulario (provincia y sector puestos). `desde` = página en la que sale: "conv",
     "conv_fin" (final de la lista de convocatorias) o "sector"; cada una cuenta sus clics aparte (28-12-2026)."""
     if not INFORME_GRATIS_ACTIVO:
         return ""
-    pregunta = {"empresa": _t("¿Es tu empresa?"),
-                "conv_fin": _t("¿No has encontrado lo que buscas?")}.get(desde) or _t("¿Tienes una empresa?")
+    pregunta = _t("¿No has encontrado lo que buscas?") if desde == "conv_fin" else _t("¿Tienes una empresa?")
     nofollow = ' rel="nofollow"' if _empresa_nif(nif) else ""
     css = "" if desde == "conv_fin" else _IG_RECUADRO_CSS         # el del final va detrás del de arriba, que ya lo trae
     return (f'{css}<div class="ig-recuadro"><p><b>{pregunta}</b>'
@@ -33583,6 +33451,67 @@ def _informe_gratis_recuadro_html(provincia="", sector="", nif="", desde="sector
             f'<span class="ig-acc"><a class="ig-btn" href="{esc(_informe_gratis_url(provincia, sector, nif))}"{nofollow} '
             f'data-dp-evento="informe_gratis_{desde}">{_t("Pedir el informe gratis")} →</a>'
             f'{_informe_gratis_ejemplo_html()}</span></div>')
+
+
+# 29-12-2026 (encargo de César): en la ficha de empresa, en vez del bloque azul del informe gratis («¿Es tu empresa?»: 0
+# clics en 1.108 fichas, lejos del principio en el móvil y tapado por el aviso de cookies), un dato útil para cualquiera
+# que mire la ficha, justo bajo el nombre: cuántas licitaciones hay abiertas en la provincia de la empresa, con el enlace
+# al informe debajo. Sin colores de anuncio. Va en el flujo de la página y mide poco: en el móvil se ve entero sin bajar.
+_LIC_FICHA_CSS = """<style>.lic-ficha{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:0 0 16px;padding:12px 16px;
+border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;background:var(--surface);line-height:1.4}
+.lic-ficha p{margin:0;flex:1 1 300px;font-size:14.5px}.lic-ficha p b{display:block;font-size:16.5px;line-height:1.3}
+.lic-ficha a.lic-ver{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 18px;box-sizing:border-box;
+border-radius:8px;background:var(--accent);color:#fff;font-weight:700;font-size:15px;text-decoration:none}
+.lic-ficha .lic-pdf{flex:1 0 100%;font-size:13.5px}.lic-ficha .lic-pdf a{display:inline-block;padding:4px 0}
+@media (max-width:560px){.lic-ficha{padding:10px 12px;gap:7px}.lic-ficha p{flex-basis:100%}.lic-ficha a.lic-ver{width:100%}}</style>"""
+_LIC_PROVINCIA_TTL = 300
+_lic_provincia_memo = {"ts": 0.0, "n": {}}
+
+
+def _licitaciones_abiertas_por_provincia():
+    """{provincia: licitaciones abiertas ahora}, con las mismas condiciones que /convocatorias; "" es toda España. Una
+    sola consulta cada 5 minutos para todas las fichas (se piden decenas de miles al día). {} si falla."""
+    m = _lic_provincia_memo
+    if time.time() - m["ts"] < _LIC_PROVINCIA_TTL:
+        return m["n"]
+    m["ts"] = time.time()                   # antes de consultar: las demás peticiones usan mientras lo que había
+    try:
+        where, args = _conv_filtro_licitaciones({})
+        with _db_lock:
+            filas = _db.execute(f"SELECT provincia, count(*) FROM licitaciones WHERE {' AND '.join(where)} "
+                                "GROUP BY provincia", args).fetchall()
+        n = {pv: k for pv, k in filas if pv}
+        n[""] = sum(k for _pv, k in filas)
+        m["n"] = n
+    except Exception as e:
+        print(f"[ficha] licitaciones por provincia: {type(e).__name__}: {e}", flush=True)
+    return m["n"]
+
+
+def _licitaciones_ficha_html(provincia="", sector="", nif=""):
+    """Aviso de la ficha de empresa: licitaciones abiertas en su provincia (o en toda España) y, debajo, el informe."""
+    cuantas, lugar = _licitaciones_abiertas_por_provincia(), _ig_provincia_etiqueta(provincia)
+    n = cuantas.get(provincia, 0) if lugar else 0
+    if n:
+        ruta, detalle = f"/convocatorias?zona=p:{provincia}", _t("Es la provincia donde más contratos tiene esta empresa.")
+    else:
+        n, lugar, ruta = cuantas.get("", 0), _t("toda España"), "/convocatorias"
+        detalle = _t("Cada una con su plazo, su presupuesto y el enlace oficial.")
+    if not n:
+        return ""
+    if n == 1:
+        titulo, boton = _t("1 licitación abierta ahora en {lugar}").format(lugar=lugar), _t("Ver la licitación")
+    else:
+        titulo = _t("{n} licitaciones abiertas ahora en {lugar}").format(n=fmt_num(n), lugar=lugar)
+        boton = _t("Ver las {n} licitaciones").format(n=fmt_num(n))
+    informe = ""
+    if INFORME_GRATIS_ACTIVO:
+        nofollow = ' rel="nofollow"' if _empresa_nif(nif) else ""
+        informe = (f'<span class="lic-pdf">{_t("¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?")} '
+                   f'<a href="{esc(_informe_gratis_url(provincia, sector, nif))}"{nofollow} '
+                   f'data-dp-evento="informe_gratis_empresa">{_t("Pedir el informe gratis")}</a></span>')
+    return (f'{_LIC_FICHA_CSS}<div class="lic-ficha"><p><b>{esc(titulo)}</b>{detalle}</p>'
+            f'<a class="lic-ver" href="{esc(ruta)}" data-dp-evento="ficha_licitaciones">{boton}</a>{informe}</div>')
 
 
 def _informe_gratis_empresa_nombre(nif):
@@ -36358,6 +36287,7 @@ def _render_empresa(con, ident, qs):
     body = f"""<div class="static-page empresa-ficha">
   <h1>{esc(nombre)}</h1>
   {nif_html}
+  {_licitaciones_ficha_html(ig_provincia, ig_sector, nif)}
   <div class="stats-row">
     <div class="stat"><span>{fmt_num(n_f)}</span>{_t("Contratos formales")}</div>
     <div class="stat"><span>{fmt_num(n_m)}</span>{_t("Contratos menores")}</div>
@@ -36365,7 +36295,6 @@ def _render_empresa(con, ident, qs):
     <div class="stat"><span>{fmt_num(len(organos))}</span>{_t("Órganos contratantes")}</div>
   </div>
   {var_html}{aviso_nombre}
-  {_informe_gratis_recuadro_html(ig_provincia, ig_sector, nif, desde="empresa")}
   <div class="cm-base-nota">{_t("Datos oficiales de los portales de contratación (PLACE, PSCP, BORM, KontratazioA y los de cada ayuntamiento). Los importes van con la base que publica cada fuente (con o sin IVA, se indica en cada fila) y no se convierten. Las sumas no incluyen los contratos sin importe publicado ni los importes que la fuente publica con un error evidente.")}
   {_t("Los importes con bases distintas no se suman entre sí: van en columnas separadas, y los porcentajes se calculan solo sobre la columna «{columna}».").format(columna=_empresa_base_txt(base_pct))}</div>
   <h2>{_t("Órgano de administración")}</h2>
@@ -36717,12 +36646,6 @@ def _route_get(path, qs, gzip_ok=False):
     # prefija sola (_i18n_ajustar_respuesta).
     if path.rstrip("/") in _REDIRECCIONES_LEGALES:
         return 301, {"Location": _REDIRECCIONES_LEGALES[path.rstrip("/")], "Content-Length": "0"}, b""
-
-    if path == "/ads.txt":
-        # Autorización de vendedores de AdSense (estándar IAB ads.txt): texto plano en la raíz del dominio.
-        body = f"google.com, {ADSENSE_CLIENT_ID.removeprefix('ca-')}, DIRECT, f08c47fec0942fa0\n"
-        return _resp(body, content_type="text/plain; charset=utf-8",
-                     headers={"Cache-Control": "public, max-age=86400"}, gzip_ok=gzip_ok)
 
     if path == "/robots.txt":
         # 2026-10-03 (decisión de César, medido con /api/diagnostico-arranque): los rastreadores recorrían /rankings con
@@ -38415,6 +38338,119 @@ _VISITAS_EVENTOS["gesto"] = "gesto"
 _VISITAS_EVENTOS.update({"visto_" + k: "visto_" + k for k, _etiqueta in _INFORME_GRATIS_EVENTOS})
 
 
+# ── Origen de las visitas (29-12-2026, encargo de César: «que no me vuelva a confundir») ──
+# El 28-12 el panel dio 1.220 «personas con JavaScript» que eran casi todas programas: una página por visita, el mismo
+# ritmo de madrugada y con gestos imitados. Aquí cada VISITA (entrar desde fuera y seguir hasta 30 minutos sin actividad)
+# se suma UNA vez, por origen, tipo de página de entrada y clase:
+#   gente    = pasó de una página a otra de la web; o una sola página, leída (10 s a la vista y algún gesto), de día y
+#              llegando de un buscador o una red social;
+#   dudosa   = una sola página leída, de día, pero sin origen conocido (directo u otros);
+#   programa = una sola página sin leer, o una sola página de madrugada (1:00-7:00), o más páginas de las que ve alguien.
+# Es una estimación: nadie puede asegurarlo sin identificar a la gente, y no se quiere. En la base solo quedan sumas por
+# día. Para saber si una página es de la misma visita hay, solo en memoria, un resumen de IP y navegador con una clave al
+# azar que cambia cada día; se borra a los 30 minutos. El navegador dice «google», no la dirección de la que viene.
+_ORIGENES = (("google", "Google"), ("facebook", "Facebook"), ("linkedin", "LinkedIn"), ("instagram", "Instagram"), ("x", "X"),
+             ("directo", "Directo (sin origen: marcador, app, WhatsApp…)"), ("otros", "Otros (Bing, otras webs…)"))
+_ORIGEN_PAGINAS = (("portada", "Portada"), ("municipio", "Ficha de municipio"), ("empresa", "Ficha de empresa"),
+                   ("organismo", "Ficha de otro organismo"), ("licitaciones", "Licitaciones y convocatorias"),
+                   ("informe", "Informe gratis"), ("rankings", "Rankings"), ("casos", "Casos"), ("otras", "Otras"))
+_ORIGEN_CLASES = (("gente", "Parecen personas"), ("dudosa", "Dudosas"), ("programa", "Parecen programas"))
+_ORIGEN_EVENTOS = {f"origen:{o}:{t}": (o, t) for o, _e in _ORIGENES for t, _e2 in _ORIGEN_PAGINAS}
+_ORIGEN_VISITA_S = 1800
+_ORIGEN_MIN_ENTRE_PAGINAS_S = 2          # dos páginas en menos de 2 s: no las ha leído nadie
+_ORIGEN_MAX_PAGINAS = 80
+_ORIGEN_MAX_VISITAS = 20000
+_origen_estado = {"dia": "", "sal": b"", "visitas": {}, "limpieza": 0.0}
+_VISITAS_EVENTOS.update({k: "origen" for k in _ORIGEN_EVENTOS}, sigue="origen", leida="origen")
+
+
+def _origen_clase(v):
+    if v["paginas"] > _ORIGEN_MAX_PAGINAS:
+        return "programa"
+    if v["paginas"] >= 2:
+        return "gente"
+    if not v["leida"] or v["noche"]:
+        return "programa"
+    return "dudosa" if v["origen"] in ("directo", "otros") else "gente"
+
+
+def _origen_anotar(environ, tipo, ahora, ahora_s=None):
+    """Suma la visita, o la cambia de clase si se ve que es de otra. Hay que tener _visitas_lock."""
+    ahora_s = time.time() if ahora_s is None else ahora_s
+    e, dia = _origen_estado, ahora.strftime("%Y-%m-%d")
+    if e["dia"] != dia:
+        e.update(dia=dia, sal=os.urandom(16), visitas={}, limpieza=ahora_s)
+    elif ahora_s - e["limpieza"] >= 60:
+        e["visitas"] = {k: v for k, v in e["visitas"].items() if ahora_s - v["ultima"] < _ORIGEN_VISITA_S}
+        e["limpieza"] = ahora_s
+    _red, ip = _visitas_red(environ)
+    clave = hashlib.blake2b(f"{ip}|{environ.get('HTTP_USER_AGENT', '')}".encode("utf-8", "replace"), key=e["sal"],
+                            digest_size=8).digest()
+    v = e["visitas"].get(clave)
+    if v and ahora_s - v["ultima"] >= _ORIGEN_VISITA_S:
+        v = None
+
+    def suma(clase, n):
+        _visitas_pend.setdefault((dia, "origen", f"{clase}|{v['origen']}|{v['pagina']}"), [0, 0, 0, 0.0])[0] += n
+    if tipo in _ORIGEN_EVENTOS:
+        if v:                              # ha vuelto a entrar desde fuera (o recargado): es la misma visita
+            v["ultima"] = ahora_s
+            return
+        if len(e["visitas"]) >= _ORIGEN_MAX_VISITAS:
+            return
+        origen, pagina = _ORIGEN_EVENTOS[tipo]
+        v = e["visitas"][clave] = {"origen": origen, "pagina": pagina, "noche": 1 <= ahora.hour < 7, "leida": False,
+                                   "paginas": 1, "ultima": ahora_s}
+        suma(_origen_clase(v), 1)
+        return
+    if not v:                              # la visita empezó hace más de 30 minutos o antes de un reinicio
+        return
+    antes = _origen_clase(v)
+    if tipo == "leida":
+        v["leida"] = True
+    elif ahora_s - v["ultima"] >= _ORIGEN_MIN_ENTRE_PAGINAS_S:
+        v["paginas"] += 1
+    v["ultima"] = ahora_s
+    if _origen_clase(v) != antes:
+        suma(antes, -1)
+        suma(_origen_clase(v), 1)
+
+
+def _origen_html(filas, tabla, num, pct):
+    """Panel → Visitas: visitas por día, por origen y por página de entrada, separando personas y programas."""
+    dias, por_o, por_p, cruce = {}, {}, {}, collections.Counter()
+    for dia, clase, nombre, n, *_r in filas:
+        if clase != "origen" or nombre.count("|") != 2:
+            continue
+        cl, o, p = nombre.split("|")
+        for d, k in ((dias, dia), (por_o, o), (por_p, p)):
+            d.setdefault(k, collections.Counter())[cl] += n or 0
+        if cl == "gente":
+            cruce[o, p] += n or 0
+    clases = [c for c, _e in _ORIGEN_CLASES]
+    cab = [e for _c, e in _ORIGEN_CLASES]
+    fila = lambda et, c: [et] + [num(c.get(k, 0)) for k in clases] + [num(sum(c.values())),
+                                                                       pct(c.get("programa", 0), sum(c.values()))]
+    cab_t = cab + ["Total", "Programas"]
+    total_o = lambda o: sum(cruce[o, p] for p, _e in _ORIGEN_PAGINAS)
+    return (tabla("Visitas: ¿personas o programas?", ["Día"] + cab_t,
+                  [fila(d, c) for d, c in sorted(dias.items(), reverse=True)],
+                  "<b>Mira esta tabla primero.</b> Cada visita cuenta una vez. «Parecen personas»: han pasado de una página "
+                  "a otra, o han leído una (10 segundos y algún gesto) llegando de un buscador o una red. «Dudosas»: han leído "
+                  "una sola página y no se sabe de dónde vienen. «Parecen programas»: una sola página sin leer, o de "
+                  "madrugada (de 1:00 a 7:00). Es una estimación: alguna persona rápida o que lee de noche cae en "
+                  "«programas». Solo sumas: ni IP ni la dirección de la que vienen.")
+            + tabla("De dónde vienen", ["Origen"] + cab_t, [fila(esc(et), por_o.get(o, {})) for o, et in _ORIGENES] if dias else [],
+                    "Muchas aplicaciones no dicen de dónde viene la visita: parte de «Directo» es de WhatsApp, del correo o de "
+                    "las propias redes.")
+            + tabla("Por qué página entran", ["Página"] + cab_t,
+                    [fila(esc(et), por_p.get(p, {})) for p, et in _ORIGEN_PAGINAS] if dias else [])
+            + tabla("Solo las que parecen personas: origen y página de entrada",
+                    ["Origen"] + [esc(et) for _p, et in _ORIGEN_PAGINAS] + ["Total"],
+                    [[esc(et)] + [num(cruce[o, p]) for p, _e in _ORIGEN_PAGINAS] + [num(total_o(o))]
+                     for o, et in _ORIGENES] if dias else []))
+
+
 def _visitas_semana(cuando=None):
     """Semana ISO ("2026-W42", de lunes a domingo) de un momento, por defecto ahora en hora peninsular."""
     iso = (cuando or _ahora_madrid()).isocalendar()
@@ -38507,6 +38543,10 @@ def _visitas_evento(environ, tipo):
             with _visitas_lock:
                 _visitas_pend.setdefault((dia, "evento", "frenado"), [0, 0, 0, 0.0])[0] += 1
             return False
+        if nombre == "origen":
+            with _visitas_lock:
+                _origen_anotar(environ, tipo, ahora)
+            return True
         huella = _visitas_huella(environ, semana) if tipo in ("app", "vista", "vista_auto") else None
         with _visitas_lock:
             if tipo == "vista" and _vista_auto_emparejar(environ, (dia, semana, huella)):
@@ -38793,7 +38833,7 @@ def _visitas_pagina(qs, autorizado=False):
     _js = lambda v, k: num(v["evento"].get(k, 0)) if v["evento"].get("vista_js") else "–"
     _gesto = lambda v: num(v["evento"]["gesto"]) if v["evento"].get("gesto") else "–"
     personas_html = tabla(
-        "Personas por día", ["Día", "Visitantes con JavaScript (personas, aprox.)", "Páginas vistas con JavaScript",
+        "Navegadores que ejecutan la página, por día", ["Día", "Visitantes con JavaScript (personas y programas)", "Páginas vistas con JavaScript",
                              "Páginas en las que alguien ha tocado algo", "Páginas vistas en la app instalada",
                              "Instalaciones de la app", "Descargas de datos"],
         [[d, num(v["visitantes_js"]) if v["evento"].get("vista_js") else "–", _js(v, "vista_js"), _gesto(v),
@@ -38801,10 +38841,10 @@ def _visitas_pagina(qs, autorizado=False):
           num(v["evento"].get("descarga_persona", 0))
           + (f' (+{num(v["evento"]["descarga_bot"])} de bots)' if v["evento"].get("descarga_bot") else "")]
          for d, v in sorted(por_dia.items(), reverse=True)],
-        "Esta es la tabla que vale para saber cuánta gente entra. «Con JavaScript»: navegadores que además ejecutan la "
+        "OJO: aquí también hay programas (el 28-12-2026, casi todos). Para saber cuánta gente entra, la primera tabla. «Con JavaScript»: navegadores que además ejecutan la "
         "página (avisan con /api/evento, sin cookies; desde el 18-12-2026, «–» antes). «Alguien ha tocado algo»: páginas "
-        "en las que se ha movido el ratón, tocado la pantalla, bajado o tecleado (desde el 28-12-2026); es la cifra más "
-        "segura, porque un programa casi nunca lo hace. El 18, el 19 y el 20-12-2026 todavía no se descontaba bien un "
+        "en las que se ha movido el ratón, tocado la pantalla, bajado o tecleado (desde el 28-12-2026). Hay "
+        "programas que imitan esos gestos. El 18, el 19 y el 20-12-2026 todavía no se descontaba bien un "
         "navegador automático y casi todas esas «vistas» son suyas. El día de hoy va en curso.")
     dias_html = tabla(
         "Tráfico por día (casi todo, programas)",
@@ -38868,7 +38908,7 @@ def _visitas_pagina(qs, autorizado=False):
         f'<p class="n">Últimos {dias} días (<a href="?dias=7">7</a> · '
         f'<a href="?dias=30">30</a> · <a href="?dias=90">90</a>). '
         f'Bytes servidos: {_visitas_tamano(tot_p)} a lo que parece un navegador y {_visitas_tamano(tot_b)} a bots declarados '
-        f'(<b>{pct(tot_b, tot_b + tot_p)}</b> del total).</p>' + personas_html + ig_html + dias_html + app_html + semanas_html
+        f'(<b>{pct(tot_b, tot_b + tot_p)}</b> del total).</p>' + _origen_html(filas, tabla, num, pct) + personas_html + ig_html + dias_html + app_html + semanas_html
         + ranking("bot", "Bots por nombre", "Rastreador", 40)
         + ranking("ruta_bot", "Rutas que más piden los bots", "Ruta (sin valores)")
         + ranking("bot_ruta", "Qué páginas pide cada bot", "Bot y ruta (sin valores)", 40,

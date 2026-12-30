@@ -96,6 +96,34 @@ class Regla(unittest.TestCase):
             self.assertFalse(P.anonimizar_contrato(c), c["titulo"])
             self.assertNotIn("9º b", c["titulo"])
 
+    def test_uso_de_un_vial(self):                             # 29-12-2026: caso de Almuñécar
+        vial = "Concesión Administrativa de Uso Privativo de un Bien de Dominio Público “Vial de uso público”"
+        self.assertTrue(P.es_particular_inmueble("NOMBRE INVENTADO PRUEBA", "", vial))
+        self.assertTrue(P.es_particular_inmueble("NOMBRE INVENTADO PRUEBA", "", "Concesión uso privativo vial bajo"))
+        self.assertTrue(P.puede_tener('{"titulo": "%s"}' % vial))
+        self.assertFalse(P.es_particular_inmueble("EMPRESA INVENTADA S.L.", "", vial))
+        for negocio in ("Concesión demanial para la explotación de tres espacios de restauración en el Mercado Municipal",
+                        "Concesión del uso privativo de la vía pública, para explotación de quiosco de helados",
+                        "Uso privativo de un tramo de calle para terraza de bar"):
+            self.assertFalse(P.es_particular_inmueble("NOMBRE INVENTADO PRUEBA", "", negocio), negocio)
+
+    def test_nombre_dentro_del_objeto(self):                   # 29-12-2026
+        n = "INVENTADO PRUEBA, NOMBRE"
+        for antes, despues in (
+                ("Arrendamiento inmueble Mª Nombre Inventado Prueba para aparcamiento",
+                 "Arrendamiento inmueble [nombre omitido] para aparcamiento"),
+                ("Inventado Otro Prueba, lloguer terreny", "[nombre omitido], lloguer terreny"),
+                ("Arrendamiento de local en la calle Prueba", "Arrendamiento de local en la calle Prueba"),
+                ("Adquisición de la casa natal de Nombre Inventado Prueba",
+                 "Adquisición de la casa natal de Nombre Inventado Prueba")):
+            self.assertEqual(P.quitar_nombre(antes, n), despues)
+        d = {"empresa": n, "titulo": "Arrendamiento inmueble Nombre Inventado Prueba, sito en Calle Falsa 3"}
+        self.assertTrue(P.anonimizar_contrato(d))
+        self.assertNotIn("nventado", json.dumps(d))
+        self.assertFalse(P.anonimizar_contrato(d))             # un segundo repaso no cambia nada
+        for limpio in P._TITULOS_CON_NOMBRE.values():
+            self.assertEqual(P._titulo_sin_nombre(P.quitar_direccion(limpio)), limpio)
+
     def test_adjudicatario(self):
         self.assertTrue(P.adjudicatario_es_particular(NOMBRE, ""))
         self.assertTrue(P.adjudicatario_es_particular(NOMBRE, "***4567**"))

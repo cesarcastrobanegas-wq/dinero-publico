@@ -80,6 +80,12 @@ def main():
         ds = d.get("Dataset", {})
         comprobar(ds.get("url") == canonical(t) and 50 <= len(ds.get("description", "")) <= 5000 and
                   ds.get("description") == descripcion(t), f"{m}: Dataset con la URL y la descripción de la página")
+        lic = ds.get("license", {})                            # 30-12-2026: aviso de Search Console (campos de Google)
+        comprobar(lic.get("@type") == "CreativeWork" and
+                  lic.get("url") == f"{app.SITE_URL.rstrip('/')}/aviso-legal#propiedad-intelectual" and
+                  "creativecommons" not in json.dumps(ds), f"{m}: license lleva al aviso legal, sin licencia abierta")
+        comprobar(bool(ds.get("name")) and bool(ds.get("creator", {}).get("name")) and "distribution" not in ds,
+                  f"{m}: nombre y creador; sin descarga que no existe")
         pasos = d.get("BreadcrumbList", {}).get("itemListElement", [])
         comprobar([p["position"] for p in pasos] == [1, 2, 3] and pasos[-1]["item"] == canonical(t), f"{m}: migas")
         comprobar('href="/empresa/B00000021"' in t, f"{m}: enlace a la empresa")
@@ -100,6 +106,9 @@ def main():
     _c, _h, t = get("/convocatorias")
     comprobar('<a href="/?muni=Archena">Archena</a>' in t, "/convocatorias enlaza a la ficha de Archena")
     comprobar(app._conv_muni_html("") == "" and app._conv_muni_html("no existe") == "", "sin municipio: sin enlace")
+
+    code, _h, t = get("/aviso-legal")
+    comprobar(code == 200 and t.count('id="propiedad-intelectual"') == 1, "el aviso legal tiene el apartado de license")
 
     # las copias en otros idiomas (noindex) no llevan Dataset
     _c, _h, t = get("/gl/?muni=Archena")
