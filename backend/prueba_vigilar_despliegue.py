@@ -33,6 +33,7 @@ def web(arranque="2026-11-30 00:48:10", fechas=None, caidas=(), portadas=True, d
     """Devuelve una función pedir(url) que imita la web."""
     fechas = fechas or {"": "29-11-2026", "ca/": "29-11-2026", "gl/": "29-11-2026", "eu/": "29-11-2026"}
     llamadas = []
+    paginas = dict(V.PAGINAS)
 
     def pedir(url):
         ruta = url.replace("https://dinero-publico.com", "")
@@ -49,8 +50,10 @@ def web(arranque="2026-11-30 00:48:10", fechas=None, caidas=(), portadas=True, d
         for lang in V.IDIOMAS:
             if ruta == "/" + lang:
                 return 200, portada(fechas[lang], lang.strip("/") or "es")
-        if ruta in ("/casos", "/sitemap.xml"):
-            return 200, "<html>ok</html>"
+        if ruta == "/sitemap.xml":
+            return 200, "<urlset/>"
+        if ruta in paginas:
+            return 200, f"<html>{paginas[ruta]}</html>\n"
         return 404, ""
     pedir.llamadas = llamadas
     return pedir
@@ -76,6 +79,20 @@ p = web(caidas=("/gl/", "/casos"))
 f = V.comprobar(pedir_fn=p, dormir=nada, desde=ANTES, ahora=AHORA)
 comprobar(any("/gl/ responde 502" in x for x in f) and any("/casos responde 502" in x for x in f), f"caídas: {f}")
 comprobar(p.llamadas.count("/gl/") == 3, f"reintenta 3 veces cada página: {p.llamadas.count('/gl/')}")
+# 4 bis. Las cuatro páginas pesadas (30-12-2026): caída, cortada, sin contenido y un 500 que luego se arregla
+comprobar(len(V.PAGINAS) == 4 and {"/rankings", "/casos"} < {r for r, _ in V.PAGINAS}, "están las cuatro páginas")
+for ruta, _marca in V.PAGINAS:
+    f = V.comprobar(pedir_fn=web(caidas=(ruta,)), dormir=nada, desde=ANTES, ahora=AHORA)
+    comprobar(f == [f"{ruta} responde 502"], f"caída {ruta}: {f}")
+    for texto, espera in (("<html>a medias", "cortada"), ("", "cortada"), ("<html>otra cosa</html>", "sin su contenido")):
+        f = V.comprobar(pedir_fn=lambda u, t=texto: (200, t) if u == V.BASE + ruta else web()(u), dormir=nada,
+                        desde=ANTES, ahora=AHORA)
+        comprobar(len(f) == 1 and f[0].startswith(ruta) and espera in f[0], f"{espera} {ruta}: {f}")
+    for primero, n in ((500, 1), (502, 0)):      # el 502 de un reinicio no se avisa; un 500, sí
+        cola = [primero]
+        f = V.comprobar(pedir_fn=lambda u: (cola.pop(), "") if u == V.BASE + ruta and cola else web()(u), dormir=nada,
+                        desde=ANTES, ahora=AHORA)
+        comprobar(len(f) == n and (not n or "error 500" in f[0]), f"{primero} y luego bien {ruta}: {f}")
 # 5. Sin «portadas» en el diagnóstico
 f = V.comprobar(pedir_fn=web(portadas=False), dormir=nada, desde=ANTES, ahora=AHORA)
 comprobar(f == ["«portadas» no aparece en /api/diagnostico-arranque"], f"sin portadas: {f}")
