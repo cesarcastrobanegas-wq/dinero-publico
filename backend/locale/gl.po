@@ -4434,3 +4434,35 @@ msgstr "Esta web non usa cookies de análise nin de publicidade; só unha cookie
 #: app.py (aviso legal, 29-12-2026)
 msgid "Por eso no te pedimos permiso al entrar. Tu navegador guarda en tu propio aparato, sin enviárnoslos, algunos ajustes que eliges tú, como tu municipio o los avisos que has cerrado."
 msgstr "Por iso non che pedimos permiso ao entrar. O teu navegador garda no teu propio aparello, sen enviárnolos, algúns axustes que elixes ti, como o teu municipio ou os avisos que pechaches."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "{n} licitaciones abiertas ahora en {lugar}"
+msgstr "{n} licitacións abertas agora en {lugar}"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "1 licitación abierta ahora en {lugar}"
+msgstr "1 licitación aberta agora en {lugar}"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Es la provincia donde más contratos tiene esta empresa."
+msgstr "É a provincia onde máis contratos ten esta empresa."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Cada una con su plazo, su presupuesto y el enlace oficial."
+msgstr "Cada unha co seu prazo, o seu orzamento e a ligazón oficial."
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver las {n} licitaciones"
+msgstr "Ver as {n} licitacións"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "Ver la licitación"
+msgstr "Ver a licitación"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "¿Las prefieres en un PDF, con quién gana y cuánto baja la oferta?"
+msgstr "Preféreas nun PDF, con quen gaña e canto baixa a oferta?"
+
+#: app.py (ficha de empresa y origen de las visitas, 29-12-2026)
+msgid "También se suma por día de qué tipo de sitio llega cada visita (Google, una red social, directamente u otros) y por qué tipo de página entra. No se guarda la dirección de la página de la que se viene. Para no contar dos veces la misma visita se usa, solo en la memoria del servidor, un resumen de la dirección IP y del navegador hecho con una clave aleatoria que cambia cada día; se borra tras 30 minutos sin actividad."
+msgstr "Tamén se suma por día de que tipo de sitio chega cada visita (Google, unha rede social, directamente ou outros) e por que tipo de páxina entra. Non se garda o enderezo da páxina da que se vén. Para non contar dúas veces a mesma visita úsase, só na memoria do servidor, un resumo do enderezo IP e do navegador feito cunha clave aleatoria que cambia cada día; bórrase tras 30 minutos sen actividade."
