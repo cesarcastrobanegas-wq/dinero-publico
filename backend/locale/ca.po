@@ -582,10 +582,6 @@ msgstr "Col·labora →"
 msgid "datos oficiales públicos"
 msgstr "dades oficials públiques"
 
-#: app.py:19384
-msgid "Preferencias de cookies"
-msgstr "Preferències de galetes"
-
 #: app.py:19389 app.py:23937
 msgid "Metodología"
 msgstr "Metodologia"
@@ -593,10 +589,6 @@ msgstr "Metodologia"
 #: app.py:19391
 msgid "Enlaces de interés:"
 msgstr "Enllaços d'interès:"
-
-#: app.py:19414
-msgid "Usamos cookies propias y de terceros (Google Analytics y publicidad de Google AdSense) para analizar el uso del sitio y, si las aceptas, mostrar anuncios — {enlace}."
-msgstr "Fem servir galetes pròpies i de tercers (Google Analytics i publicitat de Google AdSense) per analitzar l'ús del lloc i, si les acceptes, mostrar anuncis — {enlace}."
 
 #: app.py:19416
 msgid "más información"
@@ -3064,30 +3056,6 @@ msgstr "Exercici de drets RGPD"
 msgid "Para ejercer tus derechos de acceso, rectificación, supresión, oposición o limitación del tratamiento, escribe a <a href=\"mailto:contacto@dinero-publico.com\">contacto@dinero-publico.com</a>."
 msgstr "Per exercir els teus drets d'accés, rectificació, supressió, oposició o limitació del tractament, escriu a <a href=\"mailto:contacto@dinero-publico.com\">contacto@dinero-publico.com</a>."
 
-#: app.py:27315
-msgid "Cookies y publicidad"
-msgstr "Galetes i publicitat"
-
-#: app.py:27316
-msgid "Este sitio usa cookies propias, necesarias para su funcionamiento básico, y cookies de terceros que solo se activan si das tu consentimiento explícito en el banner que aparece al entrar:"
-msgstr "Aquest lloc utilitza galetes pròpies, necessàries per al seu funcionament bàsic, i galetes de tercers que només s'activen si dones el teu consentiment explícit al bàner que apareix en entrar:"
-
-#: app.py:27318
-msgid "<b>Google Analytics</b> — estadísticas de uso agregadas del sitio."
-msgstr "<b>Google Analytics</b> — estadístiques d'ús agregades del lloc."
-
-#: app.py:27319
-msgid "<b>Google AdSense</b> — para mostrar publicidad, en algunos casos personalizada según tus intereses."
-msgstr "<b>Google AdSense</b> — per mostrar publicitat, en alguns casos personalitzada segons els teus interessos."
-
-#: app.py:27321
-msgid "Puedes aceptar o rechazar estas cookies en cualquier momento desde el enlace <b>«Preferencias de cookies»</b> en el pie de página de cualquier página del sitio — rechazarlas no impide usar la web con normalidad, solo desactiva las estadísticas y la publicidad."
-msgstr "Pots acceptar o rebutjar aquestes galetes en qualsevol moment des de l'enllaç <b>«Preferències de galetes»</b> al peu de pàgina de qualsevol pàgina del lloc — rebutjar-les no impedeix utilitzar el web amb normalitat, només desactiva les estadístiques i la publicitat."
-
-#: app.py:27322
-msgid "Más información sobre cómo Google usa los datos en sitios que utilizan sus servicios de publicidad: <a href=\"https://policies.google.com/technologies/partner-sites\" target=\"_blank\" rel=\"noopener\">Cómo usa Google los datos de los sitios o las apps que utilizan sus servicios</a>."
-msgstr "Més informació sobre com Google utilitza les dades en llocs que fan servir els seus serveis de publicitat: <a href=\"https://policies.google.com/technologies/partner-sites\" target=\"_blank\" rel=\"noopener\">Com utilitza Google les dades dels llocs o de les aplicacions que fan servir els seus serveis</a>."
-
 #: app.py:27323
 msgid "Aparte de lo anterior, el sitio lleva un recuento propio de visitas que no usa cookies ni guarda direcciones IP completas. Para detectar rastreadores abusivos se guarda, sumada por día, la red de cada visita: la dirección IP recortada a su bloque (por ejemplo, 192.0.2.0/24). De los días ya cerrados solo se conservan las 100 redes con más tráfico, durante 30 días. Para no contar dos veces al mismo visitante se calcula una huella a partir de la dirección IP y del navegador, mezclada con una clave aleatoria que se destruye cada semana junto con las huellas. Del resto solo se conservan sumas (visitas por día y por semana)."
 msgstr "A banda de l'anterior, el lloc porta un recompte propi de visites que no fa servir galetes ni desa adreces IP completes. Per detectar rastrejadors abusius es desa, sumada per dia, la xarxa de cada visita: l'adreça IP retallada al seu bloc (per exemple, 192.0.2.0/24). Dels dies ja tancats només es conserven les 100 xarxes amb més trànsit, durant 30 dies. Per no comptar dues vegades el mateix visitant es calcula una empremta a partir de l'adreça IP i del navegador, barrejada amb una clau aleatòria que es destrueix cada setmana juntament amb les empremtes. De la resta només es conserven sumes (visites per dia i per setmana)."
@@ -4454,3 +4422,15 @@ msgstr "Hem rebut la teva sol·licitud d'informe de contractació pública per a
 
 msgid "Gracias. Hemos recibido tu solicitud y te enviaremos el informe a tu correo en 2 o 3 días laborables."
 msgstr "Gràcies. Hem rebut la teva sol·licitud i t'enviarem l'informe al teu correu en 2 o 3 dies laborables."
+
+#: app.py (aviso legal, 29-12-2026)
+msgid "Cookies"
+msgstr "Galetes"
+
+#: app.py (aviso legal, 29-12-2026)
+msgid "Esta web no usa cookies de análisis ni de publicidad; solo una cookie técnica para la sesión del administrador."
+msgstr "Aquest web no fa servir galetes d'anàlisi ni de publicitat; només una galeta tècnica per a la sessió de l'administrador."
+
+#: app.py (aviso legal, 29-12-2026)
+msgid "Por eso no te pedimos permiso al entrar. Tu navegador guarda en tu propio aparato, sin enviárnoslos, algunos ajustes que eliges tú, como tu municipio o los avisos que has cerrado."
+msgstr "Per això no et demanem permís en entrar. El teu navegador desa al teu propi aparell, sense enviar-nos-els, alguns ajustos que tries tu, com el teu municipi o els avisos que has tancat."

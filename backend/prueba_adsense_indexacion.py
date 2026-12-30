@@ -1,7 +1,7 @@
 # encoding: utf-8
 """Prueba SIN RED de los puntos (a), (b) y (c) del INFORME ADSENSE (05-12-2026):
-  (a) /privacidad, /cookies y /contacto redirigen a /aviso-legal; el banner y el aviso legal ya no dicen «en el
-      futuro» / «cuando esté activo» (en los cuatro idiomas);
+  (a) /privacidad, /cookies y /contacto redirigen a /aviso-legal; el aviso legal ya no menciona AdSense
+      ni Analytics (29-12-2026);
   (b) fichas de municipio con menos de FICHA_MIN_CONTRATOS_INDEXAR contratos: noindex y fuera del sitemap; anuncios
       solo desde FICHA_MIN_CONTRATOS_ANUNCIOS;
   (c) fichas de municipio y de entidad en gl/ca/eu: canonical al castellano, noindex, sin hreflang y fuera del mapa
@@ -60,18 +60,8 @@ def main():
         comprobar(code == 301 and h.get("Location") == destino, f"{ruta} -> {destino}: {code} {h.get('Location')}")
     code, _, aviso = get("/aviso-legal")
     comprobar(code == 200 and 'id="cookies"' in aviso and 'id="contacto"' in aviso, "anclas #cookies y #contacto")
-    comprobar("cuando esté activo" not in aviso and "Google AdSense</b> — para mostrar publicidad" in aviso,
-              "aviso legal sin «cuando esté activo»")
-    comprobar("en el futuro" not in aviso and "(Google Analytics y publicidad de Google AdSense)" in aviso,
-              "banner sin «en el futuro»")
-    for lang, banner, adsense in (
-            ("gl", "(Google Analytics e publicidade de Google AdSense)", "Google AdSense</b> — para amosar publicidade"),
-            ("ca", "(Google Analytics i publicitat de Google AdSense)", "Google AdSense</b> — per mostrar publicitat"),
-            ("eu", "(Google Analytics eta Google AdSenseren publizitatea)", "Google AdSense</b> — publizitatea erakusteko")):
-        code, _, t = get(f"/{lang}/aviso-legal")
-        comprobar(banner in t, f"{lang}: banner traducido sin «en el futuro»")
-        comprobar(adsense in t, f"{lang}: AdSense traducido sin «cuando esté activo»")
-        comprobar("Usamos cookies propias y de terceros" not in t, f"{lang}: el banner no cae al castellano")
+    # 29-12-2026: los textos de cookies los comprueba prueba_sin_cookies.py
+    comprobar("AdSense" not in aviso and "Analytics" not in aviso, "aviso legal sin AdSense ni Analytics")
 
     # ------------------------------------------------------------------ (b) fichas con pocos contratos
     for nombre in FICHAS:
@@ -85,6 +75,7 @@ def main():
     app._calcular_indice_transparencia = lambda: filas
     with app._indice_calculo_lock:
         app._INDICE_TRANSPARENCIA_CACHE.update(ts=time.time(), filas=filas)
+    app.ADSENSE_CLIENT_ID = "ca-pub-de-prueba"     # retirado el 29-12-2026: se rellena solo para esta prueba
     app.ADSENSE_SLOT_ID = "1234567890"     # para que _ad_banner_html pinte el <ins> y se vea dónde sale
     # Punto (e): los anuncios en fichas van tras ANUNCIOS_EN_FICHAS (apagado hasta la aprobación). Aquí se enciende para
     # probar el umbral de 20 del punto (b); apagado, ninguna ficha lleva anuncio (ver prueba_adsense_anuncios.py).
