@@ -21853,11 +21853,14 @@ def _jsonld_migas(*pasos):
 
 def _jsonld_ficha_municipio(municipio, territorio, provincia, titulo, descripcion, og_path):
     """Dataset + migas de una ficha de municipio indexable (26-12-2026). Solo castellano: las copias llevan noindex.
-    Sin licencia ni cifras: solo lo que la página ya dice."""
+    Sin cifras: solo lo que la página ya dice. «license» (30-12-2026, aviso de Search Console del 28-12: era el campo
+    recomendado que faltaba) lleva a las condiciones del aviso legal; NO es una licencia abierta ni concede ninguna."""
     base = SITE_URL.rstrip("/")
     return _jsonld_script({
         "@context": "https://schema.org", "@type": "Dataset", "name": titulo, "description": descripcion,
         "url": base + og_path, "inLanguage": "es", "isAccessibleForFree": True,
+        "license": {"@type": "CreativeWork", "name": "Aviso legal de Dinero Público",
+                    "url": base + "/aviso-legal#propiedad-intelectual"},
         "creator": {"@type": "Organization", "name": "Dinero Público", "url": base + "/"},
         "spatialCoverage": {"@type": "Place", "name": f"{municipio}, {territorio}, España"},
         "keywords": ["contratos públicos", "contratación pública", municipio]}) + _jsonld_migas(
@@ -32825,7 +32828,7 @@ def render_aviso_legal_html():
   <h2>{_t("Actividad")}</h2>
   <p>{_t('Plataforma de transparencia y datos públicos sobre contratación del sector público en España. Cobertura nacional: las 17 comunidades autónomas y 2 ciudades autónomas, con distinto grado de detalle según la provincia (ver el <a href="/mapa-cobertura">mapa de cobertura</a> para el estado real de cada una).')}</p>
 
-  <h2>{_t("Propiedad intelectual")}</h2>
+  <h2 id="propiedad-intelectual">{_t("Propiedad intelectual")}</h2>
   <p>{_t('El código fuente de esta plataforma está registrado como obra en Safe Creative con todos los derechos reservados, número de registro <a href="https://www.safecreative.org/work/2607236515551" target="_blank" rel="noopener">2607236515551</a> (23 de julio de 2026).')}</p>
 
   <h2>{_t("Origen de los datos")}</h2>
