@@ -14119,6 +14119,43 @@ def _equiv_menores_rehacer():
         _EQUIV_MENORES_LOCK.release()
 
 
+def _menores_de_una_vez(con, municipio, provincia):
+    """Las filas de un municipio de contratos_menors_locales, IGUALES que con un fetchall (mismo orden y mismos valores),
+    pero en una sola fila de SQLite. 30-12-2026: sqlite3 suelta el GIL en CADA fila y, con los hilos del refresco
+    ocupando el procesador, cada una espera su turno (~5 ms): con miles de filas, la ficha de una ciudad grande pasaba
+    de 1 s a casi 1 min y, con tres a la vez, la web entera se atascaba.
+    Los números decimales no viajan como texto (podrían perder la última cifra): van como enteros (céntimos; ts en
+    fracciones de 2**-22 s) y solo si al dividir sale el mismo número exacto; los demás se leen aparte."""
+    def entero(col, por):
+        return (f"CASE WHEN typeof({col}) != 'real' THEN {col} WHEN abs({col}) < 9e9 AND "
+                f"CAST(round({col} * {por}) AS INTEGER) / {por} = {col} THEN CAST(round({col} * {por}) AS INTEGER) "
+                f"ELSE 'x' END")
+    crudo = con.execute(
+        "SELECT json_group_array(json_array(id, municipio, provincia, fuente, organisme, adjudicatari, nif, "
+        f"{entero('import_num', '100.0')}, data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, "
+        f"{entero('ts', '4194304.0')}, {entero('import_fuente', '100.0')}, import_aviso)) "
+        "FROM contratos_menors_locales WHERE municipio=? AND provincia=?", (municipio, provincia)).fetchone()[0]
+    filas, aparte = [], []
+    for r in json.loads(crudo or "[]"):
+        for i, por in ((7, 100.0), (13, 4194304.0), (14, 100.0)):
+            if type(r[i]) is int:
+                r[i] = r[i] / por
+            elif r[i] == "x" and (not aparte or aparte[-1] != len(filas)):
+                aparte.append(len(filas))
+        filas.append(r)
+    for k in range(0, len(aparte), 500):
+        trozo = {filas[j][0]: filas[j] for j in aparte[k:k + 500]}
+        for id_, *nums in con.execute("SELECT id, import_num, ts, import_fuente FROM contratos_menors_locales WHERE id IN "
+                                      f"({','.join('?' * len(trozo))})", tuple(trozo)).fetchall():
+            trozo[id_][7], trozo[id_][13], trozo[id_][14] = nums
+    if any("x" in (filas[j][7], filas[j][13], filas[j][14]) for j in aparte):   # borrada entre las dos lecturas
+        return con.execute("SELECT id, municipio, provincia, fuente, organisme, adjudicatari, nif, import_num, "
+                           "data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, ts, import_fuente, "
+                           "import_aviso FROM contratos_menors_locales WHERE municipio=? AND provincia=?",
+                           (municipio, provincia)).fetchall()
+    return [tuple(r) for r in filas]
+
+
 def _db_contratos_menors_por_municipio(municipio, provincia=None):
     """Lee contratos_menors_locales para un municipio -- se usa para
     mostrar la sección colapsable de contratos menores en la ficha del
@@ -14139,7 +14176,7 @@ def _db_contratos_menors_por_municipio(municipio, provincia=None):
         if pares:
             rows = []
             for m, pv in pares:
-                rows += con.execute(cols_sql + "WHERE municipio=? AND provincia=?", (m, pv)).fetchall()
+                rows += _menores_de_una_vez(con, m, pv)
             rows.sort(key=lambda r: r[8] or "", reverse=True)
         else:
             rows = con.execute(cols_sql + "WHERE municipio=? ORDER BY data_adjudicacio DESC", (municipio,)).fetchall()
@@ -26858,7 +26895,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
         concentracion_html = (_concentracion_html(contratos_all, menors_muni)
                               if is_paged and not es_pseudo_municipio(muni_name_d) else "")
         if menors_muni:
-            total_cm = sum(r["import_num"] for r in menors_muni)
+            total_cm = sum(r["import_num"] or 0 for r in menors_muni)     # 30-12-2026: sin importe, un 500
             total_cm_n = len(menors_muni)
             total_pages_cm = max(1, (total_cm_n + PAGE_SIZE - 1) // PAGE_SIZE)
             # Paginación propia de esta sección (query param 'pag_cm',
