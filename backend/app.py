@@ -14119,6 +14119,43 @@ def _equiv_menores_rehacer():
         _EQUIV_MENORES_LOCK.release()
 
 
+def _menores_de_una_vez(con, municipio, provincia):
+    """Las filas de un municipio de contratos_menors_locales, IGUALES que con un fetchall (mismo orden y mismos valores),
+    pero en una sola fila de SQLite. 30-12-2026: sqlite3 suelta el GIL en CADA fila y, con los hilos del refresco
+    ocupando el procesador, cada una espera su turno (~5 ms): con miles de filas, la ficha de una ciudad grande pasaba
+    de 1 s a casi 1 min y, con tres a la vez, la web entera se atascaba.
+    Los números decimales no viajan como texto (podrían perder la última cifra): van como enteros (céntimos; ts en
+    fracciones de 2**-22 s) y solo si al dividir sale el mismo número exacto; los demás se leen aparte."""
+    def entero(col, por):
+        return (f"CASE WHEN typeof({col}) != 'real' THEN {col} WHEN abs({col}) < 9e9 AND "
+                f"CAST(round({col} * {por}) AS INTEGER) / {por} = {col} THEN CAST(round({col} * {por}) AS INTEGER) "
+                f"ELSE 'x' END")
+    crudo = con.execute(
+        "SELECT json_group_array(json_array(id, municipio, provincia, fuente, organisme, adjudicatari, nif, "
+        f"{entero('import_num', '100.0')}, data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, "
+        f"{entero('ts', '4194304.0')}, {entero('import_fuente', '100.0')}, import_aviso)) "
+        "FROM contratos_menors_locales WHERE municipio=? AND provincia=?", (municipio, provincia)).fetchone()[0]
+    filas, aparte = [], []
+    for r in json.loads(crudo or "[]"):
+        for i, por in ((7, 100.0), (13, 4194304.0), (14, 100.0)):
+            if type(r[i]) is int:
+                r[i] = r[i] / por
+            elif r[i] == "x" and (not aparte or aparte[-1] != len(filas)):
+                aparte.append(len(filas))
+        filas.append(r)
+    for k in range(0, len(aparte), 500):
+        trozo = {filas[j][0]: filas[j] for j in aparte[k:k + 500]}
+        for id_, *nums in con.execute("SELECT id, import_num, ts, import_fuente FROM contratos_menors_locales WHERE id IN "
+                                      f"({','.join('?' * len(trozo))})", tuple(trozo)).fetchall():
+            trozo[id_][7], trozo[id_][13], trozo[id_][14] = nums
+    if any("x" in (filas[j][7], filas[j][13], filas[j][14]) for j in aparte):   # borrada entre las dos lecturas
+        return con.execute("SELECT id, municipio, provincia, fuente, organisme, adjudicatari, nif, import_num, "
+                           "data_adjudicacio, tipus_contracte, descripcio, codi_cpv, exercici, ts, import_fuente, "
+                           "import_aviso FROM contratos_menors_locales WHERE municipio=? AND provincia=?",
+                           (municipio, provincia)).fetchall()
+    return [tuple(r) for r in filas]
+
+
 def _db_contratos_menors_por_municipio(municipio, provincia=None):
     """Lee contratos_menors_locales para un municipio -- se usa para
     mostrar la sección colapsable de contratos menores en la ficha del
@@ -14139,7 +14176,7 @@ def _db_contratos_menors_por_municipio(municipio, provincia=None):
         if pares:
             rows = []
             for m, pv in pares:
-                rows += con.execute(cols_sql + "WHERE municipio=? AND provincia=?", (m, pv)).fetchall()
+                rows += _menores_de_una_vez(con, m, pv)
             rows.sort(key=lambda r: r[8] or "", reverse=True)
         else:
             rows = con.execute(cols_sql + "WHERE municipio=? ORDER BY data_adjudicacio DESC", (municipio,)).fetchall()
@@ -21816,11 +21853,14 @@ def _jsonld_migas(*pasos):
 
 def _jsonld_ficha_municipio(municipio, territorio, provincia, titulo, descripcion, og_path):
     """Dataset + migas de una ficha de municipio indexable (26-12-2026). Solo castellano: las copias llevan noindex.
-    Sin licencia ni cifras: solo lo que la página ya dice."""
+    Sin cifras: solo lo que la página ya dice. «license» (30-12-2026, aviso de Search Console del 28-12: era el campo
+    recomendado que faltaba) lleva a las condiciones del aviso legal; NO es una licencia abierta ni concede ninguna."""
     base = SITE_URL.rstrip("/")
     return _jsonld_script({
         "@context": "https://schema.org", "@type": "Dataset", "name": titulo, "description": descripcion,
         "url": base + og_path, "inLanguage": "es", "isAccessibleForFree": True,
+        "license": {"@type": "CreativeWork", "name": "Aviso legal de Dinero Público",
+                    "url": base + "/aviso-legal#propiedad-intelectual"},
         "creator": {"@type": "Organization", "name": "Dinero Público", "url": base + "/"},
         "spatialCoverage": {"@type": "Place", "name": f"{municipio}, {territorio}, España"},
         "keywords": ["contratos públicos", "contratación pública", municipio]}) + _jsonld_migas(
@@ -26645,7 +26685,7 @@ def render_html(datos, muni_filter="", page=1, page_cm=1, provincia="murcia"):
         concentracion_html = (_concentracion_html(contratos_all, menors_muni)
                               if is_paged and not es_pseudo_municipio(muni_name_d) else "")
         if menors_muni:
-            total_cm = sum(r["import_num"] for r in menors_muni)
+            total_cm = sum(r["import_num"] or 0 for r in menors_muni)     # 30-12-2026: sin importe, un 500
             total_cm_n = len(menors_muni)
             total_pages_cm = max(1, (total_cm_n + PAGE_SIZE - 1) // PAGE_SIZE)
             # Paginación propia de esta sección (query param 'pag_cm',
@@ -32821,7 +32861,7 @@ def render_aviso_legal_html():
   <h2>{_t("Actividad")}</h2>
   <p>{_t('Plataforma de transparencia y datos públicos sobre contratación del sector público en España. Cobertura nacional: las 17 comunidades autónomas y 2 ciudades autónomas, con distinto grado de detalle según la provincia (ver el <a href="/mapa-cobertura">mapa de cobertura</a> para el estado real de cada una).')}</p>
 
-  <h2>{_t("Propiedad intelectual")}</h2>
+  <h2 id="propiedad-intelectual">{_t("Propiedad intelectual")}</h2>
   <p>{_t('El código fuente de esta plataforma está registrado como obra en Safe Creative con todos los derechos reservados, número de registro <a href="https://www.safecreative.org/work/2607236515551" target="_blank" rel="noopener">2607236515551</a> (23 de julio de 2026).')}</p>
 
   <h2>{_t("Origen de los datos")}</h2>

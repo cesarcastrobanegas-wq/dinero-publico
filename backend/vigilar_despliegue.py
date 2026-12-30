@@ -5,7 +5,9 @@ Solo usa lo público: /api/diagnostico-arranque (sin clave) y páginas que ve cu
   1. que la web responde 200 (con reintentos: justo tras un reinicio Render da 502 uno o dos minutos);
   2. que «arrancado_utc» es nuevo (posterior al que había antes del despliegue, o de hace menos de N minutos);
   3. que /, /ca/, /gl/ y /eu/ cargan y dicen la MISMA fecha en «Datos actualizados el …»;
-  4. que /casos y /sitemap.xml cargan;
+  4. que /sitemap.xml carga y que las páginas más pesadas (/rankings, /casos, la ficha de Madrid y una búsqueda de
+     empresa) llegan ENTERAS y con su contenido (30-12-2026). En estas cuatro, un 500 se avisa aunque al reintentar
+     se arregle: un 502/503 es la web reiniciándose, pero un 500 es un fallo del programa;
   5. que «portadas» aparece en /api/diagnostico-arranque (se pide DESPUÉS de las portadas, que es cuando se llena).
 Si todo va bien, no escribe a nadie. Si algo falla, manda UN correo por Resend (si el flujo tiene RESEND_API_KEY y
 AVISO_DESPLIEGUE_EMAIL) y termina con código 1, para que el flujo salga en rojo (GitHub también avisa de eso).
@@ -31,6 +33,14 @@ from datetime import datetime, timezone
 
 BASE = "https://dinero-publico.com"
 IDIOMAS = ("", "ca/", "gl/", "eu/")
+# (dirección, texto que solo sale si la página se ha montado bien). La prueba prueba_paginas_vigiladas.py pide estas
+# mismas direcciones a la web de verdad, con datos inventados: si cambia un título, falla allí y no de madrugada.
+PAGINAS = (
+    ("/rankings", "Top 10 empresas"),
+    ("/casos", "<title>Casos"),
+    ("/?muni=Madrid&provincia=madrid", "Contratos públicos de Madrid"),
+    ("/?q=ELECNOR+SERVICIOS+Y+PROYECTOS%2C+S.A.U.", "Búsqueda: ELECNOR SERVICIOS Y PROYECTOS"),
+)
 REMITENTE = "Dinero Público <avisos@dinero-publico.com>"
 UA = "DineroPublico-vigilar-despliegue/1.0 (+https://dinero-publico.com)"
 _RE_FECHA = re.compile(r'class="portada-actualizado">[^<]*?(\d{2}-\d{2}-\d{4})')
@@ -60,6 +70,27 @@ def pedir_con_reintentos(url, pedir_fn=pedir, intentos=6, pausa=30, dormir=time.
         if i < intentos - 1:
             dormir(pausa)
     return codigo, texto
+
+
+def comprobar_pagina(url, ruta, marca, pedir_fn=pedir, pausa=30, dormir=time.sleep):
+    """Lista de fallos de una página: código, página cortada, sin su contenido, o un 500 aunque luego se arregle."""
+    codigos = []
+
+    def anotando(u):
+        codigo, texto = pedir_fn(u)
+        codigos.append(codigo)
+        return codigo, texto
+    codigo, texto = pedir_con_reintentos(url, anotando, intentos=3, pausa=pausa, dormir=dormir)
+    if codigo != 200:
+        return [f"{ruta} responde {codigo or 'sin respuesta'}"]
+    fallos = []
+    if 500 in codigos:
+        fallos.append(f"{ruta} ha dado error 500 {codigos.count(500)} vez/veces antes de cargar")
+    if not texto.rstrip().endswith("</html>"):
+        fallos.append(f"{ruta} llega cortada o vacía")
+    elif marca not in texto:
+        fallos.append(f"{ruta} carga, pero sin su contenido")
+    return fallos
 
 
 def leer_arranque(texto):
@@ -104,10 +135,11 @@ def comprobar(base=BASE, pedir_fn=pedir, dormir=time.sleep, pausa=30, desde=None
         fallos.append("las portadas no dicen la misma fecha de datos: "
                       + ", ".join(f"{r} {f}" for r, f in fechas.items()))
 
-    for ruta in ("/casos", "/sitemap.xml"):
-        codigo, texto = pedir_con_reintentos(base + ruta, pedir_fn, intentos=3, pausa=pausa, dormir=dormir)
-        if codigo != 200 or not texto.strip():
-            fallos.append(f"{ruta} responde {codigo or 'sin respuesta'}" + (" (vacía)" if codigo == 200 else ""))
+    codigo, texto = pedir_con_reintentos(base + "/sitemap.xml", pedir_fn, intentos=3, pausa=pausa, dormir=dormir)
+    if codigo != 200 or not texto.strip():
+        fallos.append(f"/sitemap.xml responde {codigo or 'sin respuesta'}" + (" (vacía)" if codigo == 200 else ""))
+    for ruta, marca in PAGINAS:
+        fallos += comprobar_pagina(base + ruta, ruta, marca, pedir_fn, pausa=pausa, dormir=dormir)
 
     codigo, texto = pedir_con_reintentos(base + "/api/diagnostico-arranque", pedir_fn, intentos=3, pausa=pausa,
                                          dormir=dormir)
@@ -189,7 +221,8 @@ def main(argv=None):
         reciente = a.reciente
     fallos = comprobar(a.base, desde=desde, reciente_min=reciente)
     if not fallos:
-        print("Todo bien: web 200, portadas con la misma fecha de datos, /casos, /sitemap.xml y «portadas». "
+        print("Todo bien: web 200, portadas con la misma fecha de datos, /sitemap.xml, /rankings, /casos, la ficha de "
+              "Madrid, una búsqueda de empresa y «portadas». "
               "No se envía ningún correo.")
         return 0
     return avisar(fallos, a.motivo)
