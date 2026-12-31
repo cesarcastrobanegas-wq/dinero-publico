@@ -445,6 +445,7 @@ jobs:
           # provincia.
           procesar_provincia() {
             local prov="$1"
+            fallo_provincia=0   # 1 si los contratos de ESTA provincia no llegan a 'done' (ver «Pendientes», abajo)
             echo "== [$(date -u +%H:%M:%S)Z] Disparando /actualizar-todos (provincia=${prov}) =="
             local resp_todos job_todos
             resp_todos=$(post_web \
@@ -454,7 +455,7 @@ jobs:
             job_todos=$(get_jobid "$resp_todos")
             if [ -z "$job_todos" ]; then
               echo "::error::No se obtuvo job_id de /actualizar-todos para ${prov}. ¿ADMIN_TOKEN mal configurado (403) o app caída?"
-              fallo=1
+              fallo=1; fallo_provincia=1
             else
               echo "job_todos=$job_todos"
               local rc_todos=0
@@ -469,13 +470,13 @@ jobs:
                 if [ "$rc_espera" -eq 0 ]; then
                   completadas=$(( completadas + 1 )); lentas=$(( lentas + 1 ))
                 elif [ "$rc_espera" -eq 3 ]; then
-                  fallo=1
+                  fallo=1; fallo_provincia=1
                 else
                   a_medias="$prov"
                 fi
               else
                 echo "::error::El refresco de contratos de ${prov} terminó en error o se perdió (¿reinicio de la web?)."
-                fallo=1
+                fallo=1; fallo_provincia=1
               fi
             fi
 
@@ -588,7 +589,7 @@ jobs:
             # ciclo completo no cabe en una noche (caben unas 4-6 provincias) y antes el punto de partida avanzaba
             # solo UNA provincia por noche (día del año % n): se repetían casi las mismas y una provincia que se
             # saltaba tardaba días en volver a entrar. Ahora, tras cada provincia intentada (termine bien o mal,
-            # para que una que falle siempre no bloquee a las demás), se apunta la siguiente en ROTACION_FICHERO,
+            # para que una que falle siempre no bloquee a las demás; ver «Pendientes», abajo), se apunta la siguiente en ROTACION_FICHERO,
             # que viaja de una ejecución a otra en la caché de Actions (pasos "Punto de partida..." de antes y
             # después de este). Sin fichero (primera vez, caché caducada) o con un nombre que ya no está en la
             # lista, se empieza por una provincia fija.
@@ -615,6 +616,26 @@ jobs:
             echo "${PROVINCIAS_ORDEN[$offset]}" > "$ROTACION_FICHERO"
             echo "ROTACION_GUARDAR=1" >> "$GITHUB_ENV"
 
+            # Pendientes (29-12-2026, decisión de César): una provincia que falla es la PRIMERA de la noche siguiente.
+            # Antes se apuntaba la siguiente también cuando fallaba y la provincia esperaba a la vuelta entera (la
+            # Comunitat Valenciana falló el 28-12 y el 29-12 no le tocó). Va en un fichero aparte (pendientes.txt, en
+            # la misma caché) y la rotación sigue donde estaba, así que una provincia rota no frena a las demás; tras
+            # PENDIENTES_MAX noches seguidas fallando deja de ir la primera y espera su turno. Solo cuenta el fallo:
+            # la que se queda sin tiempo termina por su cuenta en el servidor.
+            PENDIENTES_FICHERO="$HOME/rotacion-provincias/pendientes.txt"
+            reintentadas=" "
+            for prov in $(pendientes_lista); do
+              case " ${PROVINCIAS_ORDEN[*]} " in
+                *" ${prov} "*) ;;
+                *) pendientes_quitar "$prov"; continue ;;      # ya no está en la lista de provincias
+              esac
+              if [ "$(date +%s)" -ge "$deadline_total" ]; then break; fi
+              echo "== ${prov} falló la última vez: va la primera =="
+              procesar_provincia "$prov"
+              reintentadas="${reintentadas}${prov} "
+              if [ "$fallo_provincia" -eq 0 ]; then pendientes_quitar "$prov"; else pendientes_apuntar "$prov"; fi
+            done
+
             for i in $(seq 0 $((n - 1))); do
               idx=$(( (offset + i) % n ))
               prov="${PROVINCIAS_ORDEN[$idx]}"
@@ -624,7 +645,12 @@ jobs:
                 break
               fi
 
-              procesar_provincia "$prov"
+              case "$reintentadas" in
+                *" ${prov} "*) echo "== ${prov}: ya se ha intentado esta noche ==" ;;
+                *)
+                  procesar_provincia "$prov"
+                  if [ "$fallo_provincia" -eq 0 ]; then pendientes_quitar "$prov"; else pendientes_apuntar "$prov"; fi ;;
+              esac
               echo "${PROVINCIAS_ORDEN[$(( (idx + 1) % n ))]}" > "$ROTACION_FICHERO"
             done
           fi
