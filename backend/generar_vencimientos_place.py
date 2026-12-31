@@ -45,6 +45,8 @@ _F = re.compile(r"\d{4}-\d\d-\d\d")
 # «No procede», «sin prórroga», «no se contempla»...: el anuncio trae el apartado, pero para decir que no hay
 _SIN_PRORROGA = re.compile(r"\bno\b.{0,40}(proced|prev|contempl|admit|prorrog|existe|hay|habr|aplica|cabe)|\bsin\b.{0,20}"
                            r"pr[oó]rrog|^\W*(no|0|ninguna|n/?a)\W*$", re.I)
+# acuerdos marco y sistemas dinámicos que el anuncio no codifica como tales
+_ACUERDO = re.compile(r"\bac(uer|or)do?s?[ -]marco?|\bacord marc|sistemas? din[aá]mic", re.I)
 _PERSONA = re.compile(r"\b(don|do[ñn]a|d\.|d[ñn]a\.?|\d{8}[ -]?[A-Z])\s", re.I)
 
 
@@ -156,7 +158,7 @@ def guardar(trabajo, desde, hasta, salida=SALIDA):
     c = sqlite3.connect(f"file:{trabajo}?mode=ro", uri=True)
     datos = c.execute("SELECT max(upd) FROM lic").fetchone()[0][:10]
     filas = [d for d in candidatas(c) if desde <= d["fin"] <= hasta and d["provincia"] and d["url"].startswith("https://")
-             and not _PERSONA.search(d["titulo"])]
+             and not _PERSONA.search(d["titulo"]) and not _ACUERDO.search(d["titulo"])]
     filas.sort(key=lambda d: (d["provincia"], d["fin"], d["url"]))
     with open(salida + ".tmp", "wb") as crudo, gzip.GzipFile(fileobj=crudo, mode="wb", mtime=0) as g:
         g.write((json.dumps({"version": 1, "datos": datos, "desde": desde, "hasta": hasta, "n": len(filas)}) + "\n").encode())

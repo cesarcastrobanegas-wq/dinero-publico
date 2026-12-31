@@ -89,7 +89,7 @@ def parte_a():
     comprobar(P1.datos_vencen("murcia", LIMP, hoy, ruta=viejo) is None, "fichero que ya no cubre 6 meses: sin apartado")
 
     lic = [licitacion(1, "2026-11-08 14:00"), licitacion(2, "2026-11-30 14:00"), licitacion(3, "2026-11-20 23:59"),
-           licitacion(4, "2026-11-14 12:00", titulo="Servicio de captación de inversores"), licitacion(5, "2026-12-01 10:00")]
+           licitacion(4, "2026-11-14 12:00", titulo="Servicio de captación de inversores en aplicación de los artículos 36 y 39 de la Ley"), licitacion(5, "2026-12-01 10:00")]
     tres = [x["id"] for x in P1.tres_abiertas(lic, AHORA, LIMP)]
     comprobar(tres == ["L3", "L2", "L5"], f"las tres: con tiempo, que encajen por el título y por fecha ({tres})")
     comprobar([x["id"] for x in P1.tres_abiertas(lic[:2], AHORA, LIMP)] == ["L1", "L2"], "con dos, las dos, la que cierra antes primero")

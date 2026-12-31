@@ -8,7 +8,8 @@
 
 Detrás van las páginas de siempre (informe_mercado.informe_pdf). Los vencimientos salen de vencimientos_place.jsonl.gz
 (generar_vencimientos_place.py): la fecha de fin NO la publica PLACE, es inicio + duración, sin prórrogas, y así se
-dice. De lo que le falta a la empresa no se afirma nada: solo lo que pide el anuncio. Sin precios.
+dice. Medido el 31-12-2026 con los que acabaron entre 07/2023 y 12/2025: entre un tercio y la mitad se volvió a licitar
+entre 9 meses antes y 6 después de la fecha calculada (mismo organismo, CPV y título parecido). De lo que le falta a la empresa no se afirma nada: solo lo que pide el anuncio. Sin precios.
 """
 import gzip
 import json
@@ -68,7 +69,8 @@ def tres_abiertas(abiertas, ahora, sectores=(), a_medida=None):
     def por_titulo(x):
         if a_medida:
             return IM.a_medida_encaja(a_medida, "", x.get("titulo"))
-        return IM.sector_por_texto(x.get("titulo")) in sectores
+        # «en aplicación del artículo 36» no es una aplicación informática
+        return IM.sector_por_texto(re.sub(r"en aplicaci[oó]n del?\b", "", x.get("titulo") or "", flags=re.I)) in sectores
     orden = sorted(abiertas, key=lambda x: ((x.get("fin_plazo") or "") < corte, not por_titulo(x), x.get("fin_plazo") or ""))
     return sorted(orden[:3], key=lambda x: x.get("fin_plazo") or "")
 
@@ -181,14 +183,14 @@ def flujo(A, provincia, desde, hasta, ahora, titulo, aviso_url="", empresa="", n
             # los de más importe, en orden de fecha
             for x in sorted(sorted(lista, key=lambda x: -x["importe"])[:n_vencen], key=lambda x: x["fin"]):
                 filas.append([P(f"<b>{IM.fecha_corta(x['fin'])}</b>"),
-                              P(f"{E(IM.bonito(x['titulo'], 95))}<br/><font color='#595959'>{E(IM.bonito(x['organo'], 70))}</font> · "
+                              P(f"{E(IM.bonito(x['titulo'], 95))}<br/><font color='#595959'>{E(IM.bonito(x['organo'], 54))}</font> · "
                                 f"{enl(x['url'], 'ver')}"),
                               P(IM.eur(x["importe"]), "tdr"), P("Posible" if x["prorroga"] else "No consta")])
             h.append(tabla(filas, [2.4 * cm, ancho - 6.9 * cm, 2.6 * cm, 1.9 * cm]))
             h.append(P((f"Los {n_vencen} de más importe, de {IM.num(len(lista))}. " if len(lista) > n_vencen else "")
                        + "Servicios y suministros de 11 meses o más. <b>La fecha es una estimación</b>: la Plataforma no publica "
                        "cuándo acaba cada contrato, así que sumamos su duración a la fecha de inicio o de firma, sin prórrogas. "
-                       "Si se prorroga, saldrá más tarde. Importe adjudicado sin IVA, todos sus años. "
+                       "Si se prorroga, saldrá más tarde, y no todos se vuelven a licitar. Importe adjudicado sin IVA, todos sus años. "
                        f"Datos de la Plataforma hasta el {IM.fecha_corta(cab.get('datos', ''))}."
                        + (" Faltan los de la plataforma de contratación autonómica." if provincia in CCAA_PROPIA else ""), "pc"))
         elif v.get("obras"):
