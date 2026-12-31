@@ -1,5 +1,5 @@
 {
-"generado": "2026-12-19",
+"generado": "2026-12-31",
 "regla": "mismo municipio, NIF, importe, fecha y objeto; mismo expediente o el otro con sufijo; se queda la versión actualizada más tarde",
 "sobrantes": {
 "place-menores::15186857": {
@@ -3221,6 +3221,10 @@
 "place-menores::21126854": {
 "se_queda": "place-menores::21126614",
 "motivo": "mismo objeto y expediente"
+},
+"place-menores::19492566": {
+"se_queda": "place-menores::21237915",
+"motivo": "mismo expediente, objeto parecido"
 }
 },
 "revisados": {
