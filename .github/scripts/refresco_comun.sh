@@ -120,3 +120,30 @@ poll_hasta_done() {
     sleep "$INTERVAL"
   done
 }
+
+# --- Provincias pendientes de repetir (29-12-2026) --------------------
+# PENDIENTES_FICHERO: una línea «provincia noches_seguidas_fallando», en el orden en que fallaron.
+PENDIENTES_MAX=3
+pendientes_lista() {
+  [ -f "$PENDIENTES_FICHERO" ] || return 0
+  tr -d '\r' < "$PENDIENTES_FICHERO" | awk 'NF && !visto[$1]++ {print $1}'
+}
+pendientes_quitar() {
+  [ -f "$PENDIENTES_FICHERO" ] || return 0
+  tr -d '\r' < "$PENDIENTES_FICHERO" | awk -v p="$1" '$1 != p' > "${PENDIENTES_FICHERO}.tmp"
+  mv "${PENDIENTES_FICHERO}.tmp" "$PENDIENTES_FICHERO"
+}
+pendientes_apuntar() {   # suma una noche fallando; a la PENDIENTES_MAX deja de ir la primera
+  local veces=0
+  if [ -f "$PENDIENTES_FICHERO" ]; then
+    veces=$(tr -d '\r' < "$PENDIENTES_FICHERO" | awk -v p="$1" '$1 == p {v = int($2)} END {print v + 0}')
+  fi
+  veces=$(( veces + 1 ))
+  pendientes_quitar "$1"
+  if [ "$veces" -ge "$PENDIENTES_MAX" ]; then
+    echo "::warning::$1 lleva ${veces} intentos seguidos fallando: deja de ir la primera y espera su turno en la rotación."
+  else
+    echo "$1 ${veces}" >> "$PENDIENTES_FICHERO"
+    echo "::notice::$1 ha fallado: irá la primera la próxima noche."
+  fi
+}
