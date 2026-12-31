@@ -21,11 +21,9 @@ from datetime import date, timedelta
 
 try:
     from . import informe_mercado as IM
-    from . import informe_pagina1 as P1
     from .lista_espera import SECTORES as IGRA_SECTORES, SECTOR_ETIQUETA as IGRA_ETIQUETA
 except ImportError:
     import informe_mercado as IM
-    import informe_pagina1 as P1
     from lista_espera import SECTORES as IGRA_SECTORES, SECTOR_ETIQUETA as IGRA_ETIQUETA
 
 GENERANDO = "generando"
@@ -171,7 +169,7 @@ def licitaciones_de(abiertas, provincia, ahora, margen_dias=MARGEN_DIAS):
 
 
 def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hasta=None, contacto=None,
-            subvenciones=False, aviso_url="", vencimientos=P1.VENCIMIENTOS):
+            subvenciones=False):
     """Genera el informe de una solicitud. Devuelve {estado, nota, sector, provincia, contratos, sociedades,
     abiertas, pdf}. Con `subvenciones` (21-12-2026), el PDF lleva las subvenciones abiertas de la provincia y el sector
     para pymes y autónomos, de la tabla de la base (las mismas que /convocatorias). Si no se puede hacer solo, estado A_MANO, la nota dice por qué y no se escribe ningún PDF; con
@@ -209,11 +207,7 @@ def generar(sol, ruta_db, abiertas, ahora, salida, provincias_validas=None, hast
         lugar = IM.nombre_provincia(provincia)
         etiqueta = IGRA_ETIQUETA.get(sol.get("sector") or "", sector)
         titulo = f"{etiqueta} en la {lugar}" if lugar.startswith("Región") else f"{etiqueta} en {lugar}"
-    # 31-12-2026: delante, la página con lo que se puede usar ya (licitaciones, contratos que acaban, quién gana y aviso)
-    A.update(sectores_p1=sectores, a_medida_p1=a_medida)
-    A["vencen"] = P1.datos_vencen(provincia, sectores, ahora.date(), a_medida, vencimientos)
-    IM.informe_pdf(tmp, A, provincia, desde, hasta, ahora, titulo=titulo, muestra=False, contacto=contacto,
-                   pagina1=dict(aviso_url=aviso_url, empresa=(sol.get("empresa") or "").strip()[:80]))
+    IM.informe_pdf(tmp, A, provincia, desde, hasta, ahora, titulo=titulo, muestra=False, contacto=contacto)
     os.replace(tmp, salida)
     out["pdf"] = salida
     if out["contratos"] < MIN_CONTRATOS or out["sociedades"] < MIN_SOCIEDADES:

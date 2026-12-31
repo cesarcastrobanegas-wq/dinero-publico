@@ -1,6 +1,6 @@
 # encoding: utf-8
 """Prueba SIN RED de las guías cortas del punto (g) del INFORME ADSENSE (05-12-2026): /guias/contrato-menor,
-/guias/como-leer-ficha-municipio y /guias/derecho-de-acceso. Desde el 31-12-2026, también /guias/primera-licitacion y sus dos PDF.
+/guias/como-leer-ficha-municipio y /guias/derecho-de-acceso.
 
   Parte A, los textos (sin la web): descripción, un <h1>, 600-950 palabras (el objetivo es 600-900; 950 como tope, decisión de César); enlaces al BOE solo a anclas comprobadas a
   mano el 05-12-2026 en las páginas consolidadas; enlaces de fuera solo al BOE y al Consejo de Transparencia; cada guía
@@ -25,8 +25,7 @@ sys.path.insert(0, BASE_DIR)
 DIR = os.path.join(BASE_DIR, "guias")
 mal, bien = [], [0]
 
-SLUGS = ("primera-licitacion", "contrato-menor", "como-leer-ficha-municipio", "derecho-de-acceso")
-SOLO_LICITACION = "primera-licitacion"     # habla a empresas: no enlaza desde el texto a las otras tres (van al final)
+SLUGS = ("contrato-menor", "como-leer-ficha-municipio", "derecho-de-acceso")
 LCSP = "https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902#"
 TRANSPARENCIA = "https://www.boe.es/buscar/act.php?id=BOE-A-2013-12887#"
 LPAC = "https://www.boe.es/buscar/act.php?id=BOE-A-2015-10565#"
@@ -38,18 +37,9 @@ ANCLAS = {LCSP + "a2-11": "art. 29", LCSP + "a6-5": "art. 63", LCSP + "a9-11": "
           TRANSPARENCIA + "a17": "art. 17", TRANSPARENCIA + "a18": "art. 18", TRANSPARENCIA + "a20": "art. 20",
           TRANSPARENCIA + "a22": "art. 22", TRANSPARENCIA + "a24": "art. 24", TRANSPARENCIA + "dacuaa": "DA 4ª",
           LPAC + "a14": "art. 14", LPAC + "a16": "art. 16"}
-# Leídas en el BOE el 31-12-2026 para la guía de la primera licitación
-ANCLAS.update({LCSP + a: t for a, t in (
-    ("da-15", "DA 15ª"), ("da-16", "DA 16ª"), ("a1-71", "art. 159"), ("a8-9", "art. 87"), ("a9-2", "art. 90"), ("a7-7", "art. 75"),
-    ("a1-52", "art. 140"), ("a1-53", "art. 141"), ("a1-69", "art. 157"), ("a1-51", "art. 139"), ("a1-18", "art. 106"),
-    ("a1-19", "art. 107"), ("a1-57", "art. 145"), ("a1-58", "art. 146"), ("a1-61", "art. 149"), ("a1-62", "art. 150"))})
-ANCLAS["https://www.boe.es/buscar/act.php?id=BOE-A-2001-19995#a84"] = "RGLCAP art. 84"
-FUERA = ("https://www.boe.es/", "https://www.consejodetransparencia.es/", "https://www.sede.fnmt.gob.es/",
-         "https://www.contrataciondelestado.es/")
-PDF = {"/static/guia-primera-licitacion.pdf": "ERRORES QUE DEJAN FUERA", "/static/lista-antes-de-presentar.pdf": "FIRMA Y ENVÍO"}
+FUERA = ("https://www.boe.es/", "https://www.consejodetransparencia.es/")
 CORREO = "contacto@dinero-publico.com"      # el único correo que puede salir: el de contacto de la web
-INTERNOS = {"/casos", "/metodologia", "/politica-editorial", "/convocatorias",
-            "/licitaciones/como-presentarse"} | set(PDF) | {f"/guias/{s}" for s in SLUGS}
+INTERNOS = {"/casos", "/metodologia", "/politica-editorial"} | {f"/guias/{s}" for s in SLUGS}
 
 
 def comprobar(cond, texto):
@@ -90,7 +80,7 @@ def parte_a():
             else:
                 comprobar(f'id="{e[1:]}"' in s, f"{slug}: el índice apunta a una sección que no existe: {e}")
         for otra in SLUGS:
-            if otra != slug and SOLO_LICITACION not in (slug, otra):
+            if otra != slug:
                 comprobar(f'href="/guias/{otra}"' in s, f"{slug}: enlaza a /guias/{otra}")
         plano = texto(s)
         comprobar(not re.search(r"\b\d{8}[A-Z]\b|\b[XYZ]\d{7}[A-Z]\b|\b[A-HJ-NP-SUVW]\d{7}[0-9A-J]\b", plano),
@@ -148,31 +138,11 @@ def parte_b():
         otras = t.split('class="guias-otras')[1].split("</nav>")[0] if 'class="guias-otras' in t else ""
         comprobar(f'href="{app._LIC_GUIA.GUIA_RUTA}"' in otras, f"{ruta}: «Otras guías» enlaza a la de licitaciones")
         comprobar(all((f'href="/guias/{o}"' in otras) == (o != slug) for o in SLUGS),
-                  f"{ruta}: «Otras guías» lleva las demás y no a sí misma")
+                  f"{ruta}: «Otras guías» lleva las otras dos y no a sí misma")
         code, h, gl = get(f"/gl{ruta}")
         comprobar(code == 200 and robots(gl) == "noindex, follow" and canonical(gl) == f"{app.SITE_URL}{ruta}",
                   f"/gl{ruta}: noindex y canonical al castellano ({code}, {robots(gl)}, {canonical(gl)})")
         comprobar(f'href="/gl/guias/' in gl.split('class="guias-otras')[1], f"/gl{ruta}: las otras guías en /gl/")
-
-    from pypdf import PdfReader
-    import io
-    for ruta, frase in PDF.items():
-        code, h, b = app._route_get_i18n(ruta, {}, gzip_ok=False, query_string="")
-        h = dict(h)
-        comprobar(code == 200 and h.get("Content-Type") == "application/pdf" and h.get("X-Robots-Tag") == "noindex",
-                  f"{ruta}: PDF ({code})")
-        pdf = PdfReader(io.BytesIO(b))
-        t = " ".join(p.extract_text() for p in pdf.pages)
-        comprobar(len(pdf.pages) == 2 and frase in t.upper(), f"{ruta}: dos páginas y con su texto")
-    # el PDF de la guía es el de este texto: si se cambia el .html hay que volver a pasar guias_pdf.py
-    import guias_pdf
-    d = temporal_pruebas.mkdtemp(prefix="guias_pdf_")
-    guias_pdf.guia_pdf(os.path.join(d, "g.pdf"))
-    guias_pdf.lista_pdf(os.path.join(d, "l.pdf"))
-    for nuevo, ruta in (("g.pdf", "/static/guia-primera-licitacion.pdf"), ("l.pdf", "/static/lista-antes-de-presentar.pdf")):
-        ta, tb = ("".join("".join(p.extract_text() for p in PdfReader(r).pages).split())
-                  for r in (os.path.join(d, nuevo), os.path.join(BASE_DIR, ruta.lstrip("/"))))
-        comprobar(ta == tb, f"{ruta}: al día con su texto")
 
     code, _, lic = get(app._LIC_GUIA.GUIA_RUTA)
     otras = lic.split('class="guias-otras')[1].split("</nav>")[0] if 'class="guias-otras' in lic else ""
