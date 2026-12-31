@@ -12,7 +12,9 @@ import os
 from datetime import date, datetime, timedelta
 
 import informe_mercado as IM
+import informe_pagina1 as P1
 
+AVISO = "https://dinero-publico.com/informe-gratis"
 SALIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "informe-ejemplo.pdf")
 
 
@@ -55,8 +57,11 @@ def main(argv=None):
     A = IM.analizar(contratos, lic, sector=a.sector)
     quitados = ocultar_empresas(A)
     titulo = f"EJEMPLO · {a.sector} en {IM.en_lugar(IM.nombre_provincia(a.provincia)).removeprefix('en ')} (empresas sin nombre)"
+    # 31-12-2026: la primera página del informe gratis, también en el ejemplo (el enlace lleva a la petición del informe)
+    A.update(sectores_p1=[a.sector], vencen=P1.datos_vencen(a.provincia, [a.sector], dia))
     paginas, _n = IM.informe_pdf(a.salida, A, a.provincia, desde, a.hasta, ahora, titulo=titulo,
-                                 contacto={"tel": "", "email": IM.CONTACTO_EMAIL, "web": IM.CONTACTO_WEB})
+                                 contacto={"tel": "", "email": IM.CONTACTO_EMAIL, "web": IM.CONTACTO_WEB},
+                                 pagina1=dict(aviso_url=AVISO))
     print(f"{a.salida}: {paginas} páginas, {len(A['contratos'])} contratos, {len(quitados)} nombres y NIF quitados")
     return quitados
 

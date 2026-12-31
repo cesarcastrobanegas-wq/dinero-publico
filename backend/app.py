@@ -32626,9 +32626,11 @@ def render_guia_licitaciones_html():
 # bajo /gl/, /ca/ y /eu/ se sirven en castellano con canonical al castellano y noindex (_I18N_RUTAS_EDITORIALES).
 # Al final de cada una, y de la guía de licitaciones, la lista de las demás (_guias_otras_html).
 GUIAS_DIR = os.path.join(BASE_DIR, "guias")
-GUIAS = (("contrato-menor", "Qué es un contrato menor y cuáles son sus límites"),
+GUIAS = (("primera-licitacion", "Cómo presentarte a tu primera licitación"),
+         ("contrato-menor", "Qué es un contrato menor y cuáles son sus límites"),
          ("como-leer-ficha-municipio", "Cómo leer una ficha de municipio en Dinero Público"),
          ("derecho-de-acceso", "Cómo pedir información a tu ayuntamiento (derecho de acceso)"))
+GUIAS_PDF = ("/static/guia-primera-licitacion.pdf", "/static/lista-antes-de-presentar.pdf")   # los hace guias_pdf.py
 _GUIAS_CSS = _GUIA_LICITACIONES_CSS + ("<style>.static-page blockquote{margin:8px 0 14px;padding:4px 14px;"
                                        "border-left:3px solid var(--border,#d9dde5)}.guias-otras ul{margin:6px 0 0 20px}"
                                        "</style>")
@@ -33814,6 +33816,22 @@ def _informe_gratis_pdfs_huerfanos():
     return n
 
 
+def _informe_gratis_aviso_url(sol):
+    """El enlace del informe al aviso de licitaciones de su provincia y sector («Un mes gratis», 31-12-2026). "" si las
+    alertas no están a la vista o la provincia no es una de la web. El sector va solo si es UNA división CPV."""
+    if not ALERTAS_PUBLICAS:
+        return ""
+    provincia, _motivo = IGAUTO.provincia_clave(sol.get("provincia"), set(MUNICIPIOS_POR_PROVINCIA))
+    if not provincia:
+        return ""
+    q = {"tipo": "licitaciones", "provincia": provincia, ALERTAS_MES_PARAM: "1"}
+    cpv = re.sub(r"\D", "", sol.get("cpv") or "")
+    divisiones = {cpv[:2]} if len(cpv) >= 2 else {p[:2] for c, _e, pres in IGRA.SECTORES if c == sol.get("sector") for p in pres}
+    if len(divisiones) == 1 and divisiones <= set(LIC.CPV_DIVISIONES):
+        q["sector"] = divisiones.pop()
+    return f"{SITE_URL}/alertas?{urlencode(q)}"
+
+
 def _informe_gratis_generar(sid):
     """Genera el informe de una solicitud confirmada (en el hilo de la cola). Nunca envía nada."""
     alm = _informe_gratis_almacen()
@@ -33823,7 +33841,7 @@ def _informe_gratis_generar(sid):
     try:
         r = IGAUTO.generar(sol, DB_FILE, _filtro_licitaciones_abiertas(), _ahora_madrid().replace(tzinfo=None),
                            _informe_gratis_pdf(sid), provincias_validas=set(MUNICIPIOS_POR_PROVINCIA),
-                           subvenciones=SUBVENCIONES_PUBLICAS)
+                           subvenciones=SUBVENCIONES_PUBLICAS, aviso_url=_informe_gratis_aviso_url(sol))
     except Exception as e:
         r = {"estado": IGAUTO.A_MANO, "nota": f"error al generar ({type(e).__name__}: {str(e)[:120]})", "pdf": ""}
     if not r.get("pdf"):
@@ -34689,14 +34707,25 @@ def _alertas_en_idioma(idioma, funcion, *args):
         _I18N_IDIOMA.reset(marca)
 
 
-def _alertas_alta(correo, idioma, tipo, filtros):
+# 31-12-2026 (encargo de César): el informe gratis ofrece «Un mes gratis» del aviso diario. El enlace lleva ?mes=1 y la
+# petición queda marcada en la etiqueta de la alerta (la que ve César en el panel y en su correo de aviso). El aviso
+# diario NO se enciende solo: lo pone César en «empresas en prueba» (decisión suya del 27-12), y lo quita al mes.
+ALERTAS_MES_PARAM = "mes"
+ALERTAS_MES_MARCA = "[PIDE UN MES DIARIO] "
+
+
+def _alertas_pide_mes(g):
+    return g(ALERTAS_MES_PARAM) == "1" and g("tipo") == "licitaciones"
+
+
+def _alertas_alta(correo, idioma, tipo, filtros, mes=False):
     """Alta desde el formulario: guarda la petición y manda, en un hilo, el correo que toque."""
     if ALR.correo_valido(correo) and not _alertas_correo_permitido(correo):
         return "fuera_de_prueba"                            # ALERTAS_SOLO_CORREOS: ni se guarda ni se envía nada
     alm = _alertas_almacen()
     marca = _I18N_IDIOMA.set("es")
     try:
-        etiqueta = _alertas_descripcion(tipo, filtros)       # para el panel, siempre en castellano
+        etiqueta = (ALERTAS_MES_MARCA if mes else "") + _alertas_descripcion(tipo, filtros)   # para el panel, en castellano
     finally:
         _I18N_IDIOMA.reset(marca)
     r = alm.alta(correo, idioma, tipo, filtros, etiqueta)
@@ -34807,9 +34836,10 @@ def _alertas_form_campos(tipo, fl):
         'style="position:absolute;left:-9999px">')
 
 
-def _alertas_form_html(tipo, fl, boton=None):
+def _alertas_form_html(tipo, fl, boton=None, mes=False):
     """Formulario de alta de UNA alerta ya definida: solo pide el correo."""
     return (f'<form method="POST" action="/alertas/alta" class="alerta-form">{_alertas_form_campos(tipo, fl)}'
+            + (f'<input type="hidden" name="{ALERTAS_MES_PARAM}" value="1">' if mes else "") +
             f'<input type="email" name="correo" required maxlength="120" autocomplete="email" '
             f'placeholder="{esc(_t("Tu correo electrónico"))}">'
             f'<button type="submit" class="btn btn-primary">{esc(boton or _t("Avísame por correo"))}</button></form>'
@@ -34846,7 +34876,13 @@ def render_alertas_html(qs):
     </div>"""
     if definicion:
         tipo, fl = definicion
-        centro = (f'<div class="alerta-card"><div class="alerta-titulo">🔔 {esc(_alertas_descripcion(tipo, fl))}</div>'
+        mes = _alertas_pide_mes(g)
+        if mes:
+            planes = ""
+        centro = ((f'<div class="alerta-card"><div class="alerta-titulo">🔔 {_t("Un mes gratis de aviso diario")}</div><div class="alerta-sub">{esc(_alertas_descripcion(tipo, fl))}. '
+                   f'{_t("Un correo cada día que salga alguna nueva. Lo activamos en 1 o 2 días laborables desde que confirmes tu correo. Al acabar el mes pasa a un resumen semanal, también gratis.")}</div>'
+                   + _alertas_form_html(tipo, fl, mes=True) + '</div>') if mes else
+                  f'<div class="alerta-card"><div class="alerta-titulo">🔔 {esc(_alertas_descripcion(tipo, fl))}</div>'
                   f'<div class="alerta-sub">{_t("Te escribiremos cuando aparezca algo nuevo que cumpla estos filtros.")}</div>'
                   + _alertas_form_html(tipo, fl) + '</div>')
     else:
@@ -34915,7 +34951,7 @@ def _alertas_post(path, params):
         definicion = _alertas_definicion(p)
         if definicion and not p("web"):                      # "web" es un campo trampa: las personas no lo ven
             idioma = p("idioma") if p("idioma") in I18N_IDIOMAS else "es"
-            if _alertas_alta(p("correo"), idioma, *definicion) == "invalido":
+            if _alertas_alta(p("correo"), idioma, *definicion, mes=_alertas_pide_mes(p)) == "invalido":
                 return _alertas_pagina_simple(_t("Correo no válido"), f'<div class="caja">{_t("Esa dirección de correo no parece válida. Vuelve atrás y revísala.")}</div>')
         return _redirect_resp("/alertas/revisa")
     if path == "/alertas/confirmar":
@@ -36798,6 +36834,13 @@ def _route_get(path, qs, gzip_ok=False):
             data, content_type="image/x-icon" if path.endswith(".ico") else "image/png",
             headers={"Cache-Control": _cache_estatico(qs)}, gzip_ok=False,
         )
+
+    if path in GUIAS_PDF:                    # 31-12-2026: la guía de la primera licitación y la lista de comprobación
+        with open(os.path.join(BASE_DIR, path.lstrip("/")), "rb") as f:
+            data = f.read()
+        return _resp(data, content_type="application/pdf", gzip_ok=False,
+                     headers={"Cache-Control": "public, max-age=86400", "X-Robots-Tag": "noindex",
+                              "Content-Disposition": f'inline; filename="{path.rsplit("/", 1)[1]}"'})
 
     if path == _IG_EJEMPLO and INFORME_GRATIS_ACTIVO and _IG_EJEMPLO_HAY:
         with open(os.path.join(BASE_DIR, _IG_EJEMPLO.lstrip("/")), "rb") as f:
