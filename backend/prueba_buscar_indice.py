@@ -287,23 +287,27 @@ def main():
         app._buscar_indice = None
         r, usado = con_indice("directivo", "fictor")
         comprobar(not usado and r == de_siempre("directivo", "fictor"), "sin índice no va como siempre")
-        # el hilo de fondo: no construye hasta el aviso del precálculo; luego, lo rehace si cambia una ficha o tras
-        # otro precálculo
+        # el hilo de fondo: construye el primero al arrancar (31-12-2026), lo rehace tras el precálculo y después si
+        # cambia una ficha o tras otro precálculo
         import threading
         app.BUSCAR_INDICE_COMPROBAR_S, app.BUSCAR_INDICE_MIN_ENTRE_S = 0.2, 0
         app._buscar_indice_precalculo.clear()
         threading.Thread(target=app._buscar_indice_bg, daemon=True).start()
-        time.sleep(1.5)
-        comprobar(app._buscar_indice is None, "el hilo construyó antes del aviso del precálculo")
 
         def esperar(cond, s=20):
             fin = time.time() + s
             while time.time() < fin and not cond():
                 time.sleep(0.1)
             return cond()
+        comprobar(esperar(lambda: app._buscar_indice is not None), "el hilo no construyó el primero sin esperar al precálculo")
+        comprobar(esperar(app._buscar_indice_primero_fin.is_set), "el primero no avisa de que ha terminado")
+        ix0 = app._buscar_indice
+        comparar("empresa", "sl", etiqueta="empresa con el primer índice")
+        time.sleep(1)
+        comprobar(app._buscar_indice is ix0, "rehace el índice antes del aviso del precálculo")
         app._buscar_indice_estado["precalculos"] += 1
         app._buscar_indice_precalculo.set()
-        comprobar(esperar(lambda: app._buscar_indice is not None), "el hilo no construyó tras el precálculo")
+        comprobar(esperar(lambda: app._buscar_indice is not ix0), "el hilo no lo rehízo tras el precálculo")
         ix1 = app._buscar_indice
         with app._db_lock:
             app._db.execute("UPDATE municipios SET ts=ts WHERE rowid=(SELECT min(rowid) FROM municipios)")
@@ -314,6 +318,42 @@ def main():
         app._buscar_indice_estado["precalculos"] += 1
         comprobar(esperar(lambda: app._buscar_indice is not ix2), "el hilo no lo rehízo tras otro precálculo")
         comparar("empresa", "sl", etiqueta="empresa con el índice del hilo")
+        # una búsqueda de la cabecera que llega mientras se hace el primero lo espera, sin que la construcción le ceda el
+        # turno a ella; si no llega a tiempo o falla, va como siempre (None = todas las fichas)
+        listo, app._buscar_indice = app._buscar_indice, None
+        app._buscar_indice_primero_fin.clear()
+        res = {}
+        h = threading.Thread(target=lambda: res.update(r=app._buscar_fichas_posibles("sl")), daemon=True)
+        h.start()
+        comprobar(esperar(lambda: app._buscar_indice_esperando["n"] == 1, 5) and "r" not in res, "la búsqueda no espera al primero")
+        app._peticiones_en_curso, en_curso = 1, app._peticiones_en_curso
+        t = time.time()
+        app._ceder_a_peticiones(app._buscar_indice_esperando["n"])
+        comprobar(time.time() - t < 0.5, "la construcción cede el turno a quien la espera")
+        app._ceder_a_peticiones()
+        comprobar(time.time() - t >= app.CEDER_TURNO_MAX_S * 0.9, "ya no cede el turno a las demás")
+        app._peticiones_en_curso = en_curso
+        app._buscar_indice = listo
+        app._buscar_indice_primero_fin.set()
+        h.join(20)
+        comprobar(res.get("r"), "la búsqueda que esperaba no usa el índice")
+        comprobar(app._buscar_indice_esperando["n"] == 0, "queda alguien esperando")
+        app._buscar_indice, espera_max = None, app.BUSCAR_INDICE_ESPERA_BUSQUEDA_S
+        app._buscar_indice_primero_fin.clear()
+        app.BUSCAR_INDICE_ESPERA_BUSQUEDA_S = 0.3
+        comprobar(app._buscar_fichas_posibles("sl") is None or app._buscar_indice is not None, "sin índice a tiempo no va como siempre")
+        app.BUSCAR_INDICE_ESPERA_BUSQUEDA_S = espera_max
+        app._buscar_indice_primero_fin.set()
+        # si construirlo falla o hay escrituras pendientes, se reintenta y, al acabar, nadie se queda esperando
+        construir, veces = app._buscar_indice_construir, []
+        app._buscar_indice_precalculo.clear()
+        app._buscar_indice_construir = lambda: veces.append(1)
+        app._buscar_indice = None
+        app._buscar_indice_primero(intentos=3, pausa=0.01)
+        comprobar(1 <= len(veces) and app._buscar_indice_primero_fin.is_set(), "el primero no reintenta o no avisa")
+        app._buscar_indice_construir = construir
+        app._buscar_indice_precalculo.set()
+        app._buscar_indice_construir()
         # sin triggers (como si se hubiera vuelto a crear la tabla): la firma cambia y los triggers vuelven
         f1 = app._buscar_indice_firma()
         with app._db_lock:
