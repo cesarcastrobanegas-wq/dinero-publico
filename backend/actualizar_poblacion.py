@@ -56,6 +56,7 @@ import requests
 
 sys.path.insert(0, __file__.rsplit("\\", 1)[0].rsplit("/", 1)[0])
 from app import BASE_DIR, normalizar, MUNICIPIOS_POR_PROVINCIA, PROVINCIA_LABEL, clave_municipio
+from guardar_si_cambia import guardar_si_cambia
 from actualizar_alcaldes import _sin_apostrofes_curvos, _formas_nucleo_articulo, ALIAS_MUNICIPIO
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0 Safari/537.36"}
@@ -349,8 +350,7 @@ def main():
         "fuente_url": fuente_url_por_provincia,
         "municipios": resultado,
     }
-    with open(OUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(salida, f, ensure_ascii=False, indent=1)
+    guardado = guardar_si_cambia(OUT_FILE, salida)
 
     print()
     for clave, esperados in esperados_por_provincia.items():
@@ -358,7 +358,7 @@ def main():
         print(f"Población -- {clave}: {n}/{esperados}")
     if sin_match:
         print(f"\nSin emparejar ({len(sin_match)}): {sin_match}")
-    print(f"\nGuardado en {OUT_FILE}")
+    print(f"\nGuardado en {OUT_FILE}" if guardado else f"\nMismos datos que los guardados: no se toca {OUT_FILE}")
 
 
 if __name__ == "__main__":
