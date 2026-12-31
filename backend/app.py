@@ -19847,7 +19847,7 @@ def _arrancar_hilos_de_fondo():
     threading.Thread(target=_empresas_bg, args=(hilo_feed,), name="indice-empresas", daemon=True).start()
     threading.Thread(target=_subvenciones_reclasificar, name="subvenciones-sector", daemon=True).start()
     threading.Thread(target=_zip_cache_vigilar, name="memoria-zips", daemon=True).start()
-    threading.Thread(target=_buscar_indice_bg, name="buscar-indice", daemon=True).start()   # espera al precálculo
+    threading.Thread(target=_buscar_indice_bg, name="buscar-indice", daemon=True).start()   # el primero, ya; y tras el precálculo
     if REDES_MOD.activas():                  # bot de redes: casos nuevos tras un despliegue (ver _redes_al_arrancar)
         threading.Thread(target=_redes_al_arrancar, name="redes-arranque", daemon=True).start()
     if LISTA_ESPERA_ACTIVA:                  # lista de espera: borra las de más de 12 meses (ver _lista_espera_limpieza_bg)
@@ -19962,10 +19962,11 @@ _ESTADO_DIRECTIVOS = {"fase": "sin_arrancar", "hecho": 0, "total": 0, "desde": 0
 CEDER_TURNO_MAX_S = 2.0      # como mucho se espera esto seguido: con tráfico constante el barrido sigue avanzando
 
 
-def _ceder_a_peticiones():
-    """Si hay peticiones web en curso, espera (hasta CEDER_TURNO_MAX_S) a que terminen; si no, solo suelta el GIL."""
+def _ceder_a_peticiones(sin_contar=0):
+    """Si hay peticiones web en curso, espera (hasta CEDER_TURNO_MAX_S) a que terminen; si no, solo suelta el GIL.
+    sin_contar: cuántas de ellas están paradas esperando justo a quien llama (no hay que cederles el turno)."""
     espera = 0.0
-    while _peticiones_en_curso > 0 and espera < CEDER_TURNO_MAX_S:
+    while _peticiones_en_curso > sin_contar and espera < CEDER_TURNO_MAX_S:
         time.sleep(0.05)
         espera += 0.05
     time.sleep(0)
@@ -28191,8 +28192,9 @@ def _contrato_json(c, municipio):
 # _directivo_contrato, y el directivo normalizado). Con eso se filtra, se ordena y se suma en memoria, y de la base
 # solo se leen los contratos que se enseñan (500 de empresa, los de los 200 primeros grupos de directivo), con el
 # mismo _contrato_json de siempre: el resultado es idéntico (prueba_buscar_indice.py).
-#   - Se construye en un hilo de fondo DESPUÉS del primer precálculo (y de la copia de arranque), con una conexión de
-#     solo lectura (sin _db_lock) y cediendo el turno a las peticiones. Mientras no está, la búsqueda va como siempre.
+#   - Se construye en un hilo de fondo nada más arrancar (31-12-2026, ver _buscar_indice_primero) y se rehace después
+#     del primer precálculo, con una conexión de solo lectura (sin _db_lock) y cediendo el turno a las peticiones.
+#     Mientras se hace el primero, la búsqueda de la cabecera lo espera un poco; si no llega, va como siempre.
 #   - Vale solo para la «firma» con la que se construyó: un contador de cambios de la tabla municipios (triggers TEMP
 #     de esta conexión: no se toca el esquema de cache.db), el fichero del BORME cargado y su periodo. Si la firma ya
 #     no coincide, esa búsqueda va por el camino de siempre y el hilo lo rehace (como mucho cada
@@ -28472,7 +28474,7 @@ def _buscar_indice_construir():
                 if _buscar_indice_meter_ficha(ix, rowid, data, prov, tablas):
                     n_fic += 1
             if n_fic % 200 < 40:
-                _ceder_a_peticiones()             # que las páginas no esperen por esto
+                _ceder_a_peticiones(_buscar_indice_esperando["n"])     # que las páginas no esperen por esto
             filas = cur.fetchmany(40)
         con.execute("COMMIT")
         del tablas
@@ -28518,12 +28520,53 @@ def _buscar_indice_espera_rehacer(ix):
     return BUSCAR_INDICE_MIN_ENTRE_S
 
 
+# 31-12-2026 (encargo de César: «la búsqueda tarda ~45 s justo después de reiniciar»): el índice se hacía al final de
+# todo lo del arranque (feed, Índice, rankings y portadas en 4 idiomas: 4-7 min) y, hasta entonces, cada búsqueda leía
+# las 8.141 fichas a la vez que todo eso. Ahora es lo primero que hace su hilo; tras el precálculo se rehace, como antes.
+BUSCAR_INDICE_ESPERA_BUSQUEDA_S = 45    # como mucho, lo que espera una búsqueda al primer índice (sin él tarda eso o más)
+_buscar_indice_primero_fin = threading.Event()
+_buscar_indice_primero_fin.set()        # cogido solo mientras se construye el primero
+_buscar_indice_esperando = {"n": 0}     # búsquedas paradas esperándolo
+_buscar_indice_esperando_lock = threading.Lock()
+
+
+def _buscar_indice_primero(intentos=20, pausa=3.0):
+    """El primer índice, nada más arrancar. Si en ese momento hay escrituras sin confirmar, lo vuelve a intentar; se deja
+    en cuanto el precálculo avisa (desde ahí lo lleva _buscar_indice_bg)."""
+    _buscar_indice_primero_fin.clear()
+    try:
+        for _ in range(intentos):
+            if _buscar_indice is not None or _buscar_indice_precalculo.is_set() or _buscar_indice_construir() is not None:
+                break
+            time.sleep(pausa)
+    finally:
+        _buscar_indice_primero_fin.set()
+
+
+def _buscar_indice_esperar_primero():
+    """Una búsqueda que llega mientras se construye el primer índice lo espera (hasta BUSCAR_INDICE_ESPERA_BUSQUEDA_S) en
+    vez de leer todas las fichas por su cuenta, que tarda más y además frena la construcción."""
+    if _buscar_indice is not None or _buscar_indice_primero_fin.is_set() or not _buscar_indice_activo():
+        return
+    with _buscar_indice_esperando_lock:
+        _buscar_indice_esperando["n"] += 1
+    try:
+        _buscar_indice_primero_fin.wait(timeout=BUSCAR_INDICE_ESPERA_BUSQUEDA_S)
+    finally:
+        with _buscar_indice_esperando_lock:
+            _buscar_indice_esperando["n"] -= 1
+
+
 def _buscar_indice_bg():
-    """Hilo de fondo: espera al primer precálculo (que va después de la carga del arranque y de la copia de arranque)
-    y desde entonces mantiene el índice al día."""
+    """Hilo de fondo: construye el primer índice al arrancar, espera al primer precálculo (que va después de la carga del
+    arranque y de la copia de arranque) para rehacerlo y desde entonces lo mantiene al día."""
     if not _buscar_indice_activo():
         _buscar_indice_estado["estado"] = "apagado (BUSCAR_INDICE_MEMORIA=0)"
         return
+    try:
+        _buscar_indice_primero()
+    except Exception as e:
+        print(f"[buscar-indice] primero: {type(e).__name__}: {e}", flush=True)
     _buscar_indice_precalculo.wait(timeout=BUSCAR_INDICE_ESPERA_MAX_S)
     ultimo, precalculos_vistos = 0.0, -1
     while True:
@@ -28625,6 +28668,7 @@ def _buscar_fichas_posibles(q_norm):
     que se construyó. Quien llama vuelve a mirar cada contrato, así que sobrar no importa; faltar, sí. None si el índice
     no vale: entonces se recorren todas, como siempre.
     28-12-2026: esa búsqueda leía las 8.141 fichas cada vez (~15 s en Render, siempre)."""
+    _buscar_indice_esperar_primero()
     ix = _buscar_indice
     if ix is None or not _buscar_indice_activo():
         return None
