@@ -33899,26 +33899,72 @@ def _informe_gratis_cola_hilo(cola):
     while True:
         sid = cola.get()
         try:
-            _informe_gratis_generar(sid)
+            if sid == "prueba":
+                _informe_gratis_prueba_generar()
+            else:
+                _informe_gratis_generar(sid)
         except Exception as e:
             print(f"[informe-gratis] cola: ERROR con {sid} ({type(e).__name__}: {e})", flush=True)
         finally:
             cola.task_done()
 
 
+# Informe de prueba tras publicar (31-12-2026): datos fijos, sin solicitud, sin correo y en la misma cola que los demás.
+# Solo con la cabecera X-Admin-Token: GET /admin/informe-gratis-prueba?hacer=1 lo pide y, sin «hacer», devuelve el estado
+# o el PDF. Vive en memoria: no deja ningún fichero en el disco.
+_INFORME_GRATIS_PRUEBA = {"estado": "sin pedir", "pdf": None}
+
+
+def _informe_gratis_prueba_generar():
+    import tempfile
+    carpeta = tempfile.mkdtemp(prefix="informe_prueba_")
+    try:
+        sol = {"provincia": "Murcia", "sector": "limpieza", "cpv": "", "empresa": "Prueba interna"}
+        ruta = os.path.join(carpeta, "prueba.pdf")
+        r = IGAUTO.generar(sol, DB_FILE, _filtro_licitaciones_abiertas(), _ahora_madrid().replace(tzinfo=None), ruta,
+                           provincias_validas=set(MUNICIPIOS_POR_PROVINCIA), subvenciones=SUBVENCIONES_PUBLICAS,
+                           aviso_url=_informe_gratis_aviso_url(sol))
+        pdf = None
+        if r.get("pdf"):
+            with open(ruta, "rb") as f:
+                pdf = f.read()
+        _INFORME_GRATIS_PRUEBA.update(estado=f"{r['estado']}: {r['nota']}", pdf=pdf)
+    except Exception as e:
+        _INFORME_GRATIS_PRUEBA.update(estado=f"error: {type(e).__name__}: {str(e)[:200]}", pdf=None)
+    finally:
+        shutil.rmtree(carpeta, ignore_errors=True)
+
+
+def _informe_gratis_prueba_resp(qs):
+    if not _token_admin_peticion():
+        return _resp(json.dumps({"error": "No autorizado."}), content_type="application/json; charset=utf-8", code=403)
+    if qs.get("hacer", [""])[0] == "1" and _INFORME_GRATIS_PRUEBA["estado"] != "generando":
+        _INFORME_GRATIS_PRUEBA.update(estado="generando", pdf=None)
+        _informe_gratis_a_la_cola("prueba")
+    elif _INFORME_GRATIS_PRUEBA["pdf"]:
+        return _resp(_INFORME_GRATIS_PRUEBA["pdf"], content_type="application/pdf", gzip_ok=False,
+                     headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+    return _resp(json.dumps({"estado": _INFORME_GRATIS_PRUEBA["estado"]}, ensure_ascii=False),
+                 content_type="application/json; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
 def _informe_gratis_encolar(sid):
     """Pone la solicitud en «Generando…» y en la cola (un solo hilo para todas)."""
-    global _INFORME_GRATIS_COLA
-    import queue
     if not _informe_gratis_almacen().poner_informe(sid, IGAUTO.GENERANDO, ""):
         return False
+    _informe_gratis_a_la_cola(int(sid))
+    return True
+
+
+def _informe_gratis_a_la_cola(sid):
+    global _INFORME_GRATIS_COLA
+    import queue
     with _informe_gratis_cola_lock:
         if _INFORME_GRATIS_COLA is None:
             _INFORME_GRATIS_COLA = queue.Queue()
             threading.Thread(target=_informe_gratis_cola_hilo, args=(_INFORME_GRATIS_COLA,), daemon=True,
                              name="informe-gratis-generar").start()
-    _INFORME_GRATIS_COLA.put(int(sid))
-    return True
+    _INFORME_GRATIS_COLA.put(sid)
 
 
 def _informe_gratis_correo_informe(alm, sol, pdf):
@@ -36934,6 +36980,8 @@ def _route_get(path, qs, gzip_ok=False):
             headers={"Cache-Control": "no-cache"}, gzip_ok=gzip_ok,
         )
 
+    if path == "/admin/informe-gratis-prueba":
+        return _informe_gratis_prueba_resp(qs)
     if path == "/admin/resumen-administradores":
         # 2026-11-06 (ancho de banda de Render): lo único que el flujo de administradores del BORME necesita de la
         # base, en un JSON comprimido de pocos MB en vez de la base entera (1.509 MB). Toda la lógica está en

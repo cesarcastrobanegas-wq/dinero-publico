@@ -190,6 +190,26 @@ def parte_c():
     comprobar(c == 200 and "Un mes gratis de aviso diario" in t and 'name="mes" value="1"' in t, f"/alertas con el mes gratis ({c})")
     c, t = get("/alertas?tipo=licitaciones&provincia=murcia")
     comprobar(c == 200 and "Un mes gratis" not in t and 'name="mes"' not in t, "/alertas de siempre: igual que antes")
+    # informe de prueba tras publicar: solo con la clave, sin solicitud ni correo, y el PDF con la página nueva
+    ruta = "/admin/informe-gratis-prueba"
+    comprobar(app._route_get(ruta, {"hacer": ["1"]})[0] == 403 and app._INFORME_GRATIS_PRUEBA["estado"] == "sin pedir", "prueba sin clave: 403 y no hace nada")
+    os.environ["ADMIN_TOKEN"] = "clave-inventada"
+    app._TOKEN_CABECERA.set("clave-inventada")
+    from unittest import mock
+    import time
+    with mock.patch.object(app, "_aviso_comentarios_enviar", side_effect=AssertionError("no debe enviar nada")):
+        r = app._route_get(ruta, {"hacer": ["1"]})
+        for _ in range(120):
+            if app._INFORME_GRATIS_PRUEBA["estado"] != "generando":
+                break
+            time.sleep(0.5)
+        c, h, b = app._route_get(ruta, {})[:3]
+    comprobar(r[0] == 200 and c == 200 and b[:5] == b"%PDF-", f"informe de prueba con clave ({app._INFORME_GRATIS_PRUEBA['estado']})")
+    from pypdf import PdfReader
+    comprobar(b[:5] == b"%PDF-" and "INFORME GRATIS" in PdfReader(io.BytesIO(b)).pages[0].extract_text(), "informe de prueba: la página nueva")
+    comprobar(not os.path.exists(app._informe_gratis_ruta_db()), "informe de prueba: no crea ninguna solicitud")
+    app._TOKEN_CABECERA.set("")
+
     pedidas = []
 
     class Falso:
