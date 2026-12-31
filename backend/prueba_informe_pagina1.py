@@ -208,6 +208,13 @@ def parte_c():
     from pypdf import PdfReader
     comprobar(b[:5] == b"%PDF-" and "INFORME GRATIS" in PdfReader(io.BytesIO(b)).pages[0].extract_text(), "informe de prueba: la página nueva")
     comprobar(not os.path.exists(app._informe_gratis_ruta_db()), "informe de prueba: no crea ninguna solicitud")
+    f = dict(tipo="licitaciones", filtros={"provincia": "murcia"}, idioma="es")
+    app._alertas_almacen().alta("uno@example.org", etiqueta=app.ALERTAS_MES_MARCA + "x", **f)
+    app._alertas_almacen().alta("dos@example.org", etiqueta="x", **f)
+    app._INFORME_GRATIS_PRUEBA.update(pdf=None)
+    b = app._route_get(ruta, {})[2]
+    b = b.decode("utf-8") if isinstance(b, bytes) else b
+    comprobar(json.loads(b)["mes_gratis"] == {"pendiente": 1} and "example" not in b, f"contador del mes gratis, sin correos ({b})")
     app._TOKEN_CABECERA.set("")
 
     pedidas = []

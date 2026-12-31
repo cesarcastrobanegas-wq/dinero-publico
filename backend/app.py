@@ -33944,7 +33944,8 @@ def _informe_gratis_prueba_resp(qs):
     elif _INFORME_GRATIS_PRUEBA["pdf"]:
         return _resp(_INFORME_GRATIS_PRUEBA["pdf"], content_type="application/pdf", gzip_ok=False,
                      headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
-    return _resp(json.dumps({"estado": _INFORME_GRATIS_PRUEBA["estado"]}, ensure_ascii=False),
+    # y cuántas personas han pedido el mes gratis de aviso diario (solo el número, sin correos): se activa a mano
+    return _resp(json.dumps({"estado": _INFORME_GRATIS_PRUEBA["estado"], "mes_gratis": _alertas_mes_pedidas()}, ensure_ascii=False),
                  content_type="application/json; charset=utf-8", headers={"Cache-Control": "no-store"})
 
 
@@ -34802,6 +34803,16 @@ def _alertas_en_idioma(idioma, funcion, *args):
 # diario NO se enciende solo: lo pone César en «empresas en prueba» (decisión suya del 27-12), y lo quita al mes.
 ALERTAS_MES_PARAM = "mes"
 ALERTAS_MES_MARCA = "[PIDE UN MES DIARIO] "
+
+
+def _alertas_mes_pedidas():
+    """{estado: cuántas} de las alertas pedidas desde «Un mes gratis»; None si las alertas están apagadas."""
+    if not ALERTAS_ACTIVAS:
+        return None
+    alm = _alertas_almacen()
+    with alm.lock:
+        return dict(alm.db.execute("SELECT estado, count(*) FROM alertas WHERE substr(etiqueta, 1, ?) = ? GROUP BY estado",
+                                   (len(ALERTAS_MES_MARCA), ALERTAS_MES_MARCA)).fetchall())
 
 
 def _alertas_pide_mes(g):
