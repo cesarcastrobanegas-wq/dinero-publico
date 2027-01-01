@@ -1095,8 +1095,10 @@ CONTACTO_WEB = os.environ.get("INFORME_CONTACTO_WEB", "dinero-publico.com")
 CONTACTO_TEL = os.environ.get("INFORME_CONTACTO_TEL", "")
 
 
-def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=True, max_paginas=6, contacto=None):
-    """contacto: dict con tel, email y web (por defecto, CONTACTO_*). Sin ninguno de los tres, no hay recuadro."""
+def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=True, max_paginas=6, contacto=None,
+                pagina1=None):
+    """contacto: dict con tel, email y web (por defecto, CONTACTO_*). Sin ninguno de los tres, no hay recuadro.
+    pagina1 (31-12-2026, informe gratis): dict con aviso_url y empresa; pone delante la página de informe_pagina1.py."""
     from reportlab.graphics.shapes import Drawing, Line, Rect, String
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
@@ -1642,11 +1644,28 @@ def informe_pdf(ruta, A, provincia, desde, hasta, ahora, titulo=None, muestra=Tr
     # se recorta de menos importante a más hasta caber en max_paginas
     n_lic, n_comp, n_org, n_propios = 15, 12, 10, 10
     n_subv, n_det = 10, 5
+    delante = []
+    if pagina1 is not None:
+        try:
+            from . import informe_pagina1 as P1
+        except ImportError:
+            import informe_pagina1 as P1
+        from reportlab.platypus import PageBreak
+        # la primera página es UNA: se quitan filas hasta que cabe
+        for n_v, n_g in ((6, 5), (5, 5), (4, 5), (4, 4), (3, 4), (3, 3), (2, 3)):
+            hacer = lambda: P1.flujo(A, provincia, desde, hasta, ahora, titulo, n_vencen=n_v, n_ganan=n_g, **pagina1)  # noqa
+            Doc(io.BytesIO(), pagesize=A4, leftMargin=1.8 * cm, rightMargin=1.8 * cm, topMargin=1.6 * cm,
+                bottomMargin=1.8 * cm).build(hacer())
+            if Doc.paginas == 1:
+                break
+        delante = [hacer, PageBreak]
+        max_paginas += 1
     while True:
         buf = io.BytesIO()
         doc = Doc(buf, pagesize=A4, leftMargin=1.8 * cm, rightMargin=1.8 * cm, topMargin=1.6 * cm,
                   bottomMargin=1.8 * cm, title=f"Informe de mercado público - {titulo}", author="Dinero Público")
-        doc.build(construir(n_lic, n_comp, n_org, n_propios, n_det), onFirstPage=pie, onLaterPages=pie)
+        doc.build((delante[0]() + [delante[1]()] if delante else [])
+                  + construir(n_lic, n_comp, n_org, n_propios, n_det), onFirstPage=pie, onLaterPages=pie)
         if Doc.paginas <= max_paginas or n_lic <= 6 and n_det <= 2:
             break
         if n_det > 2:            # primero, menos fichas en detalle (la tabla del apartado 1 las tiene todas)
