@@ -48,14 +48,29 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 
-def pedir(url, timeout=60):
-    """(código HTTP, texto). Código 0 si no hubo respuesta. Nunca lanza."""
+_RE_COMPROBAR = re.compile(r'href="(/static/comprobar\.css[^"]*)"')
+
+
+def pedir(url, timeout=60, comprobado=False):
+    """(código HTTP, texto). Código 0 si no hubo respuesta. Nunca lanza.
+
+    Si la web contesta con «Comprobando…» (freno D de fichas, 1-01-2027), hace lo que un navegador: pide la hoja de
+    comprobación y repite una sola vez."""
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "identity"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        return e.code, ""
+        if e.code != 429 or comprobado:
+            return e.code, ""
+        try:
+            hoja = _RE_COMPROBAR.search(e.read(20000).decode("utf-8", "replace"))
+        except Exception:
+            hoja = None
+        if not hoja:
+            return e.code, ""
+        pedir("/".join(url.split("/", 3)[:3]) + hoja.group(1), timeout, True)
+        return pedir(url, timeout, True)
     except Exception:
         return 0, ""
 

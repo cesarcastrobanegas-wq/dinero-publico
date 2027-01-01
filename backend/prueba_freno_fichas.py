@@ -162,6 +162,10 @@ def main():
         comprobar(freno(ruta, "198.51.100.61") is None, f"frenar: frena {ruta}")
     # Bots con nombre (tienen su propio cupo) y token de administración: nunca
     comprobar(freno("/?muni=X", "198.51.100.62", ua=BOT) is None, "frenar: frena a un bot con nombre")
+    import vigilar_despliegue                       # nuestra vigilancia reconoce la página de comprobación de verdad
+    for ruta in ("/", "/gl/"):
+        comprobar(vigilar_despliegue._RE_COMPROBAR.search(app._freno_fichas_html(ruta).decode("utf-8")),
+                  f"la vigilancia de despliegues no encuentra la hoja de comprobación en {ruta}")
     comprobar(freno("/?muni=X", "198.51.100.63", token=TOKEN) is None, "frenar: frena con el token")
     # POST (el buscador de la portada) no se toca
     comprobar(freno("/?muni=X", "198.51.100.64", metodo="POST") is None, "frenar: frena un POST")
