@@ -178,9 +178,9 @@ def parte_c():
     comprobar("sector" not in parse_qs(urlsplit(app._informe_gratis_aviso_url(dict(provincia="Murcia", sector="suministros", cpv=""))).query),
               "un sector con varias divisiones va sin sector")
     comprobar(app._informe_gratis_aviso_url(dict(provincia="Toda España", sector="obras")) == "", "toda España: sin enlace")
-    app.ALERTAS_PUBLICAS = False
+    abierto, app.ALERTAS_PUBLICAS, app.ALERTAS_MES_ABIERTO = app.ALERTAS_MES_ABIERTO, False, False
     comprobar(app._informe_gratis_aviso_url(dict(provincia="Murcia", sector="obras")) == "", "alertas apagadas: sin enlace")
-    app.ALERTAS_PUBLICAS = True
+    app.ALERTAS_PUBLICAS, app.ALERTAS_MES_ABIERTO = True, abierto
 
     def get(ruta):
         p, _, qs = ruta.partition("?")
