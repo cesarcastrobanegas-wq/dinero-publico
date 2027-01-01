@@ -177,7 +177,7 @@ def main():
     comprobar(contado("D_llega_de_fuera") - antes_ref == len(buenos), "frenar: no se cuenta a quien llega de fuera")
     comprobar(freno("/?muni=X", "203.0.113.140") is not None, "frenar: el Referer deja la IP demostrada")
     for i, r in enumerate(("", "https://dinero-publico.com/", "https://google.com.malo.example/", "https://google.evil.com/", "https://migoogle.com/",
-                           "https://malo.example/?u=https://www.google.com/", "https://netx.com/", "https://bing.com@malo.example/",
+                           "https://malo.example/?u=https://www.google.com/", "https://netx.com/", "https://bing.com" + "@malo.example/",
                            "google", "https://notfacebook.com/", "https://xt.co/")):
         comprobar(freno("/?muni=X", f"203.0.113.{170 + i}", referer=r) is not None, f"frenar: deja pasar con Referer {r!r}")
 
