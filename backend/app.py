@@ -38032,7 +38032,8 @@ def _freno_redes(texto):
     return tuple(redes)
 
 
-_FRENO_REDES = _freno_redes(os.environ.get("FRENO_REDES_BLOQUEADAS", "47.74.0.0/15,47.76.0.0/14,47.80.0.0/13"))
+# 43.172.0.0/15 (1-01-2027, con el OK de César): Tencent Cloud; 15 redes que se hacían pasar por personas, 73.820 páginas en 8 días
+_FRENO_REDES = _freno_redes(os.environ.get("FRENO_REDES_BLOQUEADAS", "47.74.0.0/15,47.76.0.0/14,47.80.0.0/13,43.172.0.0/15"))
 try:
     _FRENO_PAGINAS_HORA = max(0, int(os.environ.get("FRENO_PAGINAS_HORA_RED", "600")))
 except ValueError:
@@ -38057,20 +38058,30 @@ except ValueError:
 # mínima «Comprobando…» que carga /static/comprobar.css (sin caché) y se recarga sola al segundo: un navegador queda
 # demostrado y ve la ficha; quien solo baja HTML se queda ahí. Nunca a Google/Bing verificados, a los bots que dicen su
 # nombre (no son «personas»; tienen su propio cupo), ni con el token de administración.
-# FRENO_FICHAS_MODO: «medir» (por defecto) solo cuenta lo que habría frenado y cuántas de esas IP pidieron después la hoja
-# de estilos (personas que habría frenado por error); «frenar» lo aplica. FRENO_FICHAS_HORA=0 lo apaga.
+# FRENO_FICHAS_MODO: «frenar» (por defecto desde el 1-01-2027, con el OK de César: medido del 26-12 al 1-01, 787.055 fichas)
+# lo aplica; «medir» solo cuenta lo que habría frenado y cuántas de esas IP pidieron después la hoja de estilos (personas
+# que habría frenado por error). FRENO_FICHAS_HORA=0 lo apaga.
+# Quien llega de Google, Bing o una red social (Referer) pasa sin esperar, pero no queda «demostrado» por eso: si es un
+# navegador, lo estará al pedir la hoja de estilos. El Referer se puede falsear: si «D: llegan de Google…» se dispara, es eso.
 # Sin datos personales: como en B, la IP solo vive en memoria como un resumen con una sal aleatoria, que aquí cambia cada
 # día (la hoja de estilos se guarda un día en el navegador); al cambiar de día se borra todo. A la base solo van sumas.
 try:
     _FRENO_FICHAS_HORA = max(0, int(os.environ.get("FRENO_FICHAS_HORA", "300")))
 except ValueError:
     _FRENO_FICHAS_HORA = 300
-_FRENO_FICHAS_MODO = "frenar" if os.environ.get("FRENO_FICHAS_MODO", "medir").strip().lower() == "frenar" else "medir"
+_FRENO_FICHAS_MODO = "medir" if os.environ.get("FRENO_FICHAS_MODO", "frenar").strip().lower() == "medir" else "frenar"
 _FRENO_FICHAS_MAX_IP = 200000       # IP distintas por día en memoria; con la tabla llena, las nuevas no se frenan
 _FRENO_FICHAS_DNS_HORA = 200        # comprobaciones de Google/Bing por DNS inverso por hora en este freno
 _RE_FICHA_PORTADA = re.compile(r"^(?:/(?:gl|ca|eu))?/?$")
 _RE_FICHA_RUTA = re.compile(r"^(?:/(?:gl|ca|eu))?/(?:entidad/?|empresa/[^/]+/?)$")
 _RE_QS_MUNI = re.compile(r"(?:^|&)muni=", re.I)
+# Dominio de la web de la que llega (http/https) o aplicación de Android (android-app://com.google.android.…)
+_RE_REFERER_CONOCIDO = re.compile(
+    r"^(?:https?://(?:[a-z0-9-]+\.)*(?:google\.(?:com?\.)?[a-z]{2,3}|bing\.com|facebook\.com|fb\.com|fb\.me|instagram\.com"
+    r"|threads\.(?:net|com)|twitter\.com|x\.com|t\.co|linkedin\.com|lnkd\.in|tiktok\.com|youtube\.com|youtu\.be"
+    r"|whatsapp\.com|wa\.me|telegram\.org|t\.me|reddit\.com|pinterest\.(?:com|es)|bsky\.app)(?::\d+)?(?:[/?#]|$)"
+    r"|android-app://(?:com\.google\.android\.|com\.microsoft\.bing|com\.facebook\.|com\.instagram\.|com\.twitter\."
+    r"|com\.linkedin\.|com\.whatsapp|org\.telegram\.))", re.I)
 _RE_UA_DICE_BUSCADOR = re.compile(r"google|bing", re.I)
 # Redes desde las que Google y Bing rastrean también con nombre de navegador: solo ahí se pregunta al DNS inverso (un
 # extractor con miles de IP no puede llenar los hilos de consultas).
@@ -38149,11 +38160,15 @@ def _freno_fichas(environ, path, ip, dir_ip, ua, ahora_s):
         _freno_fichas_estado["n"] += 1
         if _freno_fichas_estado["n"] <= _FRENO_FICHAS_HORA:
             return None
-        preguntar = (_freno_fichas_estado["dns"] < _FRENO_FICHAS_DNS_HORA
+        conocido = bool(_RE_REFERER_CONOCIDO.match((environ.get("HTTP_REFERER", "") or "")[:300]))
+        preguntar = not conocido and (_freno_fichas_estado["dns"] < _FRENO_FICHAS_DNS_HORA
                      and (_RE_UA_DICE_BUSCADOR.search(ua)
                           or any(dir_ip in r for r in _FRENO_REDES_BUSCADORES if r.version == dir_ip.version)))
         if preguntar:
             _freno_fichas_estado["dns"] += 1
+    if conocido:
+        _freno_anotar("D_llega_de_fuera")
+        return None
     if preguntar and _buscador_verificado(ip, ua, exigir_ua=False):
         _freno_anotar("D_buscador_verificado")
         return None
@@ -38389,7 +38404,7 @@ def _freno_diagnostico():
             "desde_el_arranque": dict(_freno_desde_arranque)}
 
 
-_FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba Cloud)"),
+_FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba y Tencent Cloud)"),
                     ("B_frenada", "B: frenadas por el límite por red"),
                     ("B_redes", "B: redes que pasaron el límite (por hora)"),
                     ("B_buscador_verificado", "Google/Bing verificados que pasaron el límite (no frenados)"),
@@ -38402,6 +38417,7 @@ _FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba Cloud)"),
                     ("D_comprobacion", "D: fichas con «Comprobando…»"),
                     ("D_comprobacion_ip", "D: IP distintas con «Comprobando…»"),
                     ("D_superada", "D: IP que pasaron la comprobación (personas, 1 s de espera)"),
+                    ("D_llega_de_fuera", "D: llegan de Google, Bing o redes sociales (pasan sin esperar)"),
                     ("D_buscador_verificado", "Google/Bing verificados por encima del tope D (no frenados)"),
                     ("E_sin_cabeceras", "E: navegadores automáticos (Chrome sin sus cabeceras)"),
                     ("E_sin_pantalla", "E: navegadores sin pantalla declarados (HeadlessChrome)"),
@@ -38427,7 +38443,7 @@ def _freno_tabla_html(filas, tabla, num):
         f"D ({'MIDIENDO, no frena' if _FRENO_FICHAS_MODO != 'frenar' else 'FRENANDO'}): fichas pedidas por navegadores "
         f"desde IP que hoy no han pedido la hoja de estilos ni han avisado de la vista, por encima de {_FRENO_FICHAS_HORA} por hora entre todas; "
         "las IP que la piden después son personas (al frenar, esperan 1 s y pasan). "
-        "FRENO_FICHAS_MODO=frenar lo aplica; FRENO_FICHAS_HORA=0 lo apaga. "
+        "FRENO_FICHAS_MODO=medir solo cuenta, sin frenar; FRENO_FICHAS_HORA=0 lo apaga. "
         "E: navegadores automáticos (dicen ser Chrome sin mandar Accept-Language, Sec-Fetch-Mode ni Sec-CH-UA, o se "
         f"declaran HeadlessChrome); modo {_FRENO_AUTOMATICOS!r} (FRENO_AUTOMATICOS: 1 frena, medir solo cuenta, 0 apagado). "
         "Si los «Visitantes con JavaScript» bajan a la vez que sube «E», pon FRENO_AUTOMATICOS=medir.")
