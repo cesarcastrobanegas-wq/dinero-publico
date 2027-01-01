@@ -53,12 +53,14 @@ def main():
         else:
             mal.append(texto)
 
-    def env(ruta, ip, ua=NAV, metodo="GET", token=None):
+    def env(ruta, ip, ua=NAV, metodo="GET", token=None, referer=None):
         path, _, query = ruta.partition("?")
         e = {"REQUEST_METHOD": metodo, "PATH_INFO": path, "QUERY_STRING": query, "HTTP_USER_AGENT": ua,
              "HTTP_X_FORWARDED_FOR": ip, "wsgi.input": io.BytesIO(b""), "CONTENT_LENGTH": "0"}
         if token:
             e["HTTP_X_ADMIN_TOKEN"] = token
+        if referer is not None:
+            e["HTTP_REFERER"] = referer
         return e
 
     def peticion(ruta, ip, ua=NAV, metodo="GET"):
@@ -85,7 +87,7 @@ def main():
             app._freno_fichas_estado.update(dia="", hora=-1, n=0, dns=0)
 
     # ── Valores por defecto ──────────────────────────────────────────────────────────────────────────────────────
-    comprobar(app._FRENO_FICHAS_MODO == "medir", f"modo por defecto {app._FRENO_FICHAS_MODO}, esperaba «medir»")
+    comprobar(app._FRENO_FICHAS_MODO == "frenar", f"modo por defecto {app._FRENO_FICHAS_MODO}, esperaba «frenar»")
     comprobar(app._FRENO_FICHAS_HORA == 300, f"tope por defecto {app._FRENO_FICHAS_HORA}, esperaba 300")
 
     # ── Qué es una ficha ─────────────────────────────────────────────────────────────────────────────────────────
@@ -98,8 +100,9 @@ def main():
                     ("/static/style.css", "v=1"), ("/buscar", "muni=X"), ("/empresa/", "")):
         comprobar(not es(ruta, q), f"es ficha y no debería: {ruta}?{q}")
 
-    # ── Modo «medir» (el del PR): nunca frena, solo cuenta ───────────────────────────────────────────────────────
+    # ── Modo «medir»: nunca frena, solo cuenta ───────────────────────────────────────────────────────
     app._FRENO_FICHAS_HORA = 3
+    app._FRENO_FICHAS_MODO = "medir"
     nuevo_dia()
     for i in range(3):                                         # dentro del tope
         comprobar(freno("/?muni=X&provincia=y", f"192.0.2.{i + 1}") is None, f"medir: frena dentro del tope ({i})")
@@ -162,6 +165,21 @@ def main():
     comprobar(freno("/?muni=X", "198.51.100.63", token=TOKEN) is None, "frenar: frena con el token")
     # POST (el buscador de la portada) no se toca
     comprobar(freno("/?muni=X", "198.51.100.64", metodo="POST") is None, "frenar: frena un POST")
+
+    # ── Quien llega de Google, Bing o una red social pasa sin esperar; lo que solo se le parece, no ───────────────
+    antes_ref = contado("D_llega_de_fuera")
+    buenos = ("https://www.google.com/", "https://www.google.es/", "https://www.google.co.uk/search?q=x", "https://google.com.mx",
+              "https://news.google.com/", "android-app://com.google.android.googlequicksearchbox/", "https://www.bing.com/",
+              "https://l.facebook.com/", "https://m.facebook.com/", "https://l.instagram.com/", "https://t.co/abc", "https://x.com/",
+              "https://www.linkedin.com/", "android-app://com.linkedin.android/", "https://web.whatsapp.com/", "https://t.me/")
+    for i, r in enumerate(buenos):
+        comprobar(freno("/?muni=X&provincia=y", f"203.0.113.{140 + i}", referer=r) is None, f"frenar: frena a quien llega de {r}")
+    comprobar(contado("D_llega_de_fuera") - antes_ref == len(buenos), "frenar: no se cuenta a quien llega de fuera")
+    comprobar(freno("/?muni=X", "203.0.113.140") is not None, "frenar: el Referer deja la IP demostrada")
+    for i, r in enumerate(("", "https://dinero-publico.com/", "https://google.com.malo.example/", "https://google.evil.com/", "https://migoogle.com/",
+                           "https://malo.example/?u=https://www.google.com/", "https://netx.com/", "https://bing.com@malo.example/",
+                           "google", "https://notfacebook.com/", "https://xt.co/")):
+        comprobar(freno("/?muni=X", f"203.0.113.{170 + i}", referer=r) is not None, f"frenar: deja pasar con Referer {r!r}")
 
     # ── Google y Bing ────────────────────────────────────────────────────────────────────────────────────────────
     CONSULTAS.clear()
