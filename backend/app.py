@@ -38,8 +38,10 @@ except ImportError:
     import filtro_spam as FSPAM
 try:
     from . import alertas as ALR
+    from . import rectificaciones as RECTIF
 except ImportError:
     import alertas as ALR
+    import rectificaciones as RECTIF
 try:
     from . import plazos_privados as PLZ
 except ImportError:
@@ -3951,6 +3953,27 @@ def _aviso_subida_rechazada_por_correo(ruta, motivo):
     threading.Thread(target=_aviso_comentarios_enviar, args=(payload, api_key, "subida-rechazada"),
                      name="aviso-subida-rechazada", daemon=True).start()
     return "enviándose"
+
+
+def _quitar_administrador(token, crudo, hacer=False):
+    """POST /admin/quitar-administrador[?hacer=si] con {"nombre", "clave"} (ver rectificaciones.py). Sin hacer=si solo
+    cuenta. Devuelve (código, cuerpo JSON): recuentos, nunca el nombre."""
+    if not _token_admin_valido(token):
+        return 403, {"error": "No autorizado."}
+    try:
+        datos = json.loads(crudo.decode("utf-8"))
+        nombre, clave = datos["nombre"].strip(), datos["clave"].strip().upper()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return 400, {"error": "Hacen falta nombre y clave."}
+    if len(nombre) < 8 or " " not in nombre or not clave:
+        return 400, {"error": "Hacen falta nombre y clave."}
+    con = _db_conexion_lectura()          # la del hilo: con _db_leer podría tocar la compartida, con el cerrojo ya cogido
+    if con is None:
+        return 503, {"error": "Base ocupada: repite en un momento."}
+    res = RECTIF.quitar_administrador(con, _db, _db_lock, nombre, clave,
+                                      lambda c: _dir_cache_key(c.get("empresa") or "", c.get("nif") or ""),
+                                      DIR_INTENTOS_MAX, hacer=hacer)
+    return 200, {"hecho": hacer, "recuentos": res}
 
 
 def _subir_administradores_borme(token, crudo, forzar=False):
@@ -9108,6 +9131,7 @@ _INFIJO_HONORIFICO_RE = r'(?:(?:la )?(?:leal |historica |hist[oó]rica )?villa (
 # rechaza la continuación de OTRO municipio, verificada en datos reales,
 # no una lista exhaustiva de colisiones hipotéticas en toda España.
 _EXCLUSION_CONTINUACION_ANCLAJE = {
+    "santa fe": " del penedes",        # Granada / Barcelona (1-01-2027): la única pareja de 861 que no separaba la regla general
     "muro": " de alcoy",
     "palma": " del rio",
     # NOTA: "Cieza" (colisión Cantabria/Murcia) se intentó cubrir aquí con
@@ -12656,7 +12680,39 @@ def _aplicar_correccion_formales_5anios():
 
 
 _DEPURACION_ANCLAJE_VERSION = "2026-09-29b"   # "b": + regla de provincia por CP y apóstrofo opcional (vuelve a pasar)
+# OJO (1-01-2027): NO subir la versión sin medir antes. Probada en seco sobre la copia del 4-11, con las reglas de hoy
+# retiraría 511 contratos, casi todos buenos (369 de Mieres, Asturias, por su homónimo). Para lo suelto, _COLADOS_POR_NOMBRE.
 _DEPURACION_ANCLAJE_CLAVE = "depuracion_anclaje_place_version"
+
+
+# (ficha de nombre corto, municipio dueño): contratos que seguían en las dos fichas (copia del 1-01-2027: 11 y 1)
+_COLADOS_POR_NOMBRE = (("Castelló", "valencia", "Castelló de Rugat", "valencia"),
+                       ("Herrera", "sevilla", "Herrera de los Navarros", "zaragoza"))
+
+
+def _archivar_colados_por_nombre():
+    """Archiva (no borra) los contratos de otro municipio cuyo nombre empieza igual, solo en las parejas de arriba y solo
+    si el mismo contrato está ya en la ficha de su dueño. Repetirla no cambia nada."""
+    if not _DISCO_CONFIABLE:
+        return
+    try:
+        for corto, prov, largo, prov_largo in _COLADOS_POR_NOMBRE:
+            d, bueno = _db_get_municipio(corto, prov), _db_get_municipio(largo, prov_largo)
+            if not d or not bueno:
+                continue
+            quedan, fuera = RECTIF.separar_colados(d.get("contratos", []), bueno.get("contratos", []),
+                                                   lambda o, rx=_regex_anclado(largo): bool(rx.search(normalizar(o))))
+            if not fuera:
+                continue
+            _archivar_contratos_formales(corto, prov, fuera)
+            d.update(contratos=quedan, total_contratos=len(quedan), alertas=analizar_riesgo(quedan))
+            with _db_lock:
+                _db.execute("UPDATE municipios SET data=? WHERE municipio=?",
+                            (json.dumps(d, ensure_ascii=False), clave_municipio(corto, prov)))
+                _db.commit()
+            print(f"[startup] colados por nombre: {len(fuera)} contratos de {largo} archivados en {corto}", flush=True)
+    except Exception as e:
+        print(f"[startup] colados por nombre: ERROR, no se aplico ({type(e).__name__})", flush=True)
 
 
 def _depurar_asignacion_place_por_nombre():
@@ -19519,6 +19575,7 @@ def _inicializar_datos():
     _aplicar_importes_iva_place()         # presupuesto e importe con IVA, solo guardados (19-12-2026)
     _aplicar_fondos_ue_place()            # marca de fondos europeos (PLACE) y resumen de /fondos-ue
     _depurar_asignacion_place_por_nombre()
+    _archivar_colados_por_nombre()
     corte = time.time() - RESULT_CACHE_TTL
     with _db_lock:
         recientes = _db.execute("SELECT municipio FROM municipios WHERE ts > ? ORDER BY ts DESC LIMIT ?",
@@ -39449,6 +39506,21 @@ def _app_wsgi(environ, start_response):
         else:
             crudo = environ["wsgi.input"].read(length) if length else b""
             code, cuerpo = _subir_entidades_locales(token, qs.get("provincia", [""])[0], crudo)
+        code, headers, body = _resp(json.dumps(cuerpo, ensure_ascii=False), content_type="application/json; charset=utf-8",
+                                    code=code)
+    elif method == "POST" and path == "/admin/quitar-administrador":
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            length = 0
+        token = _TOKEN_CABECERA.get()          # solo la cabecera X-Admin-Token; un ?token= da 403
+        if not _token_admin_valido(token):
+            code, cuerpo = 403, {"error": "No autorizado."}       # antes de leer el cuerpo: nada en memoria
+        elif length > 4096:
+            code, cuerpo = 413, {"error": "Petición demasiado grande."}
+        else:
+            code, cuerpo = _quitar_administrador(token, environ["wsgi.input"].read(length) if length else b"",
+                                                 hacer=qs.get("hacer", [""])[0] == "si")
         code, headers, body = _resp(json.dumps(cuerpo, ensure_ascii=False), content_type="application/json; charset=utf-8",
                                     code=code)
     elif method == "POST" and path == "/admin/administradores-borme":
