@@ -37800,8 +37800,8 @@ _bots_frenadas_hora = collections.Counter()
 # sitemap-empresas.xml: si un día Google las pide todas a la vez, cada buscador puede pedir _BUSCADOR_EMPRESA_CUPO
 # fichas de golpe y después _BUSCADOR_EMPRESA_POR_MIN por minuto; por encima recibe un 503 con Retry-After, que es lo
 # que Google y Bing piden para que bajen el ritmo sin quitar nada del índice. Siguen en el mapa del sitio.
-_BUSCADOR_EMPRESA_CUPO = 120
-_BUSCADOR_EMPRESA_POR_MIN = 30
+_BUSCADOR_EMPRESA_CUPO = 600       # 1-01-2027 (era 120): en diciembre, 4.081 fichas de Google con 503 en sus ráfagas
+_BUSCADOR_EMPRESA_POR_MIN = 120    # era 30
 _RE_RUTA_EMPRESA = re.compile(r"^(?:/(?:gl|ca|eu))?/empresa/")
 _buscador_empresa = {}           # familia -> [fichas disponibles, última reposición]
 _buscador_empresa_frenadas = collections.Counter()

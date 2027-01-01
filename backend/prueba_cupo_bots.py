@@ -118,6 +118,8 @@ def main():
     for i in range(20):                         # fichas de municipio y portada: nunca
         comprobar(app._bot_frenado_por_hora("Googlebot", "/", f"66.249.66.{i % 5 + 1}", GBOT) is None,
                   "Googlebot verificado frenado fuera de las fichas de empresa")
+    comprobar((app._BUSCADOR_EMPRESA_CUPO, app._BUSCADOR_EMPRESA_POR_MIN) == (600, 120),
+              "Google y Bing: 600 fichas de empresa de golpe y 120 por minuto")
     app._BUSCADOR_EMPRESA_CUPO, app._BUSCADOR_EMPRESA_POR_MIN = 3, 1
     app._buscador_empresa.clear()
     res = [app._bot_frenado_por_hora("Googlebot", f"/gl/empresa/B{i:08d}", "66.249.66.1", GBOT) for i in range(5)]
