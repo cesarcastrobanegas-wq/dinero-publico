@@ -97,6 +97,10 @@ def main():
         suyo, ajeno = f"Alcaldía del Ayuntamiento de {corto}", f"Alcaldía del Ayuntamiento de {largo}"
         poner(corto, prov, [contrato("a", suyo), contrato("b", ajeno), contrato("c", ajeno), contrato("d", suyo)], ensure_ascii=False)
         poner(largo, prov_largo, [contrato("b", ajeno), contrato("d", ajeno)], ensure_ascii=False)
+        app._DISCO_CONFIABLE = False                   # sin el disco comprobado (base recién creada) no toca nada
+        app._archivar_colados_por_nombre()
+        comprobar(len(leer(corto, prov)["contratos"]) == 4, f"{corto}: archiva sin el disco comprobado")
+        app._DISCO_CONFIABLE = True
         for _vez in (1, 2):                            # repetirla no cambia nada
             app._archivar_colados_por_nombre()
             d = leer(corto, prov)
