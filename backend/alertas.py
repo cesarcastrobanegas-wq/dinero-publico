@@ -23,6 +23,10 @@ Reglas:
     alertas; las de contratos siguen semanales. Como mucho TOPE_PRUEBA_DIA correos de estos al día, para no comerse
     el cupo de Resend; los que no caben salen al día siguiente con lo acumulado. La baja borra también el correo de
     esa lista.
+  - Mes gratis (1-01-2027, encargo de César): quien lo pide desde el informe gratis recibe su alerta de licitaciones a
+    diario desde que confirma el correo y durante MES_GRATIS_DIAS; al acabar vuelve solo al resumen semanal, sin que
+    nadie toque nada. Una vez por persona. Comparte el tope diario y las plazas con las empresas en prueba. Se guarda
+    en la tabla mes_gratis (solo el número de la persona y las fechas) y la baja lo borra.
   - Los enlaces de los correos (confirmar, baja, gestionar) van firmados con una clave que se genera sola y vive en
     alertas.db: no hay ningún secreto que configurar.
 """
@@ -40,7 +44,8 @@ NIVELES = {"gratis": {"alertas": 1, "frecuencia": "semanal"},
 TIPOS = ("contratos", "licitaciones", "subvenciones")
 TIPOS_DIARIO_PRUEBA = ("licitaciones", "subvenciones")
 TOPE_PRUEBA_DIA = 60
-CLASE_PRUEBA = "novedades_prueba"     # clase de envío de los avisos diarios de las empresas en prueba
+CLASE_PRUEBA = "novedades_prueba"     # clase de envío de los avisos diarios de las empresas en prueba y del mes gratis
+MES_GRATIS_DIAS = 31
 PENDIENTE_CADUCA_S = 7 * 86400
 REENVIO_ESPERA_S = 600               # no se repite un correo de confirmación a la misma dirección antes de 10 min
 ALTAS_MAX_HORA = 30                  # tope de correos de confirmación por hora (formulario público)
@@ -66,6 +71,8 @@ CREATE TABLE IF NOT EXISTS vistos (lista TEXT NOT NULL, item TEXT NOT NULL, prim
     PRIMARY KEY (lista, item)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sembrado (lista TEXT PRIMARY KEY, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS en_prueba (correo TEXT PRIMARY KEY, creado REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS mes_gratis (suscriptor_id INTEGER PRIMARY KEY, alerta_id INTEGER NOT NULL,
+    pedido REAL NOT NULL, inicio REAL, fin REAL);
 """
 
 
@@ -134,12 +141,13 @@ class Almacen:
         return filas[0] if filas else None
 
     # ── alta, confirmación y baja ───────────────────────────────────────────────────────────────────────────────
-    def alta(self, correo, idioma, tipo, filtros, etiqueta, ahora=None):
+    def alta(self, correo, idioma, tipo, filtros, etiqueta, ahora=None, mes=False):
         """Pide una alerta. Devuelve {"resultado", "suscriptor", "alerta_id"}; resultado:
              confirmar  -> hay que mandar el correo de confirmación de esa alerta
              limite     -> ya tiene todas las alertas de su nivel: correo con el enlace para gestionarlas
              espera     -> se le acaba de escribir (o hay demasiadas altas en esta hora): no se manda nada
              invalido   -> el correo no vale
+           Con mes=True deja pedido el mes gratis de aviso diario (empieza al confirmar), salvo que ya lo haya tenido.
            La página responde siempre lo mismo ("revisa tu correo"): así no se puede averiguar desde fuera si una
            dirección está apuntada."""
         ahora = ahora or time.time()
@@ -165,9 +173,13 @@ class Almacen:
                 return {"resultado": "limite", "suscriptor": s}
             # Una sola alerta pendiente por persona: la última que pide sustituye a la anterior sin confirmar.
             self.db.execute("DELETE FROM alertas WHERE suscriptor_id=? AND estado='pendiente'", (s["id"],))
+            self.db.execute("DELETE FROM mes_gratis WHERE suscriptor_id=? AND inicio IS NULL", (s["id"],))
             cur = self.db.execute("INSERT INTO alertas (suscriptor_id, tipo, filtros, etiqueta, creado) VALUES (?,?,?,?,?)",
                                   (s["id"], tipo, json.dumps(filtros, ensure_ascii=False, sort_keys=True),
                                    etiqueta[:200], ahora))
+            if mes and tipo in TIPOS_DIARIO_PRUEBA:              # si ya tuvo su mes, la fila existe y no se toca
+                self.db.execute("INSERT OR IGNORE INTO mes_gratis (suscriptor_id, alerta_id, pedido) VALUES (?,?,?)",
+                                (s["id"], cur.lastrowid, ahora))
             self.db.execute("UPDATE suscriptores SET ultimo_correo=?, idioma=? WHERE id=?", (ahora, idioma, s["id"]))
             self.db.commit()
             return {"resultado": "confirmar", "suscriptor": self._suscriptor("id", s["id"]), "alerta_id": cur.lastrowid}
@@ -190,6 +202,8 @@ class Almacen:
             self.db.execute("UPDATE alertas SET estado='activa', revisado=? WHERE id=?", (ahora, alerta_id))
             self.db.execute("UPDATE suscriptores SET estado='activo', confirmado=coalesce(confirmado, ?) WHERE id=?",
                             (ahora, s["id"]))
+            self.db.execute("UPDATE mes_gratis SET inicio=?, fin=? WHERE suscriptor_id=? AND alerta_id=? AND inicio IS NULL",
+                            (ahora, ahora + MES_GRATIS_DIAS * 86400, s["id"], alerta_id))
             self.db.commit()
             return self._alertas("id", alerta_id)[0]
 
@@ -212,6 +226,7 @@ class Almacen:
             self.db.execute("DELETE FROM en_prueba WHERE correo = (SELECT correo FROM suscriptores WHERE id=?)", (sid,))
             n = self.db.execute("DELETE FROM suscriptores WHERE id=?", (sid,)).rowcount
             self.db.execute("DELETE FROM alertas WHERE suscriptor_id=?", (sid,))
+            self.db.execute("DELETE FROM mes_gratis WHERE suscriptor_id=?", (sid,))
             self.db.execute("UPDATE envios SET suscriptor_id=NULL WHERE suscriptor_id=?", (sid,))
             if n:
                 self._sumar("bajas_" + motivo)
@@ -235,6 +250,8 @@ class Almacen:
                                 (ahora - PENDIENTE_CADUCA_S,)).rowcount
             if n:
                 self._sumar("caducados", n)
+            self.db.execute("DELETE FROM mes_gratis WHERE suscriptor_id NOT IN (SELECT id FROM suscriptores) OR "
+                            "(inicio IS NULL AND alerta_id NOT IN (SELECT id FROM alertas))")
             self.db.execute("DELETE FROM vistos WHERE primera_vez > 0 AND primera_vez < ?", (ahora - VISTOS_CADUCAN_S,))
             self.db.execute("DELETE FROM envios WHERE ts < ?", (ahora - VISTOS_CADUCAN_S,))
             self.db.commit()
@@ -269,11 +286,45 @@ class Almacen:
         with self.lock:
             return self.db.execute("SELECT 1 FROM en_prueba WHERE correo=?", (correo or "",)).fetchone() is not None
 
-    def frecuencia(self, suscriptor, tipo):
+    # ── mes gratis de aviso diario ─────────────────────────────────────────────────────────────────────────────
+    def mes_gratis(self, sid, ahora=None):
+        """{"alerta_id", "inicio", "fin", "estado"} de esa persona, o None. Estado: pedido (sin confirmar), activo o
+        terminado."""
+        ahora = ahora or time.time()
+        with self.lock:
+            f = self.db.execute("SELECT alerta_id, inicio, fin FROM mes_gratis WHERE suscriptor_id=?", (sid,)).fetchone()
+        return f and {"alerta_id": f[0], "inicio": f[1], "fin": f[2],
+                      "estado": "pedido" if not f[1] else "activo" if ahora < f[2] else "terminado"}
+
+    def mes_hay_sitio(self, tope, ahora=None):
+        """¿Cabe otro mes gratis? Cuentan los activos, los pedidos sin confirmar y las empresas en prueba: así los
+        avisos diarios caben en el tope de un día."""
+        ahora = ahora or time.time()
+        with self.lock:
+            return self.db.execute("SELECT (SELECT count(*) FROM mes_gratis WHERE inicio IS NULL OR fin > ?) + "
+                                   "(SELECT count(*) FROM en_prueba)", (ahora,)).fetchone()[0] < tope
+
+    def mes_resumen(self, ahora=None):
+        r = {"pedido": 0, "activo": 0, "terminado": 0}
+        for m in self.lista_mes(ahora, None):
+            r[m["estado"]] += 1
+        return r
+
+    def lista_mes(self, ahora=None, limite=500):
+        ahora = ahora or time.time()
+        with self.lock:
+            filas = self.db.execute("SELECT s.correo, m.pedido, m.inicio, m.fin FROM mes_gratis m JOIN suscriptores s "
+                                    "ON s.id = m.suscriptor_id ORDER BY m.pedido DESC LIMIT ?",
+                                    (-1 if limite is None else limite,)).fetchall()
+        return [{"correo": c, "pedido": p, "inicio": i, "fin": f,
+                 "estado": "pedido" if not i else "activo" if ahora < f else "terminado"} for c, p, i, f in filas]
+
+    def frecuencia(self, suscriptor, tipo, ahora=None):
         """'semanal' o 'diaria' para una alerta de ese tipo de esa persona."""
         if NIVELES[suscriptor["nivel"]]["frecuencia"] == "diaria":
             return "diaria"
-        if tipo in TIPOS_DIARIO_PRUEBA and self.en_prueba(suscriptor["correo"]):
+        if tipo in TIPOS_DIARIO_PRUEBA and (self.en_prueba(suscriptor["correo"]) or
+                                            (self.mes_gratis(suscriptor["id"], ahora) or {}).get("estado") == "activo"):
             return "diaria"
         return "semanal"
 
@@ -294,11 +345,11 @@ class Almacen:
                                                   (lista, desde or 0))}
 
     # ── pasada de envío ─────────────────────────────────────────────────────────────────────────────────────────
-    def pendientes(self, inicio_semana, inicio_dia):
+    def pendientes(self, inicio_semana, inicio_dia, ahora=None):
         """Personas con alguna alerta que toca mirar: [(suscriptor, [alertas])], las que más llevan esperando
         primero. Semanal (gratis): no revisada desde el lunes. Diaria (pago, o licitaciones y subvenciones de una
         empresa en prueba): no revisada hoy. Una alerta que ya se ha intentado hoy (envío fallido) no vuelve a salir
-        hasta mañana. Las personas a las que toca escribir SOLO por ser empresa en prueba van primero y llevan
+        hasta mañana. Las personas a las que toca escribir SOLO por ser empresa en prueba o por el mes gratis van primero y llevan
         "solo_prueba": True (cuentan para TOPE_PRUEBA_DIA)."""
         with self.lock:
             filas = self.db.execute(
@@ -306,11 +357,13 @@ class Almacen:
                 "WHERE a.estado='activa' AND s.estado='activo' AND coalesce(a.intentado, 0) < ? "
                 "ORDER BY coalesce(a.revisado, 0), a.id", (inicio_dia,)).fetchall()
             prueba = {f[0] for f in self.db.execute("SELECT correo FROM en_prueba")}
+            mes = {f[0] for f in self.db.execute("SELECT suscriptor_id FROM mes_gratis WHERE inicio IS NOT NULL AND fin > ?",
+                                                 (ahora or time.time(),))}
             por_persona, por_regla_normal = {}, set()
             for aid, sid, nivel, correo in filas:
                 a = self._alertas("id", aid)[0]
                 normal = inicio_semana if NIVELES[nivel]["frecuencia"] == "semanal" else inicio_dia
-                diaria_prueba = correo in prueba and a["tipo"] in TIPOS_DIARIO_PRUEBA
+                diaria_prueba = (correo in prueba or sid in mes) and a["tipo"] in TIPOS_DIARIO_PRUEBA
                 corte = inicio_dia if diaria_prueba else normal
                 if (a["revisado"] or 0) < corte:
                     por_persona.setdefault(sid, []).append(a)

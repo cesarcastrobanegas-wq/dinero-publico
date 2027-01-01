@@ -209,18 +209,21 @@ def parte_c():
     comprobar(b[:5] == b"%PDF-" and "INFORME GRATIS" in PdfReader(io.BytesIO(b)).pages[0].extract_text(), "informe de prueba: la página nueva")
     comprobar(not os.path.exists(app._informe_gratis_ruta_db()), "informe de prueba: no crea ninguna solicitud")
     f = dict(tipo="licitaciones", filtros={"provincia": "murcia"}, idioma="es")
-    app._alertas_almacen().alta("uno@example.org", etiqueta=app.ALERTAS_MES_MARCA + "x", **f)
+    app._alertas_almacen().alta("uno@example.org", etiqueta=app.ALERTAS_MES_MARCA + "x", mes=True, **f)
     app._alertas_almacen().alta("dos@example.org", etiqueta="x", **f)
     app._INFORME_GRATIS_PRUEBA.update(pdf=None)
     b = app._route_get(ruta, {})[2]
     b = b.decode("utf-8") if isinstance(b, bytes) else b
-    comprobar(json.loads(b)["mes_gratis"] == {"pendiente": 1} and "example" not in b, f"contador del mes gratis, sin correos ({b})")
+    comprobar(json.loads(b)["mes_gratis"] == {"pedido": 1, "activo": 0, "terminado": 0} and "example" not in b, f"contador del mes gratis, sin correos ({b})")
     app._TOKEN_CABECERA.set("")
 
     pedidas = []
 
     class Falso:
-        def alta(self, correo, idioma, tipo, filtros, etiqueta):
+        def mes_hay_sitio(self, tope):
+            return True
+
+        def alta(self, correo, idioma, tipo, filtros, etiqueta, mes=False):
             pedidas.append(etiqueta)
             return {"resultado": "espera"}
     app._alertas_almacen = lambda: Falso()
