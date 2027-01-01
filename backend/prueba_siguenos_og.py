@@ -1,6 +1,6 @@
 # encoding: utf-8
 """Prueba (sin red) del «Síguenos» y de la imagen al compartir los casos (18-11-2026):
-  - el pie y «Quién soy» enlazan los perfiles (Facebook, X, Instagram, TikTok y YouTube);
+  - el pie y «Quién soy» enlazan los perfiles (Facebook, X, Instagram y YouTube; TikTok, retirado el 1-01-2027);
   - el JSON-LD de la organización lleva esos mismos perfiles en sameAs y es JSON válido;
   - en catalán sale traducido;
   - cada caso publicado de /casos usa su imagen 1200x675 como og:image y twitter:image desde el 30-11-2026; la tarjeta
@@ -44,7 +44,7 @@ def main():
         return int(estado["s"][:3]), estado["h"], cuerpo
 
     perfiles = ["https://www.facebook.com/profile.php?id=61591580504305", "https://x.com/Diner0Public0", "https://www.instagram.com/dineropublic0/",
-                "https://www.tiktok.com/@dineropublico.com", "https://www.youtube.com/@dineropublicoes"]
+                "https://www.youtube.com/@dineropublicoes"]
 
     cod, _, b = get("/quien-soy")
     t = b.decode("utf-8")
@@ -52,11 +52,12 @@ def main():
     comprobar('id="siguenos"' in t, "«Quién soy» sin el apartado Síguenos")
     for url in perfiles:
         comprobar(t.count(f'href="{url}"') >= 2, f"falta {url} en el pie o en «Quién soy»")
-    comprobar("@Diner0Public0" in t and "dineropublic0" in t and "@dineropublico.com" in t and "@dineropublicoes" in t,
+    comprobar("@Diner0Public0" in t and "dineropublic0" in t and "@dineropublicoes" in t,
               "«Quién soy» no enseña los usuarios")
     comprobar(app.PERFIL_FACEBOOK_URL == perfiles[0], f"PERFIL_FACEBOOK_URL: {app.PERFIL_FACEBOOK_URL}")
     comprobar(len(re.findall(r'href="https?://(?:www\.)?facebook\.com/[^"]*"', t)) == t.count(f'href="{perfiles[0]}"'),
               "hay otro enlace a Facebook que no es el de la Página")
+    comprobar("tiktok" not in t.lower(), "TikTok ya no se usa: ni en el pie, ni en «Quién soy», ni en el JSON-LD")
     comprobar("bsky" not in t.lower() and "bluesky" not in t.lower(), "Bluesky no va en «Síguenos» (por ahora)")
     m = re.search(r'<script type="application/ld\+json">(.*?)</script>', t, re.S)
     try:
