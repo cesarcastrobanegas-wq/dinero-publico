@@ -84,7 +84,9 @@ def main():
 
     # ── A: redes de Alibaba Cloud ─────────────────────────────────────────────────────────────────────────────────
     comprobar(app._FRENO_PAGINAS_HORA == 600, f"límite B por defecto {app._FRENO_PAGINAS_HORA}, esperaba 600")
-    comprobar([str(r) for r in app._FRENO_REDES] == ["47.74.0.0/15", "47.76.0.0/14", "47.80.0.0/13"], "redes de A")
+    comprobar([str(r) for r in app._FRENO_REDES] == ["47.74.0.0/15", "47.76.0.0/14", "47.80.0.0/13", "43.172.0.0/15"], "redes de A")
+    for ip, dentro in (("43.172.0.1", 1), ("43.173.255.254", 1), ("43.171.255.255", 0), ("43.174.0.1", 0)):
+        comprobar(any(app.ipaddress.ip_address(ip) in r for r in app._FRENO_REDES) == bool(dentro), f"redes de A: {ip}")
     antes = personas()
     for ip in ("47.79.10.5", "47.82.8.200", "47.74.0.1", "47.87.255.254"):
         est, cab, cuerpo = peticion("/rankings?pag_alc=2&pag_idx=3", ip)

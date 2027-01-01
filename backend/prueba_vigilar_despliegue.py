@@ -134,6 +134,32 @@ comprobar(cod == 200 and enviado["url"] == "https://api.resend.com/emails", f"en
 comprobar(enviado["datos"]["from"] == "Dinero Público <avisos@dinero-publico.com>", "remitente")
 comprobar("/gl/ responde 502" in enviado["datos"]["text"] and "re_clave_falsa" not in enviado["datos"]["text"],
           "texto del correo con el fallo y sin la clave")
+# 9 bis. Freno D de fichas (1-01-2027): con «Comprobando…» hace lo que un navegador y repite UNA vez; otro 429 no se toca
+import io
+import urllib.error
+pedidas, demostrada, supera = [], [False], [True]
+HOJA = '<link rel="stylesheet" href="/static/comprobar.css?n=0123456789ab">'
+class Pagina(Resp):
+    def read(self): return b"<html>ficha</html>"
+def urlopen_freno(req, timeout=60):
+    pedidas.append(req.full_url.replace(V.BASE, ""))
+    if "/static/comprobar.css" in req.full_url:
+        demostrada[0] = supera[0]
+    elif "cupo" in req.full_url or not demostrada[0]:
+        cuerpo = b"Demasiadas peticiones" if "cupo" in req.full_url else HOJA.encode()
+        raise urllib.error.HTTPError(req.full_url, 429, "x", {}, io.BytesIO(cuerpo))
+    return Pagina()
+original, V.urllib.request.urlopen = V.urllib.request.urlopen, urlopen_freno
+try:
+    r = V.pedir(V.BASE + "/?muni=X")
+    comprobar(r == (200, "<html>ficha</html>") and pedidas == ["/?muni=X", "/static/comprobar.css?n=0123456789ab", "/?muni=X"],
+              f"pasa la comprobación: {r} {pedidas}")
+    pedidas.clear()
+    comprobar(V.pedir(V.BASE + "/?q=cupo") == (429, "") and len(pedidas) == 1, f"429 de cupo: {pedidas}")
+    pedidas.clear(); demostrada[0] = supera[0] = False
+    comprobar(V.pedir(V.BASE + "/?muni=X") == (429, "") and len(pedidas) == 3, f"no insiste más de una vez: {pedidas}")
+finally:
+    V.urllib.request.urlopen = original
 # 10. Sin secretos: no se envía y sale con 1
 os.environ.pop("RESEND_API_KEY", None)
 os.environ.pop("AVISO_DESPLIEGUE_EMAIL", None)
