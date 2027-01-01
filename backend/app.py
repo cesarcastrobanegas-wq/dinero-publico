@@ -21806,7 +21806,6 @@ PERFILES_REDES = (
     ("Facebook", "", PERFIL_FACEBOOK_URL),
     ("X", "@Diner0Public0", "https://x.com/Diner0Public0"),
     ("Instagram", "dineropublic0", "https://www.instagram.com/dineropublic0/"),
-    ("TikTok", "@dineropublico.com", "https://www.tiktok.com/@dineropublico.com"),
     ("YouTube", "@dineropublicoes", "https://www.youtube.com/@dineropublicoes"),
 )
 
@@ -33175,14 +33174,15 @@ def _error_resp(msg, code=500):
 #                            funcionan solo para ellas: sin enlaces ni formularios en la web (/alertas solo se abre
 #                            con la dirección escrita a mano), las altas de cualquier otro correo no guardan ni envían
 #                            nada (la página responde lo mismo de siempre) y la pasada solo escribe a esas direcciones.
-#   ALERTAS_MES_ABIERTO=1    (1-01-2027) abre a todos SOLO el mes gratis de aviso diario aunque esté puesta la variable de
-#                            arriba: quien lo pide desde el informe gratis se guarda y recibe sus avisos; lo demás sigue
-#                            en prueba. Sin ella, y con la de arriba puesta, el informe no ofrece el mes.
+#   ALERTAS_MES_ABIERTO=0    (1-01-2027, decisión de César) el mes gratis de aviso diario está abierto a todos aunque esté
+#                            puesta la variable de arriba: quien lo pide se guarda en su propia tabla (mes_gratis), César
+#                            recibe un correo y la persona sus avisos; lo demás sigue en prueba. Con un 0 se cierra: con
+#                            la de arriba puesta, el informe deja de ofrecerlo y no se guarda ninguna petición nueva.
 # El envío lo dispara el flujo alertas-envio.yml (POST /admin/alertas-enviar), por tandas.
 ALERTAS_ACTIVAS = os.environ.get("ALERTAS_ACTIVAS", "") == "1"
 ALERTAS_SOLO_CORREOS = frozenset(c for c in (ALR.correo_valido(x) for x in os.environ.get("ALERTAS_SOLO_CORREOS", "").split(",")) if c)
 ALERTAS_PUBLICAS = ALERTAS_ACTIVAS and not ALERTAS_SOLO_CORREOS     # enlaces y formularios a la vista de todos
-ALERTAS_MES_ABIERTO = ALERTAS_ACTIVAS and os.environ.get("ALERTAS_MES_ABIERTO", "") == "1"
+ALERTAS_MES_ABIERTO = ALERTAS_ACTIVAS and os.environ.get("ALERTAS_MES_ABIERTO", "") != "0"
 # Formulario del filtro de licitaciones por empresa (BORRADOR, 2026-10-27; ver filtro_formulario.py). Apagado salvo
 # FILTRO_FORMULARIO=1: sin ella, /filtro-licitaciones y sus páginas no existen (404), no se abre ni se crea socios.db
 # y no se guarda nada. No lo enlaza ninguna página. Con ella, los perfiles se guardan en socios.db (ver socios.py).
@@ -35201,7 +35201,7 @@ caben salen al día siguiente. Si alguien se da de baja, su correo sale también
 <p class="sub">{rm["activo"]} activos · {rm["pedido"]} sin confirmar · {rm["terminado"]} terminados. Empieza solo al confirmar el correo y a
 los {ALR.MES_GRATIS_DIAS} días pasa solo al resumen semanal: no hay que hacer nada. Una vez por persona. Entre estos y las empresas
 en prueba caben {_alertas_tope("ALERTAS_TOPE_PRUEBA_DIA", ALR.TOPE_PRUEBA_DIA)}; si se llena, la página ofrece el resumen semanal.
-{"Abierto a todos." if ALERTAS_MES_ABIERTO or ALERTAS_PUBLICAS else "Cerrado: solo para las direcciones de prueba (falta ALERTAS_MES_ABIERTO=1 en Render)."}</p>
+{"Abierto a todos." if ALERTAS_MES_ABIERTO or ALERTAS_PUBLICAS else "Cerrado: solo para las direcciones de prueba (ALERTAS_MES_ABIERTO=0 en Render)."}</p>
 <table class="t"><tr><th>Correo</th><th>Estado</th><th>Pedido</th><th>Empieza</th><th>Termina</th></tr>{meses or vacio(5)}</table>
 <h2 style="font-size:16px">Suscriptores</h2>
 <table class="t"><tr><th>Correo</th><th>Estado</th><th>Nivel</th><th>Alertas activas</th><th>Idioma</th><th>Alta</th><th>Último envío</th><th></th></tr>{sus or vacio(8)}</table>

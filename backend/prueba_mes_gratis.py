@@ -2,8 +2,8 @@
 """Prueba SIN RED del mes gratis de aviso diario (1-01-2027): empieza al confirmar, termina solo y pasa a semanal.
 
 Recorre el camino entero por las páginas (pedir, confirmar, pasadas de envío con el reloj movido) en los dos modos:
-avisos abiertos a todos y avisos EN PRUEBA (ALERTAS_SOLO_CORREOS) con solo el mes abierto (ALERTAS_MES_ABIERTO=1), que
-es como está Render. Resend simulado; correos de dominios reservados.
+avisos abiertos a todos y avisos EN PRUEBA (ALERTAS_SOLO_CORREOS) con solo el mes abierto, que
+es como está Render (ALERTAS_MES_ABIERTO sin poner; con un 0 se cierra). Resend simulado; correos de dominios reservados.
 
     python backend/prueba_mes_gratis.py      (proceso pesado: importa la web; de uno en uno)
 """
@@ -139,6 +139,7 @@ def web(app, ALR):
         comprobar(dias == list(range(1, 31)) + [33, 40], f"30 avisos diarios y luego solo los lunes ({dias})")
         return sid
 
+    comprobar(app.ALERTAS_MES_ABIERTO is True, "sin la variable, el mes está abierto")
     # 1) abiertos a todos
     app.ALERTAS_SOLO_CORREOS, app.ALERTAS_PUBLICAS, app.ALERTAS_MES_ABIERTO = frozenset(), True, False
     sid = camino("uno@example.com")
