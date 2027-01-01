@@ -36,7 +36,7 @@ try:
 except ImportError:
     from reglas_importes import TIPOS_CONCESION, TIPOS_GASTO, normal
 
-VERSION = 3               # súbase si cambia el cálculo: el fichero guardado se rehace
+VERSION = 4               # súbase si cambia el cálculo: el fichero guardado se rehace
 CUANTOS = 10
 FACTOR = 1.5              # «parecido» dentro de la comunidad: entre 1/FACTOR y FACTOR veces su población
 MIN_CON_DATO = 5

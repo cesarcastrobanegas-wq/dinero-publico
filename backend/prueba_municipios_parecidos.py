@@ -104,6 +104,12 @@ def web():
               "n_formales": 40, "gasto_formales": (40, 1000.0 * i), "indice": 50.0 + i % 40, "en_ranking": True}
              for i, p in enumerate(app.POBLACION.values(), 1)]
     comprobar(app._parecidos_html("Archena", "murcia") == "", "sin calcular, no hay caja")
+    with open(app.PARECIDOS_INCOMPLETOS_FILE, encoding="utf-8") as f:
+        comprobar(json.load(f)["municipios"] == {}, "lista de incompletos vacía: todos cargados el 1-01-2027")
+    # Madrid, incompleto de mentira: así se sigue probando el aviso
+    app.PARECIDOS_INCOMPLETOS_FILE = os.path.join(os.environ["DATA_DIR"], "incompletos.json")
+    with open(app.PARECIDOS_INCOMPLETOS_FILE, "w", encoding="utf-8") as f:
+        json.dump({"municipios": {"madrid": 5000}}, f)
     veces = []
     real = app._parecidos_calcular
     app._parecidos_calcular = lambda fs: veces.append(1) or real(fs)
