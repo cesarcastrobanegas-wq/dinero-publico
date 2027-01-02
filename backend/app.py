@@ -38075,6 +38075,8 @@ def _bots_diagnostico():
 # Sin datos personales: la red solo vive en memoria como un resumen con una sal aleatoria que cambia cada hora (al
 # cambiar de hora se borra todo); a la base solo van sumas por día (visitas_dia, clase «freno»), que se ven en el
 # panel → Visitas. Lo frenado no se cuenta como visita.
+import bisect  # noqa: E402
+from urllib.parse import quote  # noqa: E402
 import ipaddress  # noqa: E402  (aquí y no arriba, para no tocar la línea de imports que comparten otros PR)
 
 
@@ -38120,6 +38122,14 @@ except ValueError:
 # que habría frenado por error). FRENO_FICHAS_HORA=0 lo apaga.
 # Quien llega de Google, Bing o una red social (Referer) pasa sin esperar, pero no queda «demostrado» por eso: si es un
 # navegador, lo estará al pedir la hoja de estilos. El Referer se puede falsear: si «D: llegan de Google…» se dispara, es eso.
+# BOTÓN «Ver la ficha» (2-01-2027, encargo de César). El primer día frenando, los extractores repitieron con navegadores
+# automáticos completos: 17.000 direcciones pasaron la comprobación y 8.400 ejecutaron la página (antes, ~1.200 al día).
+# Cargar la hoja de estilos ya no demuestra que haya alguien. Por eso, quien entra DIRECTO a una ficha o al informe gratis
+# de una empresa desde fuera de España, por encima del tope de la hora, ve una página con un botón; al pulsarlo (POST a la
+# misma dirección, sin JavaScript) pasa todo el día. NO lo ven: España (redes_es.txt; a esas IP se les sigue pidiendo solo
+# la hoja de estilos), quien llega de un buscador, una red social, un asistente de IA u otra página de esta web, Google y
+# Bing verificados, los bots con nombre ni las vistas previas de mensajería (_RE_UA_SIN_BOTON). Si el registro de redes se
+# equivoca de país, a esa persona le cuesta una pulsación. FRENO_BOTON=0 vuelve a la comprobación automática para todos.
 # Sin datos personales: como en B, la IP solo vive en memoria como un resumen con una sal aleatoria, que aquí cambia cada
 # día (la hoja de estilos se guarda un día en el navegador); al cambiar de día se borra todo. A la base solo van sumas.
 try:
@@ -38136,7 +38146,9 @@ _RE_QS_MUNI = re.compile(r"(?:^|&)muni=", re.I)
 _RE_REFERER_CONOCIDO = re.compile(
     r"^(?:https?://(?:[a-z0-9-]+\.)*(?:google\.(?:com?\.)?[a-z]{2,3}|bing\.com|facebook\.com|fb\.com|fb\.me|instagram\.com"
     r"|threads\.(?:net|com)|twitter\.com|x\.com|t\.co|linkedin\.com|lnkd\.in|tiktok\.com|youtube\.com|youtu\.be"
-    r"|whatsapp\.com|wa\.me|telegram\.org|t\.me|reddit\.com|pinterest\.(?:com|es)|bsky\.app)(?::\d+)?(?:[/?#]|$)"
+    r"|whatsapp\.com|wa\.me|telegram\.org|t\.me|reddit\.com|pinterest\.(?:com|es)|bsky\.app|chatgpt\.com|chat\.openai\.com"
+    r"|perplexity\.ai|claude\.ai|copilot\.microsoft\.com|mistral\.ai|duckduckgo\.com|ecosia\.org|search\.yahoo\.com|qwant\.com"
+    r"|search\.brave\.com|startpage\.com)(?::\d+)?(?:[/?#]|$)"
     r"|android-app://(?:com\.google\.android\.|com\.microsoft\.bing|com\.facebook\.|com\.instagram\.|com\.twitter\."
     r"|com\.linkedin\.|com\.whatsapp|org\.telegram\.))", re.I)
 _RE_UA_DICE_BUSCADOR = re.compile(r"google|bing", re.I)
@@ -38145,7 +38157,86 @@ _RE_UA_DICE_BUSCADOR = re.compile(r"google|bing", re.I)
 _FRENO_REDES_BUSCADORES = tuple(ipaddress.ip_network(r) for r in (
     "66.249.64.0/19", "157.55.0.0/16", "207.46.0.0/16", "40.77.0.0/16", "52.167.144.0/24", "13.66.139.0/24",
     "199.30.16.0/20"))
-_freno_fichas_estado = {"dia": "", "sal": b"", "demostradas": set(), "dudosas": {}, "hora": -1, "n": 0, "dns": 0}
+_freno_fichas_estado = {"dia": "", "sal": b"", "demostradas": set(), "dudosas": {}, "pulsadas": set(), "hora": -1, "n": 0,
+                        "dns": 0}
+_FRENO_BOTON = (os.environ.get("FRENO_BOTON", "1") or "1").strip().lower() not in ("0", "no", "off")
+# Vistas previas de mensajería, asistentes que abren la página porque alguien se la ha pedido y herramientas de Google
+# cuyo nombre no lleva «bot» (por eso cuentan como navegador): nunca se les pide nada en este freno.
+_RE_UA_SIN_BOTON = re.compile(r"^WhatsApp/|ChatGPT-User|Claude-User|Perplexity-User|MistralAI-User|Google-InspectionTool|"
+                              r"GoogleOther|Google-Read-Aloud|Google-PageRenderer|Mediapartners-Google|facebookcatalog|"
+                              r"meta-external|LinkedInApp|Chrome-Lighthouse", re.I)
+_RE_INFORME_RUTA = re.compile(r"^(?:/(?:gl|ca|eu))?/informe-gratis/?$")
+_RE_QS_NIF = re.compile(r"(?:^|&)nif=", re.I)
+_BOTON_CUERPO = b"ver_ficha=1"
+_BOTON_TXT = {       # título y botón de una ficha, botón del informe gratis, texto
+    "es": ("Ver la ficha", "Continuar", "Para abrir esta página, pulsa el botón. Normalmente solo hace falta una vez al día."),
+    "gl": ("Ver a ficha", "Continuar", "Para abrir esta páxina, preme o botón. Normalmente só fai falta unha vez ao día."),
+    "ca": ("Veure la fitxa", "Continuar", "Per obrir aquesta pàgina, prem el botó. Normalment només cal una vegada al dia."),
+    "eu": ("Ikusi fitxa", "Jarraitu", "Orri hau irekitzeko, sakatu botoia. Normalean, egunean behin bakarrik egin behar da."),
+}
+
+
+def _redes_de_espana(fichero=None):
+    """{versión de IP: (inicios, finales)} ordenados, de redes_es.txt. Si falta el fichero: vacío (se enseña el botón)."""
+    tramos = {4: [], 6: []}
+    try:
+        with open(fichero or os.path.join(os.path.dirname(os.path.abspath(__file__)), "redes_es.txt"), encoding="utf-8") as f:
+            for linea in f:
+                if linea.strip() and not linea.startswith("#"):
+                    r = ipaddress.ip_network(linea.strip())
+                    tramos[r.version].append((int(r.network_address), int(r.broadcast_address)))
+    except (OSError, ValueError) as e:
+        print(f"[freno] redes_es.txt no se puede leer: {type(e).__name__}", flush=True)
+        return {4: ([], []), 6: ([], [])}
+    return {v: ([a for a, _b in sorted(t)], [b for _a, b in sorted(t)]) for v, t in tramos.items()}
+
+
+_REDES_ES = _redes_de_espana()
+
+
+def _ip_de_espana(dir_ip):
+    inicios, finales = _REDES_ES[dir_ip.version]
+    n = int(dir_ip)
+    i = bisect.bisect_right(inicios, n) - 1
+    return i >= 0 and n <= finales[i]
+
+
+def _freno_desde_la_web(environ):
+    """True si el Referer es otra página de esta misma web."""
+    m = re.match(r"https?://([^/?#]+)", (environ.get("HTTP_REFERER", "") or "")[:300], re.I)
+    return bool(m) and m.group(1).lower() == (environ.get("HTTP_HOST", "") or "").lower() != ""
+
+
+def _freno_boton_html(path):
+    lang = _i18n_separar_prefijo(path)[0] or "es"
+    ficha, seguir, texto = _BOTON_TXT.get(lang, _BOTON_TXT["es"])
+    boton = seguir if _RE_INFORME_RUTA.match(path) else ficha
+    return (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{boton} · Dinero Público</title>'
+            f'</head><body style="font-family:system-ui,sans-serif;padding:24px;color:#1c2333"><p><b>Dinero Público</b></p>'
+            f'<p>{texto}</p><form method="post"><button name="ver_ficha" value="1" style="font:inherit;font-weight:600;'
+            f'padding:12px 20px;border:0;border-radius:8px;background:#1c2333;color:#fff;cursor:pointer">{boton}</button>'
+            f'</form></body></html>').encode("utf-8")
+
+
+def _freno_boton_pulsado(environ, path, ip):
+    """POST del botón: apunta la IP para todo el día y vuelve a la misma dirección. None si el POST es de otra cosa."""
+    if environ.get("CONTENT_LENGTH") != str(len(_BOTON_CUERPO)):
+        return None
+    cuerpo = environ["wsgi.input"].read(len(_BOTON_CUERPO))
+    if cuerpo != _BOTON_CUERPO:
+        environ["wsgi.input"] = io.BytesIO(cuerpo)            # no era el botón: que lo lea quien toque
+        return None
+    with _freno_lock:
+        clave = _freno_fichas_clave(ip)
+        nueva = clave not in _freno_fichas_estado["pulsadas"]
+        if nueva and len(_freno_fichas_estado["pulsadas"]) < _FRENO_FICHAS_MAX_IP:
+            _freno_fichas_estado["pulsadas"].add(clave)
+    if nueva:
+        _freno_anotar("D_boton_pulsado")
+    consulta = re.sub(r"[^\x21-\x7e]", "", environ.get("QUERY_STRING", "") or "")
+    destino = quote(path.encode("latin-1", "replace"), safe="/:") + (f"?{consulta}" if consulta else "")
+    return "303 See Other", b"", [("Location", destino)]
 _COMPROBAR_CSS = b"/* ok */\n"
 _COMPROBANDO_TXT = {
     "es": ("Comprobando…", "Un momento: comprobamos que la página la pide un navegador. Si no avanza sola, recárgala."),
@@ -38163,7 +38254,7 @@ def _freno_fichas_clave(ip):
     """Resumen de la IP con la sal del día (IPv6: su /64, que es lo que tiene un mismo cliente). Llamar con _freno_lock."""
     dia = _ahora_madrid().strftime("%Y-%m-%d")
     if _freno_fichas_estado["dia"] != dia:
-        _freno_fichas_estado.update(dia=dia, sal=os.urandom(16), demostradas=set(), dudosas={})
+        _freno_fichas_estado.update(dia=dia, sal=os.urandom(16), demostradas=set(), dudosas={}, pulsadas=set())
     if ":" in ip:
         ip = ":".join(ip.split(":")[:4])
     return hashlib.blake2b(ip.encode(), key=_freno_fichas_estado["sal"], digest_size=8).digest()
@@ -38171,15 +38262,17 @@ def _freno_fichas_clave(ip):
 
 def _freno_fichas_demostrar(ip):
     """La IP ha pedido la hoja de estilos: es un navegador. Si antes le tocaba (o le habría tocado) la comprobación, se
-    cuenta: así se sabe a cuántas personas de verdad afecta el freno."""
+    cuenta. OJO: navegador no quiere decir persona (2-01-2027: casi todos eran navegadores automáticos)."""
     with _freno_lock:
         clave = _freno_fichas_clave(ip)
         if clave in _freno_fichas_estado["demostradas"]:
             return
         if len(_freno_fichas_estado["demostradas"]) < _FRENO_FICHAS_MAX_IP:
             _freno_fichas_estado["demostradas"].add(clave)
-        dudosa = _freno_fichas_estado["dudosas"].pop(clave, None)
-    if dudosa:
+        dudosa = _freno_fichas_estado["dudosas"].get(clave)
+        if dudosa != "boton":
+            _freno_fichas_estado["dudosas"].pop(clave, None)
+    if dudosa and dudosa != "boton":
         _freno_anotar("D_superada" if dudosa == "frenar" else "D_habria_persona")
 
 
@@ -38203,15 +38296,29 @@ def _freno_fichas(environ, path, ip, dir_ip, ua, ahora_s):
         if path == "/static/comprobar.css":
             return "200 OK", _COMPROBAR_CSS, [("Content-Type", "text/css; charset=utf-8")]
         return None
-    if (not _FRENO_FICHAS_HORA or environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD")
-            or not _freno_fichas_es_ficha(path, environ.get("QUERY_STRING", "") or "")
-            or not _visitas_cliente(ua)[0]):
+    consulta, metodo = environ.get("QUERY_STRING", "") or "", environ.get("REQUEST_METHOD", "GET")
+    informe = _FRENO_BOTON and bool(_RE_INFORME_RUTA.match(path) and _RE_QS_NIF.search(consulta))
+    if not _FRENO_FICHAS_HORA or not (informe or _freno_fichas_es_ficha(path, consulta)) or not _visitas_cliente(ua)[0]:
+        return None
+    if metodo == "POST" and _FRENO_BOTON:
+        return _freno_boton_pulsado(environ, path, ip)
+    if metodo not in ("GET", "HEAD") or _RE_UA_SIN_BOTON.search(ua):
+        return None
+    boton = _FRENO_BOTON and not _ip_de_espana(dir_ip)
+    if informe and not boton:
         return None
     hora = int(ahora_s // 3600)
     with _freno_lock:
         clave = _freno_fichas_clave(ip)
-        if clave in _freno_fichas_estado["demostradas"]:
+        if clave in _freno_fichas_estado["pulsadas"]:
             return None
+        demostrada = clave in _freno_fichas_estado["demostradas"]
+        if demostrada and not boton:
+            return None
+    if demostrada and _freno_desde_la_web(environ):        # ya estaba en la web y pasa de una página a otra
+        _freno_anotar("D_boton_navega")
+        return None
+    with _freno_lock:
         if _freno_fichas_estado["hora"] != hora:
             _freno_fichas_estado.update(hora=hora, n=0, dns=0)
         _freno_fichas_estado["n"] += 1
@@ -38229,10 +38336,16 @@ def _freno_fichas(environ, path, ip, dir_ip, ua, ahora_s):
     if preguntar and _buscador_verificado(ip, ua, exigir_ua=False):
         _freno_anotar("D_buscador_verificado")
         return None
+    # Agotadas las consultas de DNS de la hora, lo que venga de las redes de Google y Bing pasa: mejor un robot que frenarlos
+    if (not conocido and not preguntar
+            and any(dir_ip in r for r in _FRENO_REDES_BUSCADORES if r.version == dir_ip.version)):
+        _freno_anotar("D_buscador_sin_comprobar")
+        return None
     with _freno_lock:
         clave = _freno_fichas_clave(ip)
         if len(_freno_fichas_estado["dudosas"]) < _FRENO_FICHAS_MAX_IP and clave not in _freno_fichas_estado["dudosas"]:
-            _freno_fichas_estado["dudosas"][clave] = _FRENO_FICHAS_MODO
+            _freno_fichas_estado["dudosas"][clave] = ("boton" if boton and _FRENO_FICHAS_MODO == "frenar"
+                                                                 else _FRENO_FICHAS_MODO)
             nueva = True
         else:
             nueva = False
@@ -38241,6 +38354,12 @@ def _freno_fichas(environ, path, ip, dir_ip, ua, ahora_s):
         if nueva:
             _freno_anotar("D_habria_ip")
         return None
+    if boton:
+        _freno_anotar("D_boton")
+        if nueva:
+            _freno_anotar("D_boton_ip")
+        return "429 Too Many Requests", _freno_boton_html(path), [("Content-Type", "text/html; charset=utf-8"),
+                                                                  ("X-Robots-Tag", "noindex")]
     _freno_anotar("D_comprobacion")
     if nueva:
         _freno_anotar("D_comprobacion_ip")
@@ -38455,6 +38574,8 @@ def _freno_diagnostico():
             "redes_esta_hora": n_redes, "redes_frenadas_esta_hora": frenadas,
             "fichas_modo": _FRENO_FICHAS_MODO, "fichas_hora": _FRENO_FICHAS_HORA,
             "fichas_ip_demostradas_hoy": len(_freno_fichas_estado["demostradas"]),
+            "boton": _FRENO_BOTON, "boton_ip_pulsadas_hoy": len(_freno_fichas_estado["pulsadas"]),
+            "redes_de_espana": sum(len(t[0]) for t in _REDES_ES.values()),
             "fichas_no_demostradas_esta_hora": _freno_fichas_estado["n"] if _freno_fichas_estado["hora"] == int(time.time() // 3600) else 0,
             "automaticos": {"modo": _FRENO_AUTOMATICOS, "consultas_dns_esta_hora": _freno_e["dns"],
                             "consultas_dns_hora_max": _FRENO_E_DNS_HORA},
@@ -38470,12 +38591,17 @@ _FRENO_ETIQUETAS = (("A_bloqueada", "A: bloqueadas (redes de Alibaba y Tencent C
                     ("C2_buscador_verificado", "Google/Bing verificados por encima del tope C2 (no frenados)"),
                     ("D_habria", "D (midiendo): fichas que habría frenado"),
                     ("D_habria_ip", "D (midiendo): IP distintas que habría frenado"),
-                    ("D_habria_persona", "D (midiendo): de esas IP, cuántas resultaron ser navegadores (personas)"),
+                    ("D_habria_persona", "D (midiendo): de esas IP, cuántas cargaron después la hoja de estilos (navegadores, también automáticos)"),
                     ("D_comprobacion", "D: fichas con «Comprobando…»"),
                     ("D_comprobacion_ip", "D: IP distintas con «Comprobando…»"),
-                    ("D_superada", "D: IP que pasaron la comprobación (personas, 1 s de espera)"),
-                    ("D_llega_de_fuera", "D: llegan de Google, Bing o redes sociales (pasan sin esperar)"),
+                    ("D_superada", "D: IP que pasaron la comprobación (navegadores, también automáticos)"),
+                    ("D_boton", "D: páginas con el botón «Ver la ficha» (fuera de España)"),
+                    ("D_boton_ip", "D: IP distintas que vieron el botón"),
+                    ("D_boton_pulsado", "D: IP que pulsaron el botón"),
+                    ("D_boton_navega", "D: fuera de España, pasan porque ya navegaban por la web"),
+                    ("D_llega_de_fuera", "D: llegan de buscadores, redes sociales o asistentes de IA (pasan sin esperar)"),
                     ("D_buscador_verificado", "Google/Bing verificados por encima del tope D (no frenados)"),
+                    ("D_buscador_sin_comprobar", "D: desde redes de Google o Bing, sin poder comprobarlo (no frenados)"),
                     ("E_sin_cabeceras", "E: navegadores automáticos (Chrome sin sus cabeceras)"),
                     ("E_sin_pantalla", "E: navegadores sin pantalla declarados (HeadlessChrome)"),
                     ("E_buscador_verificado", "Google/Bing verificados con aspecto de E (no frenados)"),
@@ -38499,7 +38625,9 @@ def _freno_tabla_html(filas, tabla, num):
         "sube y no es por un extractor (mira «Redes de personas»), el límite se queda corto: sube FRENO_PAGINAS_HORA_RED. "
         f"D ({'MIDIENDO, no frena' if _FRENO_FICHAS_MODO != 'frenar' else 'FRENANDO'}): fichas pedidas por navegadores "
         f"desde IP que hoy no han pedido la hoja de estilos ni han avisado de la vista, por encima de {_FRENO_FICHAS_HORA} por hora entre todas; "
-        "las IP que la piden después son personas (al frenar, esperan 1 s y pasan). "
+        "pasar la comprobación solo dice que es un navegador: NO que haya una persona (los programas también la pasan). "
+        "Desde fuera de España y entrando directo, sale el botón «Ver la ficha» (FRENO_BOTON=0 lo quita); quien lo pulsa pasa "
+        "todo el día. Tampoco es seguro que quien lo pulsa sea una persona. "
         "FRENO_FICHAS_MODO=medir solo cuenta, sin frenar; FRENO_FICHAS_HORA=0 lo apaga. "
         "E: navegadores automáticos (dicen ser Chrome sin mandar Accept-Language, Sec-Fetch-Mode ni Sec-CH-UA, o se "
         f"declaran HeadlessChrome); modo {_FRENO_AUTOMATICOS!r} (FRENO_AUTOMATICOS: 1 frena, medir solo cuenta, 0 apagado). "

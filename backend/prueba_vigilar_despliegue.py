@@ -158,6 +158,18 @@ try:
     comprobar(V.pedir(V.BASE + "/?q=cupo") == (429, "") and len(pedidas) == 1, f"429 de cupo: {pedidas}")
     pedidas.clear(); demostrada[0] = supera[0] = False
     comprobar(V.pedir(V.BASE + "/?muni=X") == (429, "") and len(pedidas) == 3, f"no insiste más de una vez: {pedidas}")
+    # El botón «Ver la ficha» (2-01-2027): lo pulsa una vez (POST a la misma dirección); si vuelve a salir, no insiste
+    for pasa in (True, False):
+        envios = []
+        def urlopen_boton(req, timeout=60):
+            envios.append((req.full_url.replace(V.BASE, ""), req.data))
+            if req.data == b"ver_ficha=1" and pasa:
+                return Pagina()
+            raise urllib.error.HTTPError(req.full_url, 429, "x", {}, io.BytesIO(b'<button name="ver_ficha" value="1">'))
+        V.urllib.request.urlopen = urlopen_boton
+        r = V.pedir(V.BASE + "/?muni=X")
+        comprobar(r == ((200, "<html>ficha</html>") if pasa else (429, ""))
+                  and envios == [("/?muni=X", None), ("/?muni=X", b"ver_ficha=1")], f"botón ({pasa}): {r} {envios}")
 finally:
     V.urllib.request.urlopen = original
 # 10. Sin secretos: no se envía y sale con 1

@@ -38,7 +38,7 @@ def main():
     os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="freno_d_"), HTTP_PROXY="http://127.0.0.1:9",
                       HTTPS_PROXY="http://127.0.0.1:9", ADMIN_TOKEN=TOKEN)
     os.environ["FRENO_AUTOMATICOS"] = "0"      # estas peticiones simuladas no llevan las cabeceras de un Chrome (freno E)
-    for v in ("FRENO_FICHAS_HORA", "FRENO_FICHAS_MODO", "FRENO_PAGINAS_HORA_RED"):
+    for v in ("FRENO_FICHAS_HORA", "FRENO_FICHAS_MODO", "FRENO_PAGINAS_HORA_RED", "FRENO_BOTON"):
         os.environ.pop(v, None)
     import app
     for hilo in threading.enumerate():
@@ -89,6 +89,9 @@ def main():
     # ── Valores por defecto ──────────────────────────────────────────────────────────────────────────────────────
     comprobar(app._FRENO_FICHAS_MODO == "frenar", f"modo por defecto {app._FRENO_FICHAS_MODO}, esperaba «frenar»")
     comprobar(app._FRENO_FICHAS_HORA == 300, f"tope por defecto {app._FRENO_FICHAS_HORA}, esperaba 300")
+
+    comprobar(app._FRENO_BOTON is True, "el botón no está encendido por defecto")
+    app._FRENO_BOTON = False           # primero, la comprobación automática (España, o FRENO_BOTON=0); el botón, al final
 
     # ── Qué es una ficha ─────────────────────────────────────────────────────────────────────────────────────────
     es = app._freno_fichas_es_ficha
@@ -219,6 +222,120 @@ def main():
     comprobar(n_dem == 0, f"nuevo día: quedan {n_dem} IP demostradas en memoria")
     comprobar(freno("/?muni=X", "203.0.113.7") is not None, "nuevo día: la IP demostrada ayer pasa sin comprobar")
 
+    # ── Botón «Ver la ficha» (2-01-2027) ─────────────────────────────────────────────────────────────────────────
+    import ipaddress
+    app._FRENO_BOTON = True
+    HOST = "dinero-publico.com"
+
+    def completa(ruta, ip, ua=NAV, metodo="GET", referer=None, cuerpo=b"", largo=None):
+        e = env(ruta, ip, ua, metodo, referer=referer)
+        e.update({"HTTP_HOST": HOST, "wsgi.input": io.BytesIO(cuerpo), "CONTENT_LENGTH": str(len(cuerpo) if largo is None else largo)})
+        return e
+
+    def pasa(ruta, ip, **kw):
+        return app._freno_extractores(completa(ruta, ip, **kw))
+
+    def llenar():
+        nuevo_dia()
+        for i in range(3):
+            comprobar(pasa("/?muni=X", f"192.0.2.{i + 1}") is None, "botón: sale por debajo del tope de la hora")
+    en_es = {ip: app._ip_de_espana(ipaddress.ip_address(ip)) for ip in
+             ("80.58.61.250", "88.0.0.1", "2a0c:5a80::1", "8.8.8.8", "119.188.3.1", "192.0.2.1", "2001:db8::1", "0.0.0.1", "255.255.255.255")}
+    comprobar(en_es["80.58.61.250"] and en_es["88.0.0.1"] and sum(en_es.values()) in (2, 3), f"redes de España: {en_es}")
+    comprobar(sum(len(t[0]) for t in app._REDES_ES.values()) > 3000, "faltan redes de España")
+    vacias = app._redes_de_espana("no-existe.txt")
+    comprobar(vacias == {4: ([], []), 6: ([], [])}, "sin el fichero de redes no arranca bien")
+    llenar()
+    TXT = {"": ("es", "Ver la ficha"), "/gl": ("gl", "Ver a ficha"), "/ca": ("ca", "Veure la fitxa"), "/eu": ("eu", "Ikusi fitxa")}
+    for i, (pre, (lang, boton)) in enumerate(TXT.items()):
+        for j, ruta in enumerate(("/?muni=X&provincia=y", "/entidad?id=a:b", "/empresa/B99999990")):
+            r = pasa(pre + ruta, f"198.51.100.{10 * i + j}")
+            h = r[1].decode("utf-8") if r else ""
+            comprobar(r and r[0].startswith("429") and f'lang="{lang}"' in h and f">{boton}</button>" in h and 'method="post"' in h
+                      and "comprobar.css" not in h and "refresh" not in h and "muni" not in h and "B9999" not in h and len(h) < 1200,
+                      f"botón: {pre}{ruta} -> {r and r[0]} {h[:80]}")
+            for palabra in ("robot", "persona", "humano", "sospech", "bloque", "automátic"):
+                comprobar(palabra not in h.partition("<body")[2].lower(), f"botón: el texto no es neutro ({palabra})")
+        r = pasa(pre + "/informe-gratis?nif=B99999990&provincia=y", f"198.51.100.{10 * i + 5}")
+        comprobar(r and (">Jarraitu<" if lang == "eu" else ">Continuar<") in r[1].decode("utf-8"), f"botón: informe en {lang}")
+    comprobar(pasa("/informe-gratis", "198.51.100.70") is None and pasa("/informe-gratis?provincia=y", "198.51.100.70") is None,
+              "botón: el informe gratis sin empresa no debe pedirlo")
+    # Cargar la hoja de estilos o ejecutar la página ya no basta desde fuera de España
+    for n, ruta in enumerate(("/static/style.css?v=1", "/static/comprobar.css?n=1", "/api/evento", "/sw.js")):
+        pasa(ruta, f"198.51.100.{80 + n}")
+        comprobar(pasa("/?muni=X", f"198.51.100.{80 + n}") is not None, f"botón: con {ruta} ya pasa")
+        # ...pero quien ya está en la web y pasa de una página a otra, sí
+        comprobar(pasa("/?muni=X", f"198.51.100.{80 + n}", referer=f"https://{HOST}/rankings") is None, f"botón: navegando no pasa ({ruta})")
+    comprobar(pasa("/?muni=X", "198.51.100.90", referer=f"https://{HOST}/") is not None, "botón: basta con inventar el Referer")
+    comprobar(pasa("/?muni=X", "198.51.100.80", referer=f"https://{HOST}.malo.example/") is not None, "botón: Referer parecido")
+    # Pulsar: vuelve a la misma dirección y pasa todo el día, en fichas e informe
+    ip = "198.51.100.100"
+    antes = contado("D_boton_pulsado")
+    comprobar(pasa("/gl/?muni=Pi%C3%B1or&provincia=ourense", ip) is not None, "botón: la primera vez no sale")
+    res = {}
+    cuerpo = b"".join(app.app(completa("/gl/?muni=Pi%C3%B1or&provincia=ourense", ip, metodo="POST", cuerpo=b"ver_ficha=1"),
+                              lambda e, c, x=None: res.update(e=e, c=dict(c))))
+    comprobar(res["e"].startswith("303") and res["c"].get("Location") == "/gl/?muni=Pi%C3%B1or&provincia=ourense" and cuerpo == b"",
+              f"botón: pulsar -> {res}")
+    for ruta in ("/gl/?muni=Pi%C3%B1or", "/eu/entidad?id=a:b", "/empresa/B99999990", "/informe-gratis?nif=B99999990"):
+        comprobar(pasa(ruta, ip) is None, f"botón: pulsado y sigue saliendo en {ruta}")
+    pasa("/?muni=X", ip, metodo="POST", cuerpo=b"ver_ficha=1")
+    comprobar(contado("D_boton_pulsado") == antes + 1, "botón: la misma IP se cuenta dos veces")
+    r = pasa("/empresa/n-espa\u00c3\u00b1a", "198.51.100.101", metodo="POST", cuerpo=b"ver_ficha=1")
+    comprobar(r and dict(r[2])["Location"] == "/empresa/n-espa%C3%B1a", f"botón: dirección con ñ {r}")
+    r = pasa("/?muni=X\r\nSet-Cookie:a=b", "198.51.100.102", metodo="POST", cuerpo=b"ver_ficha=1")
+    comprobar(r and not re.search(r"[\r\n]", dict(r[2])["Location"]), "botón: salto de línea en la redirección")
+    # Otro POST no es el botón y su contenido llega entero a quien lo lea
+    e = completa("/?muni=X", "198.51.100.103", metodo="POST", cuerpo=b"otra_cosa=1")
+    comprobar(app._freno_extractores(e) is None and e["wsgi.input"].read() == b"otra_cosa=1", "botón: se come otro POST")
+    comprobar(pasa("/?muni=X", "198.51.100.103") is not None, "botón: otro POST da paso")
+    # España: nunca el botón; se le sigue pidiendo solo la hoja de estilos, y nada en el informe gratis
+    h = pasa("/?muni=X", "80.58.61.250")
+    comprobar(h and b"comprobar.css" in h[1] and b"ver_ficha" not in h[1], "botón: sale desde España")
+    comprobar(pasa("/informe-gratis?nif=B99999990", "80.58.61.250") is None, "botón: informe frenado desde España")
+    pasa("/static/comprobar.css?n=1", "80.58.61.250")
+    comprobar(pasa("/?muni=X", "80.58.61.250") is None, "botón: España, tras la hoja de estilos, no pasa")
+    # Buscadores de IA, redes y buscadores (Referer), y bots, asistentes y vistas previas (nombre): sin botón
+    for i, r in enumerate(buenos + ("https://chatgpt.com/", "https://www.perplexity.ai/search/x", "https://claude.ai/", "https://gemini.google.com/",
+                                    "https://copilot.microsoft.com/", "https://duckduckgo.com/", "https://es.search.yahoo.com/")):
+        comprobar(pasa("/?muni=X", f"203.0.113.{i + 1}", referer=r) is None, f"botón: sale a quien llega de {r}")
+    for i, u in enumerate((
+            "WhatsApp/2.23.20.0", "WhatsApp/2.2587.9 W", "WhatsApp/2.24.1.1 A",
+            "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", "facebookcatalog/1.0", "Twitterbot/1.0",
+            "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+            "meta-externalfetcher/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+            "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)", "TelegramBot (like TwitterBot)",
+            "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)", "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)",
+            "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) AppleWebKit/537.36 Chrome/142.0 Mobile Safari/537.36 (compatible; GoogleOther)",
+            "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", "Mozilla/5.0 (compatible; BingPreview/1.0b)",
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)",
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot", BOT,
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)",
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0)",
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-SearchBot/1.0)",
+            "Mozilla/5.0 AppleWebKit/537.36 (compatible; MistralAI-User/1.0; +https://docs.mistral.ai/robots)",
+            "Mozilla/5.0 (compatible; DuckAssistBot/1.0; +http://duckduckgo.com/duckassistbot.html)", "Applebot/0.1")):
+        for ruta in ("/?muni=X", "/empresa/B99999990", "/informe-gratis?nif=B99999990"):
+            comprobar(pasa(ruta, f"203.0.113.{60 + i}", ua=u) is None, f"botón: sale a {u[:60]} en {ruta}")
+    # Google con nombre de navegador: verificado, y también con las consultas de DNS de la hora agotadas
+    app._FRENO_FICHAS_DNS_HORA = 200
+    comprobar(pasa("/?muni=X", "66.249.66.99") is None, "botón: sale a Google verificado")
+    app._FRENO_FICHAS_DNS_HORA = 0
+    comprobar(pasa("/?muni=X", "66.249.66.98") is None and pasa("/?muni=X", "40.77.167.5") is None, "botón: Google o Bing con el DNS agotado")
+    comprobar(pasa("/?muni=X", "203.0.113.250") is not None, "botón: con el DNS agotado pasa cualquiera")
+    app._FRENO_FICHAS_DNS_HORA = 200
+    # Medir: no sale; otro día: se olvida quién lo pulsó; FRENO_BOTON=0: la comprobación automática de antes
+    app._FRENO_FICHAS_MODO = "medir"
+    comprobar(pasa("/?muni=X", "198.51.100.110") is None, "botón: sale en modo medir")
+    app._FRENO_FICHAS_MODO = "frenar"
+    llenar()
+    comprobar(pasa("/?muni=X", ip) is not None, "botón: pulsado ayer y hoy pasa")
+    app._FRENO_BOTON = False
+    h = pasa("/?muni=X", "198.51.100.111")
+    comprobar(h and b"comprobar.css" in h[1] and pasa("/informe-gratis?nif=B99999990", "198.51.100.111") is None, "FRENO_BOTON=0 no lo quita")
+    app._FRENO_BOTON = True
+
     # ── Apagado ──────────────────────────────────────────────────────────────────────────────────────────────────
     app._FRENO_FICHAS_HORA = 0
     for i in range(10):
@@ -230,6 +347,8 @@ def main():
                                   lambda n: str(n))
     comprobar("D (midiendo): fichas que habría frenado" in tabla and "'7'" in tabla and "FRENO_FICHAS_MODO" in tabla,
               "panel: falta el freno D")
+    comprobar("IP que pasaron la comprobación (navegadores, también automáticos)" in tabla and "(personas" not in tabla
+              and "son personas" not in tabla and "botón «Ver la ficha»" in tabla, "panel: llama personas a los que pasan la comprobación")
     diag = app._freno_diagnostico()
     comprobar(diag.get("fichas_modo") == "frenar" and "fichas_ip_demostradas_hoy" in diag, f"diagnóstico {diag}")
 
