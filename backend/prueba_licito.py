@@ -104,6 +104,16 @@ def main():
     for ruta in ("/", "/convocatorias", "/aviso-legal", "/quien-soy", "/casos", "/preguntas-frecuentes"):
         code, _h, t = get(ruta)
         comprobar(code == 200 and 'id="licito-boton"' in t and "/static/licito.js?v=" in t, f"{ruta}: burbuja ({code})")
+    # 2-01-2027: la píldora «Firma la petición» va a la izquierda de la burbuja, con hueco, en escritorio y en móvil
+    css = app._LICITO_CSS
+    for que, ancho_b, trozo in (("escritorio", r"#licito-boton\{position:fixed;right:(\d+)px;bottom:calc\((\d+)px.*?width:(\d+)px", css),
+                                ("móvil", r"#licito-boton\{right:(\d+)px;bottom:calc\((\d+)px.*?width:(\d+)px", css)):
+        b = re.search(ancho_b, trozo, re.S)
+        p = re.findall(r"\.peticion-flotante\{(?:box-sizing:border-box;height:36px;)?right:(\d+)px;bottom:calc\((\d+)px", css)[que == "móvil"]
+        derecha, abajo, lado = map(int, b.groups())
+        comprobar(int(p[0]) - (derecha + lado) >= 10, f"{que}: la píldora pisa la burbuja ({p} {b.groups()})")
+        comprobar(abs(int(p[1]) + 18 - (abajo + lado / 2)) <= 1, f"{que}: la píldora no va centrada con la burbuja")
+    comprobar(css.count("env(safe-area-inset-bottom,0px)") >= 8, "modo app: falta el margen de abajo del teléfono")
     code, _h, t = get("/aviso-legal")
     comprobar('id="licito"' in t and "Licito funciona en tu navegador: no guarda ni envía a nadie lo que escribes." in t,
               "aviso legal: la línea de Licito")
@@ -123,7 +133,7 @@ def main():
 
     app.LICITO_ACTIVO = False
     code, _h, t = get("/metodologia")          # una que no se ha pedido antes (la portada queda en la caché de páginas)
-    comprobar("licito-boton" not in t and 'href="/preguntas-frecuentes"' not in t, "apagado: sin burbuja ni enlace")
+    comprobar("licito-boton" not in t and "right:84px" not in t and 'href="/preguntas-frecuentes"' not in t, "apagado: sin burbuja ni enlace")
     code, _h, _t = get("/preguntas-frecuentes")
     comprobar(code == 404, f"apagado: /preguntas-frecuentes 404 ({code})")
     code, _h, t = get("/aviso-legal")

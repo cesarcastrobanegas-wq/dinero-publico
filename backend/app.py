@@ -21937,10 +21937,10 @@ except OSError:
     _LICITO_JS = b""
 _LICITO_VERSION = hashlib.sha256(_LICITO_JS + _LICITO_JSON).hexdigest()[:10]
 _LICITO_CSS = """<style>
-#licito-boton{position:fixed;right:16px;bottom:16px;z-index:250;width:56px;height:56px;border-radius:50%;border:0;
+#licito-boton{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:250;width:56px;height:56px;border-radius:50%;border:0;
 background:#1b2f5c;color:#fff;font-size:26px;line-height:56px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 #licito-boton:focus-visible{outline:3px solid #f0b400;outline-offset:2px}
-#licito-ventana{position:fixed;right:16px;bottom:84px;z-index:260;width:360px;max-width:calc(100vw - 32px);
+#licito-ventana{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:260;width:360px;max-width:calc(100vw - 32px);
 height:520px;max-height:calc(100vh - 110px);display:flex;flex-direction:column;background:#fff;color:#1d2433;
 border:1px solid #c9d3e3;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:14px;line-height:1.45}
 #licito-ventana[hidden]{display:none}
@@ -21958,11 +21958,19 @@ padding:5px 11px;font-size:13px;cursor:pointer;text-decoration:none;text-align:l
 .licito-form{display:flex;gap:6px;padding:10px;border-top:1px solid #e3e8f0}
 .licito-form input{flex:1;min-width:0;padding:8px 10px;border:1px solid #c9d3e3;border-radius:8px;font-size:15px}
 .licito-form button{background:#1b2f5c;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
-@media (max-width:560px){#licito-boton{right:12px;bottom:12px;width:50px;height:50px;line-height:50px;font-size:23px}
-#licito-ventana{right:8px;left:8px;bottom:70px;width:auto;max-width:none;height:auto;max-height:calc(100vh - 90px)}}
+@media (max-width:560px){#licito-boton{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:50px;height:50px;line-height:50px;font-size:23px}
+#licito-ventana{right:8px;left:8px;bottom:calc(70px + env(safe-area-inset-bottom,0px));width:auto;max-width:none;height:auto;max-height:calc(100vh - 90px)}}
 /* El aviso «sigue ›» de las tablas va pegado a la derecha: con Licito se aparta de la columna de la burbuja
    (50 px + 12 px de margen), para que nunca quede debajo al bajar por la página (22-12). */
 @media (max-width:700px){.scroll-hint{right:70px}}
+/* La píldora «Firma la petición» y la burbuja se pisaban en la misma esquina (2-01-2027). Ahora van en una sola fila: la
+   burbuja en la esquina y la píldora a su izquierda, centrada con ella y con 12 px de hueco. Aquí y no en style.css: donde
+   no hay burbuja, la píldora sigue en la esquina. El margen del final de la página (burbuja + hueco) deja el pie libre. */
+.peticion-flotante{box-sizing:border-box;height:36px;right:84px;bottom:calc(26px + env(safe-area-inset-bottom,0px))}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+@media (max-width:560px){.peticion-flotante{right:74px;bottom:calc(19px + env(safe-area-inset-bottom,0px))}
+body{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}}
+@media print{#licito-boton,#licito-ventana{display:none}body{padding-bottom:0}}
 </style>"""
 
 
